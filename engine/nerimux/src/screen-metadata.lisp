@@ -1,5 +1,39 @@
 (in-package #:nerimux/terminal/types)
 
+(defparameter +xterm-base16+
+  #(#x000000 #x800000
+             #x008000
+             #x808000
+             #x000080
+             #x800080
+             #x008080
+             #xC0C0C0
+             #x808080
+             #xFF0000
+             #x00FF00
+             #xFFFF00
+             #x0000FF
+             #xFF00FF
+             #x00FFFF
+             #xFFFFFF))
+
+(defun %xterm-palette-rgb (index)
+  "Return the RGB colour for xterm palette INDEX as 0xRRGGBB, or NIL."
+  (cond
+    ((and (<= 0 index) (< index 16)) (aref +xterm-base16+ index))
+    ((and (<= 16 index) (< index 232))
+     (let* ((i (- index 16))
+            (r (floor i 36))
+            (g (floor (mod i 36) 6))
+            (b (mod i 6))
+            (levels #(0 95 135 175 215 255)))
+       (logior (ash (aref levels r) 16) (ash (aref levels g) 8) (aref levels b))))
+    ((and (<= 232 index) (<= index 255))
+     (let ((gray (+ 8 (* (- index 232) 10))))
+       (logior (ash gray 16) (ash gray 8) gray)))
+    (t nil)))
+
+
 (defun %mark-line-wrapped (screen row)
   "Mark that ROW's line wraps (continues onto ROW+1), set when an autowrap
    actually carries content to the next row."
@@ -42,9 +76,27 @@
          ht)
         (setf (screen-wrapped-rows screen) new)))))
 
+(defun screen-palette-color (screen index)
+  "Resolve INDEX against the OSC override, screen theme, and stock palette."
+  (when (<= 0 index 255)
+    (let ((base (screen-base-palette screen)))
+      (or (%palette-override-get screen index)
+          (and (< index (length base)) (svref base index))
+          (%xterm-palette-rgb index)))))
+
+(defun set-osc-default-color (screen role rgb)
+  "Set an effective default colour and invalidate already drawn cells."
+  (case role
+    (:foreground
+     (unless (= rgb (screen-osc-default-fg screen))
+       (setf (screen-osc-default-fg screen) rgb (screen-dirty-p screen) t)))
+    (:background
+     (unless (= rgb (screen-osc-default-bg screen))
+       (setf (screen-osc-default-bg screen) rgb (screen-dirty-p screen) t)))))
+
 (defun %palette-override-get (screen index)
   "Return the custom 0xRRGGBB override for palette INDEX, or NIL when INDEX has no
-   override (caller falls back to the built-in xterm palette).  INDEX out of the
+   override (caller falls back to the themed or stock palette).  INDEX out of the
    0..255 range returns NIL."
   (let ((overrides (screen-palette-overrides screen)))
     (and overrides (<= 0 index 255) (svref overrides index))))
@@ -58,16 +110,20 @@
                (setf (screen-palette-overrides screen) (make-array 256
                                                                    :initial-element
                                                                    nil)))))
-      (setf (svref overrides index) rgb))))
+      (unless (eql rgb (svref overrides index))
+        (setf (svref overrides index) rgb (screen-dirty-p screen) t)))))
 
 (defun %palette-override-clear (screen index)
   "Clear the custom override for palette INDEX (0..255), reverting it to the
-   built-in xterm palette.  No-op when no overrides exist or INDEX is out of range."
+   themed or stock palette.  No-op when no overrides exist or INDEX is out of range."
   (let ((overrides (screen-palette-overrides screen)))
-    (when (and overrides (<= 0 index 255))
-      (setf (svref overrides index) nil))))
+    (when (and overrides (<= 0 index 255) (svref overrides index))
+      (setf (svref overrides index) nil (screen-dirty-p screen) t))))
 
 (defun %palette-override-clear-all (screen)
   "Drop all custom palette overrides (OSC 104 with an empty body), reverting every
-   index to the built-in xterm palette."
-  (setf (screen-palette-overrides screen) nil))
+   index to the themed or stock palette."
+  (let ((overrides (screen-palette-overrides screen)))
+    (when (and overrides (some #'identity overrides))
+      (setf (screen-dirty-p screen) t))
+    (setf (screen-palette-overrides screen) nil)))

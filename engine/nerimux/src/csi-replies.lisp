@@ -20,8 +20,10 @@
                     "Push Device Status Report OK (ESC[0n) onto SCREEN's response queue.")
  (enqueue-da1-reply (format nil "~C[?1;2c" #\Escape)
                     "Push Primary Device Attributes (ESC[?1;2c, VT100 with AVO) onto SCREEN's response queue.")
- (enqueue-da2-reply (format nil "~C[>1;10;0c" #\Escape)
-                    "Push Secondary Device Attributes (ESC[>1;10;0c) onto SCREEN's response queue.")
+ (enqueue-da2-reply (format nil "~C[>0;10;0c" #\Escape)
+                    "Push Secondary Device Attributes (ESC[>0;10;0c) onto SCREEN's response queue.
+                     Pp=0 identifies a VT100-class terminal with selected DEC/xterm extensions,
+                     Pv=10 is the firmware version and Pc=0 the ROM cartridge number.")
  (enqueue-da3-reply (format nil "~CP!|00000000~C\\" #\Escape #\Escape)
                     "Push Tertiary Device Attributes (DCS P!|00000000 ST) onto SCREEN's response queue.")
  (enqueue-xtversion-reply

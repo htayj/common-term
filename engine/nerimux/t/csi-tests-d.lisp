@@ -33,16 +33,25 @@
     (with-screen (s 20 5)
       (expect (null (nerimux/terminal/types:screen-response-queue s)))
       (feed s (esc "[c"))
-      (let ((q (nerimux/terminal/types:screen-response-queue s)))
-        (expect (consp q))
-        (expect (some (lambda (r) (search "?1;2c" r)) q)))))
+      (expect (equal (list (esc "[?1;2c"))
+                     (nerimux/terminal/types:screen-response-queue s)))))
 
   (it "da2-response"
     (with-screen (s 20 5)
       (feed s (esc "[>c"))
-      (let ((q (nerimux/terminal/types:screen-response-queue s)))
-        (expect (consp q))
-        (expect (some (lambda (r) (search ">1;" r)) q)))))
+      (expect (equal (list (esc "[>0;10;0c"))
+                     (nerimux/terminal/types:screen-response-queue s)))))
+
+  (it "da-omitted-and-zero-forms-reply-exactly"
+    (dolist (entry '(("[c"   "[?1;2c")
+                     ("[0c"  "[?1;2c")
+                     ("[>c"  "[>0;10;0c")
+                     ("[>0c" "[>0;10;0c")))
+      (destructuring-bind (request reply) entry
+        (with-screen (s 20 5)
+          (feed s (esc request))
+          (expect (equal (list (esc reply))
+                         (nerimux/terminal/types:screen-response-queue s)))))))
 
   (it "xtversion-reports-nerimux-version"
     (with-screen (s 20 5)
@@ -173,7 +182,7 @@
 
   (it "da-response-table"
     (dolist (entry '(("[c"  "?1;2c")
-                     ("[>c" ">1;")))
+                     ("[>c" ">0;10;0c")))
       (let ((seq (first entry))
             (sig (second entry)))
         (with-screen (s 20 5)

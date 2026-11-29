@@ -171,8 +171,8 @@
                  (#xeeeeee 255 "grayscale ramp end")))
       (destructuring-bind (expected idx desc) c
         (declare (ignore desc))
-        (expect (= expected (nerimux/terminal/parser::%xterm-palette-rgb idx)))))
-    (expect (null (nerimux/terminal/parser::%xterm-palette-rgb 256))))
+        (expect (= expected (nerimux/terminal/types::%xterm-palette-rgb idx)))))
+    (expect (null (nerimux/terminal/types::%xterm-palette-rgb 256))))
 
   (it "osc-4-query-reports-palette-colour"
     (with-screen (s 20 5)

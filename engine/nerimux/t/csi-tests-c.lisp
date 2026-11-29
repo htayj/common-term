@@ -82,14 +82,14 @@
 
   (it "enqueue-static-reply-signatures-table"
     (dolist (row (list (list #'nerimux/terminal/csi::enqueue-dsr-reply "[0n"   "dsr → [0n")
-                       (list #'nerimux/terminal/csi::enqueue-da1-reply "?1;2c" "da1 reply")
-                       (list #'nerimux/terminal/csi::enqueue-da2-reply ">1;"   "da2 reply")))
+                       (list #'nerimux/terminal/csi::enqueue-da1-reply "[?1;2c" "da1 reply")
+                       (list #'nerimux/terminal/csi::enqueue-da2-reply "[>0;10;0c" "da2 reply")))
       (destructuring-bind (fn expected-sub desc) row
         (declare (ignore desc))
         (with-screen (s 20 5)
           (funcall fn s)
-          (expect (some (lambda (r) (search expected-sub r))
-                    (nerimux/terminal/types:screen-response-queue s)))))))
+          (expect (equal (list (format nil "~C~A" #\Escape expected-sub))
+                         (nerimux/terminal/types:screen-response-queue s)))))))
 
   (it "enqueue-cpr-reply-reflects-cursor"
     (with-screen (s 20 10)

@@ -126,6 +126,10 @@
    #:screen-drain-notification-queue
    #:+osc-default-fg+
    #:+osc-default-bg+
+   #:screen-base-foreground
+   #:screen-base-background
+   #:screen-palette-color
+   #:set-osc-default-color
    #:screen-osc-default-fg
    #:screen-osc-default-bg
    #:screen-current-hyperlink

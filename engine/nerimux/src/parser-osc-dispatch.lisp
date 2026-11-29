@@ -67,7 +67,7 @@
                                        body
                                        (screen-osc-default-fg screen)
                                        #'(lambda (rgb)
-                                           (setf (screen-osc-default-fg screen) rgb))))
+                                           (set-osc-default-color screen :foreground rgb))))
                   (110 (reset-osc-default-fg screen))
                   (11
                    (%osc-color-command screen
@@ -75,7 +75,7 @@
                                        body
                                        (screen-osc-default-bg screen)
                                        #'(lambda (rgb)
-                                           (setf (screen-osc-default-bg screen) rgb))))
+                                           (set-osc-default-color screen :background rgb))))
                   (111 (reset-osc-default-bg screen))
                   (4 (%handle-osc-4 screen body))
                   (104 (%handle-osc-104 screen body))

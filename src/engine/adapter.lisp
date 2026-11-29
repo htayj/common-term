@@ -1,7 +1,14 @@
 (in-package #:lispterm.engine)
+(defparameter *stock-palette*
+  (make-array 256 :initial-contents
+              (loop for i below 256 collect (lispterm.colors:palette-color i))))
+
 (defun make-screen (&key (columns 80) (rows 24))
   (check-type columns (integer 1)) (check-type rows (integer 1))
-  (nerimux/terminal:make-screen columns rows))
+  (nerimux/terminal/types::%make-screen-with-colors columns rows
+    :foreground lispterm.colors:+default-foreground+
+    :background lispterm.colors:+default-background+
+    :palette *stock-palette*))
 (defun feed (screen octets &key (start 0) defer-geometry)
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
 (defun resize (screen rows columns)
@@ -16,21 +23,24 @@
 (defun cell-width (cell) (nerimux/terminal:cell-width cell))
 (defun palette-color (index)
   (check-type index (integer 0 255))
-  (cond ((< index 16)
-         (aref #(#x000000 #xaa0000 #x00aa00 #xaa5500 #x0000aa #xaa00aa #x00aaaa #xaaaaaa
-                 #x555555 #xff5555 #x55ff55 #xffff55 #x5555ff #xff55ff #x55ffff #xffffff) index))
-        ((< index 232)
-         (let* ((n (- index 16)) (levels #(0 95 135 175 215 255)))
-           (logior (ash (aref levels (floor n 36)) 16)
-                   (ash (aref levels (mod (floor n 6) 6)) 8)
-                   (aref levels (mod n 6)))))
-        (t (* #x010101 (+ 8 (* 10 (- index 232)))))))
-(defun resolve-color (value)
-  (cond ((= value nerimux/terminal/types:+default-color+) nil)
+  (lispterm.colors:palette-color index))
+
+(defun resolve-color (value screen default)
+  (cond ((= value nerimux/terminal/types:+default-color+) default)
         ((logbitp 24 value) (logand value #xffffff))
+        (screen (nerimux/terminal/types:screen-palette-color screen value))
         (t (palette-color value))))
-(defun cell-foreground (cell) (resolve-color (nerimux/terminal:cell-fg cell)))
-(defun cell-background (cell) (resolve-color (nerimux/terminal:cell-bg cell)))
+
+(defun cell-foreground (cell &optional screen)
+  "Resolve the foreground for SCREEN, or use stock indexed colors and NIL for default."
+  (resolve-color (nerimux/terminal:cell-fg cell) screen
+                 (when screen (nerimux/terminal/types:screen-osc-default-fg screen))))
+
+(defun cell-background (cell &optional screen)
+  "Resolve the background for SCREEN, or use stock indexed colors and NIL for default."
+  (resolve-color (nerimux/terminal:cell-bg cell) screen
+                 (when screen (nerimux/terminal/types:screen-osc-default-bg screen))))
+
 (defun cell-bold-p (cell) (logtest nerimux/terminal/types:+attr-bold+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-inverse-p (cell) (logtest nerimux/terminal/types:+attr-reverse+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-underline-p (cell) (logtest nerimux/terminal/types:+attr-underline+ (nerimux/terminal:cell-attrs cell)))

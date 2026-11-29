@@ -12,16 +12,36 @@ positions."
                     collect (blank-cell))))
 
 (defun make-screen (width height)
+  "Create a blank WIDTH by HEIGHT screen with the standalone defaults."
+  (%make-screen-with-colors width height))
+
+(defun %make-screen-with-colors (width height &key (foreground +osc-default-fg+)
+                                                (background +osc-default-bg+) palette)
   "Create a blank WIDTH x HEIGHT screen with cursor at origin.
 
 The mutex is allocated here, rather than in the data definition, so loading
-the declarative screen state has no side effects.  The parser continuation is
+the declarative screen state has no side effects. PALETTE is a vector of up to
+256 RGB entries, with NIL entries falling back to the stock palette. The parser is
 wired after all packages have loaded."
+  (check-type foreground (unsigned-byte 24))
+  (check-type background (unsigned-byte 24))
+  (check-type palette (or null vector))
+  (assert (<= (length palette) 256))
   (let ((screen
          (%make-screen :width
                        width
                        :height
                        height
+                       :base-foreground foreground
+                       :base-background background
+                       :base-palette (when palette
+                                       (map 'simple-vector
+                                            (lambda (rgb)
+                                              (check-type rgb (or null (unsigned-byte 24)))
+                                              rgb)
+                                            palette))
+                       :osc-default-fg foreground
+                       :osc-default-bg background
                        :cells
                        (%make-blank-cells (* width height))
                        :scroll-bottom

@@ -48,11 +48,9 @@
             (screen-title-stack screen) (cdr stack)))))
 
 (defun reset-osc-default-fg (screen)
-  "OSC 110: reset the default foreground colour to +osc-default-fg+ (white).
-   Called when the application sends OSC 110 ST to restore the default fg."
-  (setf (screen-osc-default-fg screen) +osc-default-fg+))
+  "OSC 110: restore the screen theme's default foreground."
+  (set-osc-default-color screen :foreground (screen-base-foreground screen)))
 
 (defun reset-osc-default-bg (screen)
-  "OSC 111: reset the default background colour to +osc-default-bg+ (black).
-   Called when the application sends OSC 111 ST to restore the default bg."
-  (setf (screen-osc-default-bg screen) +osc-default-bg+))
+  "OSC 111: restore the screen theme's default background."
+  (set-osc-default-color screen :background (screen-base-background screen)))

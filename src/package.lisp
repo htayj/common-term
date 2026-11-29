@@ -7,6 +7,9 @@
            #:host-error #:host-error-host #:host-timeout #:host-errors #:invalidate #:send-input
            #:input-backpressure #:input-backpressure-pending #:input-backpressure-requested
            #:input-cancelled #:input-cancelled-bytes))
+(defpackage #:lispterm.colors
+  (:use #:cl)
+  (:export #:+default-foreground+ #:+default-background+ #:palette-color))
 (defpackage #:lispterm.engine.compat
   (:nicknames #:common-term.engine.compat)
   (:use #:cl)

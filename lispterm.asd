@@ -1,6 +1,6 @@
 (in-package #:asdf-user)
 (defsystem "lispterm/base" :license "MIT" :serial t
- :components ((:file "src/package") (:file "src/conditions")))
+ :components ((:file "src/package") (:file "src/conditions") (:file "src/colors")))
 (defsystem "lispterm/engine"
  :description "Native Lisp VT engine with a backend-neutral adapter"
  :license "MIT" :depends-on ("lispterm/base" "babel") :serial t

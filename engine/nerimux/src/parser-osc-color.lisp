@@ -9,7 +9,8 @@
 (defun %parse-hash-color (hex)
   "Parse a #RGB or #RRGGBB hex string (without the leading #) to 0xRRGGBB, or NIL."
   (case (length hex)
-    (6 (lispterm.engine.compat:parse-integer-or-nil hex :radix 16))
+    (6 (let ((rgb (lispterm.engine.compat:parse-integer-or-nil hex :radix 16)))
+         (when (typep rgb (quote (unsigned-byte 24))) rgb)))
     (3
      (let ((r (lispterm.engine.compat:parse-integer-or-nil (subseq hex 0 1) :radix 16))
            (g (lispterm.engine.compat:parse-integer-or-nil (subseq hex 1 2) :radix 16))
@@ -49,7 +50,7 @@
                      (<= (length s) 4)
                      (lispterm.engine.compat:parse-integer-or-nil s :radix 16)))
               parts)))
-        (when (every #'integerp channels)
+        (when (every (lambda (channel) (typep channel (quote (unsigned-byte 16)))) channels)
           (destructuring-bind (r g b) channels
             (let ((r (%scale-rgb-channel r (length (first parts))))
                   (g (%scale-rgb-channel g (length (second parts))))
@@ -98,39 +99,6 @@
         (when rgb
           (funcall set-fn rgb)))))
 
-(defparameter +xterm-base16+
-  #(#x000000 #x800000
-             #x008000
-             #x808000
-             #x000080
-             #x800080
-             #x008080
-             #xC0C0C0
-             #x808080
-             #xFF0000
-             #x00FF00
-             #xFFFF00
-             #x0000FF
-             #xFF00FF
-             #x00FFFF
-             #xFFFFFF))
-
-(defun %xterm-palette-rgb (index)
-  "Return the RGB colour for xterm palette INDEX as 0xRRGGBB, or NIL."
-  (cond
-    ((and (<= 0 index) (< index 16)) (aref +xterm-base16+ index))
-    ((and (<= 16 index) (< index 232))
-     (let* ((i (- index 16))
-            (r (floor i 36))
-            (g (floor (mod i 36) 6))
-            (b (mod i 6))
-            (levels #(0 95 135 175 215 255)))
-       (logior (ash (aref levels r) 16) (ash (aref levels g) 8) (aref levels b))))
-    ((and (<= 232 index) (<= index 255))
-     (let ((gray (+ 8 (* (- index 232) 10))))
-       (logior (ash gray 16) (ash gray 8) gray)))
-    (t nil)))
-
 (defun %osc4-reply (index rgb)
   "Build the OSC 4 palette reply for INDEX with RGB value 0xRRGGBB."
   (%osc-rgb-reply (format nil "]4;~D;rgb:" index) rgb))
@@ -143,10 +111,6 @@
         while pos
         do (setf start (1+ pos))))
 
-(defun %palette-effective-rgb (screen index)
-  "Return the effective 0xRRGGBB colour for palette INDEX."
-  (or (%palette-override-get screen index) (%xterm-palette-rgb index)))
-
 (defun %handle-osc-4 (screen body)
   "Handle OSC 4 (set/query palette colours)."
   (let ((fields (%osc-split-fields body)))
@@ -157,7 +121,7 @@
                                                          t)
           when index
             do (if (string= spec "?")
-                   (let ((rgb (%palette-effective-rgb screen index)))
+                   (let ((rgb (screen-palette-color screen index)))
                      (when rgb
                        (push (%osc4-reply index rgb)
                              (screen-response-queue screen))))
