@@ -404,12 +404,60 @@
            (frame)
            (format t "PACKING-CAPACITY: eviction fallback, capacity refusal and recovery passed~%"))
       (lispterm.gpu:renderer-close twin) (lispterm.gpu:renderer-close r))))
+;;;; What a program sends, drawn by both renderers.
+(defparameter *cell-scenes*
+  (flet ((esc (tail) (concatenate 'string (string #\Escape) tail)))
+    (let ((box (format nil "~aP0;1;0;4;1;1{ @~~@@@@@~~/NGGGGGN~a\\" #\Escape #\Escape)))
+      (list (list :blank "")
+            (list :soft-box (concatenate 'string box "!" (esc "( @") "!!" (esc "(B") "!"))
+            (list :soft-box-bold-wide-line
+                  (concatenate 'string box (esc "#6") (esc "[1;4;7m") (esc "( @") "!!"))
+            (list :soft-boxes-of-two-loads
+                  (concatenate 'string box (esc "( @") "!" (esc "P0;1;0;4{ @~~~~~") (esc "\\") "!"))
+            (list :marks (map 'string #'code-char '(#x65 #x301 #x23 #x301 #x7c #x61 #x20dd)))
+            (list :uncomposable (map 'string #'code-char
+                                     '(#x1f468 #x200d #x1f469 #x7c #x915 #x94d #x937 #x7c)))
+            (list :wide (map 'string #'code-char '(#x4e00 #x41)))
+            (list :doubled (concatenate 'string (esc "#3") "AB" (string #\Return) (string #\Linefeed)
+                                        (esc "#4") "AB"))))))
+
+(defun check-cell-scenes (context)
+  "Soft characters, clusters and every cursor shape have the CPU's exact pixels, and
+the shapes differ from one another on a blank."
+  (let* ((cpu (parity-display 80 32)) (font (lispterm.display::display-font cpu))
+         (renderer (lispterm.gpu:make-renderer :context context :width 80 :height 32
+                                               :cell-width (lispterm.display::font-width font)
+                                               :cell-height (lispterm.display::font-height font)))
+         (gpu (parity-gpu-display cpu renderer)))
+    (unwind-protect
+         (loop for (name text) in *cell-scenes*
+               do (loop for position in '((0 0) (0 1) (1 0))
+                        do (let ((frames
+                                   (loop for style in '(2 4 6)
+                                         collect (cell-scene-frame cpu gpu renderer name text position style))))
+                             (when (eq name :blank)
+                               (assert (= 3 (length (remove-duplicates frames :test #'equalp))))))))
+      (lispterm.gpu:renderer-close renderer))))
+
+(defun cell-scene-frame (cpu gpu renderer name text position style)
+  (let ((screen (lispterm.engine:make-screen :columns 10 :rows 2)))
+    (lispterm.engine:feed screen (babel:string-to-octets text :encoding :utf-8))
+    (lispterm.engine:feed screen (babel:string-to-octets
+                                  (format nil "~a[~d q" #\Escape style) :encoding :utf-8))
+    (let ((grid (lispterm::screen-grid screen)))
+      (dolist (display (list cpu gpu))
+        (lispterm.display::draw-frame display grid :cursor-row (first position)
+                                      :cursor-col (second position) :cursor-visible t
+                                      :cursor-shape (lispterm.engine:cursor-shape screen))))
+    (copy-seq (assert-parity cpu renderer (format nil "SCENE ~A ~S style ~D" name position style)))))
+
 (defun gpu-offscreen-check ()
   (let ((context (lispterm.gpu:open-context)) (renderer nil) (frames 0) (pixels 0))
     (unwind-protect
          (progn
            (lispterm.gpu:require-hardware-context context)
            (check-overlapping-cell-writes context)
+           (check-cell-scenes context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

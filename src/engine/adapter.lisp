@@ -34,9 +34,21 @@ copy, and OVERRIDES is a plist of setting keywords and values."
 (defun columns (screen) (nerimux/terminal:screen-width screen))
 (defun cursor-row (screen) (nerimux/terminal:screen-cursor-y screen))
 (defun cursor-column (screen) (nerimux/terminal:screen-cursor-x screen))
+(defun cursor-shape (screen)
+  "How DECSCUSR has the cursor drawn: :BLOCK, :UNDERLINE or :BAR."
+  (case (nerimux/terminal:screen-cursor-shape screen)
+    ((3 4) :underline)
+    ((5 6) :bar)
+    (t :block)))
 (defun cell-at (screen row column) (nerimux/terminal:screen-cell screen column row))
 (defun cell-character (cell) (nerimux/terminal:cell-char cell))
 (defun cell-width (cell) (nerimux/terminal:cell-width cell))
+(defun cell-combining (cell)
+  "The characters that joined CELL-CHARACTER in its cluster, in order."
+  (nerimux/terminal:cell-combining cell))
+(defun cell-glyph (cell)
+  "The downloaded dot matrix that shows CELL, a bit array of rows and columns, or NIL."
+  (nerimux/terminal:cell-glyph cell))
 (defun palette-color (index)
   (check-type index (integer 0 255))
   (lispterm.colors:palette-color index))

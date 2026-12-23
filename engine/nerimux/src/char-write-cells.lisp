@@ -17,9 +17,10 @@
       (t
        (setf (screen-cursor-x screen) (1- (row-columns screen)))))))
 
-(defun %pen-cell (screen ch width)
-  "A cell showing CH over WIDTH columns in the current pen."
+(defun %pen-cell (screen ch width &optional glyph)
+  "A cell showing CH, drawn as GLYPH if given, over WIDTH columns in the current pen."
   (make-cell :char ch
+             :glyph glyph
              :fg (screen-cur-fg screen)
              :bg (screen-cur-bg screen)
              :attrs (screen-cur-attrs screen)
@@ -49,6 +50,7 @@
       (let ((continuation (copy-cell cell)))
         (setf (cell-char continuation) #\Space
               (cell-combining continuation) nil
+              (cell-glyph continuation) nil
               (cell-width continuation) 0
               (screen-cell screen last y) continuation)))
     (%mark-dirty screen)))
@@ -176,12 +178,13 @@
            (%wrap-wide-cell screen))
           (t (setf (screen-cursor-x screen) (max 0 (- (row-columns screen) 2)))))))
 
-(defun %write-new-cluster (screen ch)
-  "Write CH at the cursor as the start of a cluster and advance past it."
+(defun %write-new-cluster (screen ch &optional glyph)
+  "Write CH, drawn as GLYPH if given, at the cursor as the start of a cluster and
+   advance past it."
   (let ((width (if (= (char-width ch) 2) 2 1)))
     (when (= width 2)
       (%make-room-for-wide-cell screen))
     (when (screen-insert-mode screen)
       (insert-chars screen width))
     (begin-cluster (screen-cluster screen) ch)
-    (%write-cluster-cell screen (screen-cursor-x screen) (%pen-cell screen ch width))))
+    (%write-cluster-cell screen (screen-cursor-x screen) (%pen-cell screen ch width glyph))))

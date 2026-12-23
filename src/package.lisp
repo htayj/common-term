@@ -24,6 +24,7 @@
            #:parse-profile-setting #:describe-profile-settings
            #:make-screen #:feed #:resize #:rows #:columns #:cursor-row
            #:cursor-column #:cell-at #:cell-character #:cell-width
+           #:cell-combining #:cell-glyph #:cursor-shape
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
            #:cell-underline-p #:cell-blink-p #:line-size #:logical-columns #:reverse-screen-p
            #:dirty-p #:clear-damage #:palette-color

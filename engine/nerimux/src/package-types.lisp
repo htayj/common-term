@@ -1,5 +1,6 @@
 (defpackage #:nerimux/terminal/types
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster
+        #:nerimux/terminal/soft-charset)
   (:import-from #:lispterm.engine.compat #:make-lock)
   (:documentation
    "DOMAIN layer, the DATA half of the terminal emulator.  Defines the two structs
@@ -30,6 +31,7 @@
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
+   #:+error-character+
    #:+title-stack-max-depth+
    #:+default-screen-width+
    #:+default-screen-height+
@@ -44,6 +46,7 @@
    #:cell-attrs2
    #:cell-ul-color
    #:cell-combining
+   #:cell-glyph
    #:copy-cell
    #:cell-width
    #:cell-hyperlink
@@ -164,6 +167,8 @@
    #:screen-g1-charset
    #:screen-g2-charset
    #:screen-g3-charset
+   #:screen-national-charsets
+   #:screen-soft-charsets
    #:screen-active-g
    #:screen-single-shift
    #:screen-tab-stops

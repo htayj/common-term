@@ -10,6 +10,7 @@
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
                (:file "cluster")
+               (:file "soft-charset")
                (:file "package-types")
                (:file "package")
                (:file "cell")
@@ -159,6 +160,7 @@
 (:file "mouse-tests")
 (:file "keyboard-state-tests")
 (:file "keyboard-encode-tests")
+(:file "soft-charset-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

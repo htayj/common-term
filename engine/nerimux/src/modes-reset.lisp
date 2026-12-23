@@ -6,13 +6,7 @@
   (setf (screen-cursor-visible screen) t
         (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
-        (screen-charset screen) :ascii
-        (screen-g0-charset screen) :ascii
-        (screen-g1-charset screen) :ascii
-        (screen-g2-charset screen) :ascii
-        (screen-g3-charset screen) :ascii
-        (screen-single-shift screen) nil
-        (screen-active-g screen) :g0
+        (screen-national-charsets screen) nil
         (screen-tab-stops screen) :default
         (screen-origin-mode screen) nil
         (screen-autowrap screen) t
@@ -27,6 +21,7 @@
         (screen-vt52-graphics screen) nil
         (screen-pending-wrap screen) nil
         (screen-synchronized-output screen) nil)
+  (reset-charsets screen)
   (reset-checksum-extension screen)
   (clrhash (screen-line-sizes screen)))
 
@@ -48,6 +43,8 @@
         (screen-saved-modes screen) nil
         (screen-sgr-stack screen) nil
         (screen-sgr-stack-overflow screen) 0)
+  (set-cursor-shape screen 1)
+  (clrhash (screen-soft-charsets screen))
   (change-title-modes screen nil nil)
   (reset-profile-state screen))
 

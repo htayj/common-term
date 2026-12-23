@@ -61,6 +61,10 @@
   "Unicode code point U+FFFD REPLACEMENT CHARACTER.
    Used as a fallback for invalid or unrepresentable code points.")
 
+(defconstant +error-character+
+  (code-char +unicode-replacement-char+)
+  "What stands for a character that cannot be shown.")
+
 (defconstant +default-screen-width+
   80
   "Default virtual terminal width in columns (VT100 standard).")
@@ -92,6 +96,9 @@
    CHAR and COMBINING together hold one cluster: its first character, then every
    character that joined it, in order.
 
+   GLYPH, when set, is the downloaded dot matrix to draw in place of CHAR, which
+   then holds the code the program sent.
+
    MARKS holds the +MARK-...+ bits, which concern editing and are never drawn.
 
    Color encoding (fg, bg, ul-color):
@@ -104,6 +111,7 @@
   (attrs2 0      :type (unsigned-byte 8))
   (ul-color 0   :type (unsigned-byte 25))
   (combining nil :type list)
+  (glyph nil :type (or null soft-glyph))
   (hyperlink nil :type (or null string))
   (width 1       :type (integer 0 2))
   (marks 0       :type (unsigned-byte 8)))

@@ -1,5 +1,6 @@
 (defpackage #:nerimux/terminal/actions
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster #:nerimux/terminal/types)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster
+        #:nerimux/terminal/soft-charset #:nerimux/terminal/types)
   (:documentation
    "DOMAIN layer, the BEHAVIOUR half of the terminal emulator.  Every mutation of a
     SCREEN lands here: cursor motion and tab stops, character writing, scrolling and
@@ -113,6 +114,10 @@
    #:set-ansi-mode
    #:reset-ansi-mode
    #:designate-charset
+   #:select-charset
+   #:download-soft-charset
+   #:reset-charsets
+   #:change-national-charsets
    #:invoke-charset
    #:screen-invoked-charset
    #:set-screen-title
@@ -286,6 +291,7 @@
    #:cell-attrs2
    #:cell-ul-color
    #:cell-combining
+   #:cell-glyph
    #:cell-width
    #:cell-hyperlink
    #:cell-marks

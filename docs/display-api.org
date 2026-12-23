@@ -18,8 +18,8 @@ Backends own transport, window handles and input translation.
 - reopen-display display returns a new display with the saved configuration.
 - poll-events display &key timeout returns a list of events (timeout seconds).
 - draw-cells display row column cells; draw-frame display grid &key cursor-row
-  cursor-col cursor-visible. Grid is a rank-two array indexed [row,column].
-- set-cursor display row column &key visible; present display submits damage.
+  cursor-col cursor-visible cursor-shape. Grid is a rank-two array indexed [row,column].
+- set-cursor display row column &key visible shape (:block, :underline or :bar); present display submits damage.
 - set-title display title; set-icon-name display name names the minimised window
   where the window system has such a name (X11). display-iconified-p display is
   true while an X11 window is unmapped; Wayland does not tell clients.
@@ -27,7 +27,10 @@ Backends own transport, window handles and input translation.
   :columns :rows :width :height :cell-width :cell-height :backend.
 
 * Cell and event values
-make-cell &key char width fg bg bold inverse underline. Width is 2 on a wide
+make-cell &key char width fg bg bold inverse underline combining glyph. Combining
+lists the characters that joined char in one cluster. They are struck over it as
+far as the font has them. Glyph is a bit array of rows and columns, the dots of a
+whole cell, drawn scaled in place of char. Width is 2 on a wide
 leading cell, 0 on its continuation, otherwise 1. Colours are NIL (default) or
 24-bit RGB integers. palette-color index returns RGB; char-cell-width character.
 The default foreground is light gray (#xAAAAAA) on black (#x000000), with the

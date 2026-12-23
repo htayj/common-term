@@ -37,6 +37,7 @@
     "src/engine/compat.lisp"
     "engine/nerimux/src/profile.lisp"
     "engine/nerimux/src/cluster.lisp"
+    "engine/nerimux/src/soft-charset.lisp"
     "engine/nerimux/src/package-types.lisp"
     "engine/nerimux/src/package.lisp"
     "engine/nerimux/src/cell.lisp"

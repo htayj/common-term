@@ -55,6 +55,39 @@ fact at compile time and is not retained at runtime."
                            (#\h #\␤ "newline (NL)")
                            (#\i #\␋ "vertical tab (VT)"))
 
+;; xterm 411 charsets.h, map_NRCS_*, and charproc.c, scs_table; the VT220 manual,
+;; tables 2-5 to 2-15, agrees but for the end of the Dutch set.  The smaller Norwegian/Danish set is that of the VT320
+;; manual, appendix E, and the VT420 manual, table 2-1.
+(defparameter *national-charsets*
+  '((:british "£" "#" ("A"))
+    (:dutch "£¾ĳ½|¨ƒ¼´" "#@[\\]{|}~" ("4"))
+    (:finnish "ÄÖÅÜéäöåü" "[\\]^`{|}~" ("5" "C"))
+    (:french "£à°ç§éùè¨" "#@[\\]{|}~" ("R" "f"))
+    (:french-canadian "àâçêîôéùèû" "@[\\]^`{|}~" ("Q") ("9"))
+    (:german "§ÄÖÜäöüß" "@[\\]{|}~" ("K"))
+    (:italian "£§°çéùàòèì" "#@[\\]`{|}~" ("Y"))
+    (:norwegian-danish "ÄÆØÅÜäæøåü" "@[\\]^`{|}~" ("E" "6") ("`"))
+    (:norwegian-danish-vt320 "ÆØÅæøå" "[\\]{|}" ())
+    (:portuguese "ÃÇÕãçõ" "[\\]{|}" () ("%6"))
+    (:spanish "£§¡Ñ¿°ñç" "#@[\\]{|}" ("Z"))
+    (:swedish "ÉÄÖÅÜéäöåü" "@[\\]^`{|}~" ("7" "H"))
+    (:swiss "ùàéçêîèôäöüû" "#@[\\]^_`{|}~" ("=")))
+  "Each national set as (NAME REPLACEMENTS REPLACED DESIGNATORS LEVEL-3-DESIGNATORS).")
+
+(defun national-charset (designator level)
+  "The name of the national set DESIGNATOR selects at operating LEVEL, or NIL."
+  (loop for (name nil nil designators level-3-designators) in *national-charsets*
+        when (or (and (>= level 2) (member designator designators :test #'string=))
+                 (and (>= level 3) (member designator level-3-designators :test #'string=)))
+          return name))
+
+(defun %national-char (charset ch)
+  (destructuring-bind (&optional name (replacements "") (replaced "") &rest designators)
+      (assoc charset *national-charsets*)
+    (declare (ignore name designators))
+    (let ((index (position ch replaced)))
+      (if index (char replacements index) ch))))
+
 (defun %control-char-p (ch)
   "Return true when CH is a C0 or C1 control code point."
   (let ((codepoint (char-code ch)))

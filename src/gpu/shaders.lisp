@@ -82,6 +82,16 @@
      (:set :ink (:and (:or :ink (:and (:/= (:bit-and :flags (:uint 2)) (:uint 0))
                                      (:= :gy (:- :ch 2))))
                       (:= (:bit-and :flags (:uint 4)) (:uint 0))))
+     ;; Line cursors: BAR-CURSOR-WIDTH and UNDERLINE-CURSOR-HEIGHT on the CPU.
+     (:let :int :bar (:/ (:+ :cw 2) 5))
+     (:set :bar (:choose (:< :bar 1) 1 :bar))
+     (:let :int :rule (:/ (:+ :ch 4) 8))
+     (:set :rule (:choose (:< :rule 1) 1 :rule))
+     (:set :ink (:or :ink
+                     (:or (:and (:/= (:bit-and :flags (:uint 8)) (:uint 0))
+                                (:>= :gy (:- :ch :rule)))
+                          (:and (:/= (:bit-and :flags (:uint 16)) (:uint 0))
+                                (:< :gx :bar)))))
      (:let :uint :rgb (:choose :ink (:swizzle :v-meta :z) (:swizzle :v-meta :w)))
      (:set :o-color
       (:vec4 (:/ (:cast :float (:bit-and (:shift-right :rgb (:uint 16)) (:uint 255))) (:float 255))
