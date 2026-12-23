@@ -17,6 +17,7 @@
   (axis-steps (make-array 2 :initial-element 0))
   (axis-distance (make-array 2 :initial-element 0))
   cursor-shape-manager cursor-shape-device
+  input-serial (focused-p nil) clipboard-device primary-device (transfers nil)
   (repeat-rate 25) (repeat-delay 600) repeat-key repeat-at
   (title "common-term") (app-id "org.autolith.common-term"))
 (defun protocol-pump (state &optional (timeout 0))

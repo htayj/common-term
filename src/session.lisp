@@ -30,6 +30,9 @@
   ;; BLINK-EVENT-AT is the latest reset or toggle of the current epoch.
   (blink-epoch 0) blink-epoch-at (blink-toggles 0) blink-toggled-at blink-previous-at
   blink-toggle-frame blink-event-at
+  ;; The last complete frame, captured when a synchronized update began before
+  ;; it could be drawn, and when the update in progress was first withheld.
+  held-frame hold-started
   ;; The window owner alone enqueues/drains. Observers use INPUT-LOCK.
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
@@ -37,10 +40,15 @@
 (defun make-session (pty rows columns &optional profile)
   (multiple-value-bind (pty-rows pty-columns pty-x-pixels pty-y-pixels)
       (when pty (lispterm.pty:pty-window-size pty :pixels t))
-    (%make-session :pty pty :screen (lispterm.engine:make-screen :rows rows :columns columns
-                                                                 :profile profile)
-                   :pty-rows pty-rows :pty-columns pty-columns
-                   :pty-x-pixels pty-x-pixels :pty-y-pixels pty-y-pixels)))
+    (let ((session
+            (%make-session :pty pty :screen (lispterm.engine:make-screen :rows rows :columns columns
+                                                                         :profile profile)
+                           :pty-rows pty-rows :pty-columns pty-columns
+                           :pty-x-pixels pty-x-pixels :pty-y-pixels pty-y-pixels)))
+      (lispterm.engine:on-synchronized-output
+       (session-screen session)
+       (lambda (screen) (session-begin-hold session screen)))
+      session)))
 
 (defun session-blink-receipt (session)
   "Blink state of the latest completed frame; call with SESSION-LOCK held."
@@ -174,6 +182,14 @@ A zero write ends this attempt immediately; a positive partial write may retry."
                             (if grid (car grid) (lispterm.engine:rows screen))
                             (if grid (cdr grid) (lispterm.engine:columns screen)))))
 
+(defun session-report-size (session)
+  "Send a pending in-band size report. Call under SESSION-LOCK, with the PTY
+window size already updated."
+  (let ((grid (session-x11-grid session)))
+    (unless (or (session-geometry-paused-p session)
+                (and grid (not (session-screen-size-p session (car grid) (cdr grid)))))
+      (lispterm.engine:report-size-change (session-screen session)))))
+
 (defun session-observe-geometry (session)
   ;; Called under SESSION-LOCK after a feed boundary. Outside attached X11
   ;; the engine has already resized its grid.
@@ -241,6 +257,7 @@ A zero write ends this attempt immediately; a positive partial write may retry."
           ((not (session-x11-grid session))
            (session-update-winsize session rows columns)
            (lispterm.engine:resize (session-screen session) rows columns)))
+    (session-report-size session)
     (setf (session-force-frame session) t)))
 
 (defun session-mouse-event (session event)
@@ -284,4 +301,13 @@ A zero write ends this attempt immediately; a positive partial write may retry."
      (sb-thread:with-mutex ((session-lock session))
        (when (nerimux/terminal/types:screen-focus-events (session-screen session))
          (session-write session (utf8 (format nil "~c[~a" #\Esc
-                           (if (ltd:focus-event-focused-p event) "I" "O")))))))))
+                           (if (ltd:focus-event-focused-p event) "I" "O")))))))
+    (ltd:selection-event
+     (sb-thread:with-mutex ((session-lock session))
+       (lispterm.engine:answer-selection-read (session-screen session)
+                                              (ltd:selection-event-token event)
+                                              (ltd:selection-event-text event))))
+    (ltd:selection-lost-event
+     (sb-thread:with-mutex ((session-lock session))
+       (lispterm.engine:release-selection (session-screen session)
+                                          (ltd:selection-lost-event-selection event))))))

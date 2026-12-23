@@ -163,6 +163,10 @@
    #:make-charset-designator-k
    #:*osc52-handler*
    #:osc52-clipboard-sequence
+   #:release-selection
+   #:take-selection-requests
+   #:discard-selection-reads
+   #:answer-selection-read
    #:csi-final-byte-before-p
    #:csi-final-byte-p))
 
@@ -252,6 +256,19 @@
    #:screen-response-queue
    #:screen-passthrough-queue
    #:screen-clipboard-queue
+   #:screen-synchronized-output
+   #:screen-synchronize-hook
+   #:screen-resize-notifications
+   #:screen-cell-pixel-width
+   #:screen-cell-pixel-height
+   #:report-screen-size
+   #:report-screen-size-change
+   #:screen-selections
+   #:screen-selection-requests
+   #:release-selection
+   #:take-selection-requests
+   #:discard-selection-reads
+   #:answer-selection-read
    #:screen-notification-queue
    #:screen-record-notification
    #:screen-drain-notification-queue

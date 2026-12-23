@@ -168,3 +168,67 @@
       (nerimux/terminal/actions:reset-osc-default-bg s)
       (expect (= nerimux/terminal/types:+osc-default-bg+
                  (nerimux/terminal/types:screen-osc-default-bg s))))))
+
+(describe "terminal-suite/synchronized-output"
+
+  (it "is stored and reported, and parsing goes on while it is set"
+    (with-screen (s 80 24)
+      (feed s (esc "[?2026h"))
+      (expect (equal (list (esc "[?2026;1$y")) (reply-to s (esc "[?2026$p"))))
+      (feed s (esc "[5;10HABC"))
+      (expect (equal (list (esc "[5;13R")) (reply-to s (esc "[6n"))))
+      (feed s (esc "[?2026l"))
+      (expect (equal (list (esc "[?2026;2$y")) (reply-to s (esc "[?2026$p"))))
+      (expect (string= "ABC" (row-string s 4 :start 9 :end 12)))))
+
+  (it "tells the host once per update, before the grid changes"
+    (with-screen (s 20 5)
+      (let ((seen '()))
+        (setf (nerimux/terminal:screen-synchronize-hook s)
+              (lambda (screen) (push (row-string screen 0 :end 3) seen)))
+        (feed s (esc "[Hold~C[?2026h~C[Hnew~C[?2026h" #\Escape #\Escape #\Escape))
+        (feed s (esc "[?2026l~C[?2026h" #\Escape))
+        (expect (equal '("new" "old") seen)))))
+
+  (it "ends at a soft or hard reset"
+    (dolist (reset (list (esc "c") (esc "[!p")))
+      (with-screen (s 20 5)
+        (feed s (esc "[?2026h"))
+        (feed s reset)
+        (expect (not (nerimux/terminal:screen-synchronized-output s)))))))
+
+(describe "terminal-suite/in-band-resize"
+
+  (it "reports the size on every enable, with the text area in pixels"
+    (with-screen (s 80 24)
+      (setf (nerimux/terminal:screen-cell-pixel-width s) 8
+            (nerimux/terminal:screen-cell-pixel-height s) 16)
+      (dotimes (i 2)
+        (expect (equal (list (esc "[48;24;80;384;640t")) (reply-to s (esc "[?2048h")))))
+      (expect (equal (list (esc "[?2048;1$y")) (reply-to s (esc "[?2048$p"))))))
+
+  (it "reports unknown pixel sizes as 0"
+    (with-screen (s 80 24)
+      (expect (equal (list (esc "[48;24;80;0;0t")) (reply-to s (esc "[?2048h"))))))
+
+  (it "reports each completed resize once while set, and nothing after reset"
+    (with-screen (s 80 24)
+      (flet ((resize (columns rows)
+               (nerimux/terminal:screen-resize s columns rows)
+               (nerimux/terminal:report-screen-size-change s)
+               (nerimux/terminal:report-screen-size-change s)
+               (replies s)))
+        (setf (nerimux/terminal:screen-cell-pixel-width s) 8
+              (nerimux/terminal:screen-cell-pixel-height s) 16)
+        (expect (null (resize 90 25)))
+        (feed s (esc "[?2048h"))
+        (replies s)
+        (expect (equal (list (esc "[48;30;100;480;800t")) (resize 100 30)))
+        (feed s (esc "[?2048l"))
+        (expect (null (resize 80 24)))
+        (expect (equal (list (esc "[?2048;2$y")) (reply-to s (esc "[?2048$p")))))))
+
+  (it "is turned off by a hard reset"
+    (with-screen (s 80 24)
+      (feed s (esc "[?2048h~Cc" #\Escape))
+      (expect (not (nerimux/terminal:screen-resize-notifications s))))))

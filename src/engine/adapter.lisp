@@ -83,3 +83,23 @@ event is the application's. MODIFIERS is a list as in a key event."
     :shift (and (member :shift modifiers) t)
     :alt (and (member :alt modifiers) t)
     :control (and (member :control modifiers) t)))
+
+(defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))
+(defun end-synchronized-output (screen)
+  "Reset mode 2026 on the application's behalf."
+  (nerimux/terminal:change-mode screen :dec 2026 nil))
+(defun on-synchronized-output (screen function)
+  "Call FUNCTION with SCREEN just before each synchronized update begins."
+  (setf (nerimux/terminal:screen-synchronize-hook screen) function))
+(defun set-cell-pixels (screen width height)
+  "Record the cell size in pixels, or NIL for an unknown one."
+  (setf (nerimux/terminal:screen-cell-pixel-width screen) (or width 0)
+        (nerimux/terminal:screen-cell-pixel-height screen) (or height 0)))
+(defun report-size-change (screen) (nerimux/terminal:report-screen-size-change screen))
+
+(defun release-selection (screen selection)
+  (nerimux/terminal:release-selection screen selection))
+(defun take-selection-requests (screen) (nerimux/terminal:take-selection-requests screen))
+(defun discard-selection-reads (screen) (nerimux/terminal:discard-selection-reads screen))
+(defun answer-selection-read (screen selectors text)
+  (nerimux/terminal:answer-selection-read screen selectors text))

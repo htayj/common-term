@@ -121,6 +121,15 @@
    #:screen-mouse-buttons
    #:screen-mouse-position
    #:screen-mouse-highlight
+   #:screen-synchronized-output
+   #:screen-synchronize-hook
+   #:screen-resize-notifications
+   #:screen-cell-pixel-width
+   #:screen-cell-pixel-height
+   #:report-screen-size
+   #:report-screen-size-change
+   #:screen-selections
+   #:screen-selection-requests
    #:screen-charset
    #:screen-g0-charset
    #:screen-g1-charset

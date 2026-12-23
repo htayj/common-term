@@ -63,6 +63,14 @@
   (mouse-buttons nil :type list)
   (mouse-position nil :type list)
   (mouse-highlight nil)
+  (synchronized-output nil :type boolean)
+  ;; Called with the screen just before a synchronized update begins, while the
+  ;; grid still holds the last complete frame.
+  (synchronize-hook nil :type (or null function))
+  (resize-notifications nil :type boolean)
+  (cell-pixel-width 0 :type (integer 0))
+  (cell-pixel-height 0 :type (integer 0))
+  (reported-size nil :type list)
   (charset :ascii :type (member :ascii :dec-graphics :british))
   (g0-charset :ascii :type (member :ascii :dec-graphics :british))
   (g1-charset :ascii :type (member :ascii :dec-graphics :british))
@@ -76,6 +84,8 @@
   (response-queue nil :type list)
   (passthrough-queue nil :type list)
   (clipboard-queue nil :type list)
+  (selections nil :type list)
+  (selection-requests nil :type list)
   (notification-queue nil :type list)
   (bell-pending nil :type boolean)
   (copy-search-term nil :type (or null string))

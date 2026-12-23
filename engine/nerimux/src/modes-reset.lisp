@@ -23,7 +23,8 @@
         (screen-app-keypad screen) nil
         (screen-vt52-mode screen) nil
         (screen-vt52-graphics screen) nil
-        (screen-pending-wrap screen) nil)
+        (screen-pending-wrap screen) nil
+        (screen-synchronized-output screen) nil)
   (clrhash (screen-line-sizes screen)))
 
 (defun ris-action (screen)
@@ -37,6 +38,7 @@
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
   (reset-mouse-state screen)
+  (setf (screen-resize-notifications screen) nil)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)
