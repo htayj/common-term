@@ -117,12 +117,12 @@ A zero write ends this attempt immediately; a positive partial write may retry."
     (let* ((screen (session-screen session))
            (replies (reverse (nerimux/terminal:screen-response-queue screen))))
       (when replies
-        (let ((count (loop for reply in replies sum (length (utf8 reply)))))
+        (let ((count (loop for reply in replies sum (length (lispterm.engine:reply-octets reply)))))
           (sb-thread:with-mutex ((session-input-lock session))
             (when (> (+ count (session-input-pending session)) *input-queue-limit*)
               (return-from session-queue-responses nil))))
         (let ((*enqueueing-response* t))
-          (dolist (reply replies) (session-write session (utf8 reply))))
+          (dolist (reply replies) (session-write session (lispterm.engine:reply-octets reply))))
         (setf (nerimux/terminal:screen-response-queue screen) nil)))
     t))
 

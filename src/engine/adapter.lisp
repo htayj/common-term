@@ -27,6 +27,20 @@ copy, and OVERRIDES is a plist of setting keywords and values."
 (defun profile (screen) (nerimux/terminal:screen-profile screen))
 (defun feed (screen octets &key (start 0) defer-geometry)
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
+;; An eight-bit reply opens or closes with a C1 control.  UTF-8 would send it as
+;; two bytes; the application expects one.
+(defun reply-octets (reply)
+  "The bytes to send the application for REPLY, one string of the response queue."
+  (flet ((c1-p (index) (<= #x80 (char-code (char reply index)) #x9F))
+         (c1-octet (index) (vector (char-code (char reply index)))))
+    (let* ((length (length reply))
+           (start (if (and (plusp length) (c1-p 0)) 1 0))
+           (end (if (and (> length start) (c1-p (1- length))) (1- length) length)))
+      (concatenate '(vector (unsigned-byte 8))
+                   (if (= start 1) (c1-octet 0) #())
+                   (lispterm.engine.compat:string-to-octets (subseq reply start end)
+                                                            :encoding :utf-8)
+                   (if (< end length) (c1-octet end) #())))))
 (defun resize (screen rows columns)
   (check-type rows (integer 1)) (check-type columns (integer 1))
   (nerimux/terminal:screen-resize screen columns rows))
