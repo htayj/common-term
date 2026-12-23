@@ -51,11 +51,15 @@
 
 (defun decaln-action (screen)
   "DECALN, ESC # 8: fill the entire screen with 'E' (the VT100 screen-alignment
-   test pattern, used by vttest and terminal conformance suites), then home the
-   cursor.  Each cell becomes a default-attribute 'E'."
+   test pattern, used by vttest and terminal conformance suites), remove the
+   scroll region, turn origin mode off, then home the cursor.  Each cell becomes
+   a default-attribute 'E'."
   (clrhash (screen-line-sizes screen))
   (dotimes (y (screen-height screen))
     (dotimes (x (screen-width screen))
       (setf (screen-cell screen x y) (make-cell :char #\E))))
+  (setf (screen-scroll-top screen) 0
+        (screen-scroll-bottom screen) (1- (screen-height screen))
+        (screen-origin-mode screen) nil)
   (set-cursor screen 0 0)
   (setf (screen-dirty-p screen) t))

@@ -49,6 +49,20 @@
       (nerimux/terminal/actions:decaln-action s)
       (check-cursor s 0 0)))
 
+  (it "decaln-removes-scroll-region-and-origin-mode"
+    (with-screen (s 80 24)
+      (feed s (esc "[5;10r"))
+      (feed s (esc "[?6h"))
+      (feed s (esc "#8"))
+      (expect (= 0 (nerimux/terminal/types:screen-scroll-top s)))
+      (expect (= 23 (nerimux/terminal/types:screen-scroll-bottom s)))
+      (expect (nerimux/terminal/types:screen-origin-mode s) :to-be-falsy)
+      (check-cursor s 0 0)
+      (feed s (esc "[99;1H"))
+      (feed s "A")
+      (expect (char= #\A (char-at s 0 23)))
+      (expect (char= #\E (char-at s 0 9)))))
+
   (it "decaln-action-marks-screen-dirty"
     (with-screen (s 5 3)
       (screen-clear-dirty s)
