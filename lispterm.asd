@@ -153,6 +153,7 @@
 (:file "profile-tests")
 (:file "page-geometry-tests")
 (:file "area-tests")
+(:file "margins-tests")
 (:file "xterm-state-tests")
 (:file "mouse-tests")
 (:file "soft-charset-tests")

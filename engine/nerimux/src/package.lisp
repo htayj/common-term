@@ -254,6 +254,9 @@
    #:screen-origin-mode
    #:screen-alt-cells
    #:screen-scroll-top
+   #:screen-left-right-margin-mode
+   #:screen-left-margin
+   #:screen-right-margin
    #:screen-scroll-bottom
    #:screen-newline-mode
    #:screen-reverse-screen
