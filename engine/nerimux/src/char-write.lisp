@@ -40,10 +40,7 @@
 (defun %consume-pending-wrap (screen)
   "Perform the deferred VT100 wrap before the next printable character."
   (when (and (screen-pending-wrap screen) (not (screen-vt52-mode screen)))
-    (%mark-line-wrapped screen (screen-cursor-y screen))
-    (setf (screen-pending-wrap screen) nil
-          (screen-cursor-x screen) 0)
-    (cursor-down/scroll screen)))
+    (%wrap-line screen)))
 
 (defun write-char-at-cursor (screen ch)
   "Write CH at the cursor according to cluster, width, charset, wrap, and insert

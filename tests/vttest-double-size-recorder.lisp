@@ -468,7 +468,7 @@
     (unwind-protect
          (handler-case
              (progn
-               (setf host (lispterm:open :backend *backend* :rows 24 :columns 80
+               (setf host (lispterm:open :backend *backend* :rows 24 :columns 80 :profile :vt100
                                         :title "Lispterm-double-size-owned-run"
                                         :argv (list *binary* "-l" (namestring (path "application.log")) "24x80.132")))
                (record-launch-identity host)

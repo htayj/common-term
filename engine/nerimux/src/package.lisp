@@ -60,6 +60,22 @@
    #:insert-lines
    #:delete-lines
    #:decstbm
+   #:decslrm
+   #:right-margin
+   #:column-in-margins-p
+   #:row-in-margins-p
+   #:cursor-in-margins-p
+   #:origin-column
+   #:origin-row
+   #:addressed-column
+   #:addressed-row
+   #:home-cursor
+   #:set-left-right-margin-mode
+   #:cursor-forward
+   #:forward-index
+   #:back-index
+   #:insert-columns
+   #:delete-columns
    #:dec-pm-set
    #:dec-pm-reset
    #:define-terminal-mode
@@ -104,6 +120,8 @@
    #:reset-terminal-modes
    #:ris-action
    #:decstr-action
+   #:decscl-action
+   #:dectid-action
    #:decaln-action
    #:set-columns-per-page
    #:set-lines-per-page
@@ -254,6 +272,9 @@
    #:screen-origin-mode
    #:screen-alt-cells
    #:screen-scroll-top
+   #:screen-left-right-margin-mode
+   #:screen-left-margin
+   #:screen-right-margin
    #:screen-scroll-bottom
    #:screen-newline-mode
    #:screen-reverse-screen
@@ -359,6 +380,7 @@
    #:screen-maximum-level
    #:set-operating-level
    #:screen-c1-transmission
+   #:screen-reported-terminal-id
    #:level-at-least-p
    #:sequence-honoured-p
    #:window-op-allowed-p

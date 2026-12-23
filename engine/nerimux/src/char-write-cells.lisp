@@ -7,15 +7,16 @@
 
 (defun %advance-cursor (screen count)
   "Advance by COUNT columns, preserving VT100 deferred-wrap semantics."
-  (let ((next-x (+ (screen-cursor-x screen) count)))
+  (let ((next-x (+ (screen-cursor-x screen) count))
+        (last (rightmost-column screen)))
     (cond
-      ((< next-x (row-columns screen))
+      ((<= next-x last)
        (setf (screen-cursor-x screen) next-x))
       ((screen-autowrap screen)
-       (setf (screen-cursor-x screen) (1- (row-columns screen))
+       (setf (screen-cursor-x screen) last
              (screen-pending-wrap screen) t))
       (t
-       (setf (screen-cursor-x screen) (1- (row-columns screen)))))))
+       (setf (screen-cursor-x screen) last)))))
 
 (defun %pen-cell (screen ch width &optional glyph)
   "A cell showing CH, drawn as GLYPH if given, over WIDTH columns in the current pen."
@@ -85,28 +86,29 @@
          (< (cluster-column cluster) (row-columns screen))
          (eq cell (screen-cell screen (cluster-column cluster) (cluster-row cluster))))))
 
-(defun %wrap-wide-cell (screen)
-  "Continue on the next line because a wide character does not fit on this one."
+(defun %wrap-line (screen)
+  "Continue writing at the left margin of the next line.  As in xterm the line
+   feed comes first, so that a wrap from outside the margins does not scroll."
   (%mark-line-wrapped screen (screen-cursor-y screen))
-  (setf (screen-cursor-x screen) 0
-        (screen-pending-wrap screen) nil)
-  (cursor-down/scroll screen))
+  (setf (screen-pending-wrap screen) nil)
+  (cursor-down/scroll screen)
+  (setf (screen-cursor-x screen) (screen-left-margin screen)))
 
 (defun %widen-cluster (screen cell x)
   "Replace the one-column cluster at X by CELL over two columns, moving it to the
    next line when it no longer fits.  Without autowrap it stays one column wide."
-  (cond ((< (1+ x) (row-columns screen))
+  (cond ((< x (rightmost-column screen x))
          (when (screen-insert-mode screen)
            (insert-chars screen 1))
          (setf (cell-width cell) 2)
          (%write-cluster-cell screen x cell))
-        ((and (screen-autowrap screen) (plusp x))
+        ((and (screen-autowrap screen) (> x (leftmost-column screen x)))
          (%place-cell screen x (screen-cursor-y screen) (blank-cell))
-         (%wrap-wide-cell screen)
+         (%wrap-line screen)
          (when (screen-insert-mode screen)
            (insert-chars screen 2))
          (setf (cell-width cell) 2)
-         (%write-cluster-cell screen 0 cell))
+         (%write-cluster-cell screen (screen-cursor-x screen) cell))
         (t (%replace-cluster-cell screen cell x))))
 
 (defun %narrow-cluster (screen cell x)
@@ -169,14 +171,15 @@
     (%mark-dirty screen)))
 
 (defun %make-room-for-wide-cell (screen)
-  "Bring the cursor to a column where two columns fit: the next line with
-   autowrap, and otherwise the last two columns of this one."
-  (when (>= (1+ (screen-cursor-x screen)) (row-columns screen))
-    (cond ((screen-autowrap screen)
-           (%place-cell screen (screen-cursor-x screen) (screen-cursor-y screen)
-                        (blank-cell))
-           (%wrap-wide-cell screen))
-          (t (setf (screen-cursor-x screen) (max 0 (- (row-columns screen) 2)))))))
+  "Bring the cursor to a column where two columns fit before the right margin:
+   the next line with autowrap, and otherwise the last two columns of this one."
+  (let ((last (rightmost-column screen)))
+    (when (>= (screen-cursor-x screen) last)
+      (cond ((screen-autowrap screen)
+             (%place-cell screen (screen-cursor-x screen) (screen-cursor-y screen)
+                          (blank-cell))
+             (%wrap-line screen))
+            (t (setf (screen-cursor-x screen) (max 0 (1- last))))))))
 
 (defun %write-new-cluster (screen ch &optional glyph)
   "Write CH, drawn as GLYPH if given, at the cursor as the start of a cluster and

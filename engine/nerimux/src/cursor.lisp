@@ -48,18 +48,26 @@
   (min (if (> (screen-cursor-y screen) (screen-scroll-bottom screen))
            (1- (screen-height screen)) (screen-scroll-bottom screen))
        (+ (screen-cursor-y screen) n)))
- (cursor-right "Move the cursor right N columns, clamping to width-1."
+ (cursor-right "Move right N columns, stopping at the right margin unless already past it."
                screen-cursor-x
-               (min (1- (row-columns screen)) (+ (screen-cursor-x screen) n)))
- (cursor-left "Move the cursor left N columns, clamping to column 0."
+               (min (rightmost-column screen) (+ (screen-cursor-x screen) n)))
+ (cursor-left "Move left N columns, stopping at the left margin unless already before it."
               screen-cursor-x
-              (max 0 (- (screen-cursor-x screen) n))))
+              (max (leftmost-column screen) (- (screen-cursor-x screen) n))))
+
+(defun cursor-forward (screen n)
+  "CUF (CSI N C) and HPR (CSI N a): move the cursor right N columns."
+  (set-cursor screen
+              (min (rightmost-column screen) (+ (screen-cursor-x screen) n))
+              (screen-cursor-y screen)))
 
 (defun cursor-down/scroll (screen)
-  "Move cursor down one line, scrolling when at the bottom of the scroll region.
+  "Move cursor down one line.  At the bottom margin the scroll region scrolls
+   instead, unless the cursor is outside the left and right margins.
    This is the internal helper used by write-char-at-cursor and the LF handler."
   (cond ((= (screen-cursor-y screen) (screen-scroll-bottom screen))
-         (scroll-up-one screen))
+         (when (column-in-margins-p screen)
+           (scroll-up-one screen)))
         ((< (screen-cursor-y screen) (1- (screen-height screen)))
          (incf (screen-cursor-y screen))))
   (clamp-row-cursor screen))
@@ -71,11 +79,11 @@
 
 (defun cursor-nl (screen)
   "Process a C0 line-feed control (LF / VT / FF): a line feed, plus a carriage
-   return when LNM (newline mode, CSI 20 h) is on so the cursor returns to column
-   0.  IND (ESC D) calls cursor-lf directly and is therefore never affected by LNM."
+   return when LNM (newline mode, CSI 20 h) is on.  IND (ESC D) calls cursor-lf
+   directly and is therefore never affected by LNM."
   (cursor-lf screen)
   (when (screen-newline-mode screen)
-    (setf (screen-cursor-x screen) 0)))
+    (setf (screen-cursor-x screen) (%carriage-return-column screen))))
 
 (defun %materialize-tab-stops (screen)
   "Return SCREEN's tab stops as a concrete sorted list of columns, expanding the
@@ -133,11 +141,12 @@
 
 (defun cursor-ht (screen)
   "Horizontal tab: advance the cursor to the next tab stop (default: every
-   +TAB-WIDTH+ columns; HTS/TBC can customise the stops), clamping to the last column."
+   +TAB-WIDTH+ columns; HTS/TBC can customise the stops), stopping at the right
+   margin, or at the last column from beyond that margin."
   (%cancel-wrap screen)
   (setf (screen-cursor-x screen) (%next-tab-stop (screen-tab-stops screen)
                                                  (screen-cursor-x screen)
-                                                 (1- (row-columns screen))))
+                                                 (rightmost-column screen)))
   (clamp-row-cursor screen))
 
 (defun cursor-cht (screen n)
@@ -148,19 +157,21 @@
 
 (defun cursor-cbt (screen n)
   "CBT, cursor backward N tab stops (CSI N Z).
-   Move the cursor back to the Nth previous tab stop, stopping at column 0."
+   Move the cursor back to the Nth previous tab stop, stopping at column 0, or
+   as in xterm at the left margin in origin mode."
   (%cancel-wrap screen)
   (dotimes (_ (max 1 n))
-    (setf (screen-cursor-x screen) (%prev-tab-stop (screen-tab-stops screen)
-                                                   (screen-cursor-x screen)))))
+    (setf (screen-cursor-x screen) (max (origin-column screen)
+                                        (%prev-tab-stop (screen-tab-stops screen)
+                                                        (screen-cursor-x screen))))))
 
 (defun cursor-bs (screen)
-  "Backspace: move cursor left one column if not already at column 0, or onto the
-   line above when a reverse-wraparound mode allows it."
+  "Backspace: move cursor left one column if not already at the left margin or
+   column 0, or onto the line above when a reverse-wraparound mode allows it."
   (let ((scope (%reverse-wrap-scope screen)))
     (cond (scope (%cursor-back-across-lines screen 1 scope))
           (t (%cancel-wrap screen)
-             (when (> (screen-cursor-x screen) 0)
+             (when (> (screen-cursor-x screen) (leftmost-column screen))
                (decf (screen-cursor-x screen)))))))
 
 (defun %reverse-wrap-scope (screen)
@@ -171,14 +182,16 @@
           ((screen-reverse-wrap screen) :wrapped))))
 
 (defun %cursor-back-across-lines (screen n scope)
-  "Move back N columns, continuing onto the lines above that SCOPE admits.  As in
-   xterm, a pending wrap uses up one of them."
+  "Move back N columns, continuing from the left margin onto the right margin of
+   the lines above that SCOPE admits.  As in xterm, a pending wrap uses up one of
+   them, and a cursor left of the left margin moves on to column 0."
   (let* ((start (screen-cursor-y screen))
          (top (if (< start (screen-scroll-top screen)) 0 (screen-scroll-top screen)))
          (bottom (if (> start (screen-scroll-bottom screen))
                      (1- (screen-height screen))
                      (screen-scroll-bottom screen)))
-         (x (screen-cursor-x screen))
+         (left (leftmost-column screen))
+         (x (- (screen-cursor-x screen) left))
          (y start)
          (count (- (min n (* (screen-width screen) (screen-height screen)))
                    (if (screen-pending-wrap screen) 1 0))))
@@ -191,8 +204,8 @@
                  (return))
                (decf count (1+ x))
                (setf y above
-                     x (1- (row-columns screen above)))))
-    (setf (screen-cursor-x screen) (- x count)
+                     x (- (right-margin screen above) left))))
+    (setf (screen-cursor-x screen) (+ left (- x count))
           (screen-cursor-y screen) y)))
 
 (defun cursor-back (screen n)
@@ -200,22 +213,59 @@
   (let ((scope (%reverse-wrap-scope screen)))
     (if scope
         (%cursor-back-across-lines screen n scope)
-        (set-cursor screen (- (screen-cursor-x screen) n) (screen-cursor-y screen)))))
+        (set-cursor screen
+                    (max (leftmost-column screen) (- (screen-cursor-x screen) n))
+                    (screen-cursor-y screen)))))
 
 (defun cursor-ri (screen)
-  "Reverse index (ESC M): move cursor up one line, scrolling down if at top."
+  "Reverse index (ESC M): move cursor up one line.  At the top margin the scroll
+   region scrolls down instead, unless the cursor is outside the left and right
+   margins."
   (%cancel-wrap screen)
   (cond ((= (screen-cursor-y screen) (screen-scroll-top screen))
-         (scroll-down-one screen))
+         (when (column-in-margins-p screen)
+           (scroll-down-one screen)))
         ((plusp (screen-cursor-y screen))
          (decf (screen-cursor-y screen))))
   (clamp-row-cursor screen))
 
+(defun %carriage-return-column (screen)
+  "The left margin, or column 0 from left of it unless origin mode holds the
+   cursor inside the margins."
+  (if (screen-origin-mode screen)
+      (screen-left-margin screen)
+      (leftmost-column screen)))
+
 (defun cursor-cr (screen)
-  "Carriage return: move the cursor to column 0."
+  "Carriage return: move the cursor to the left margin, or to column 0 from left
+   of it."
   (%cancel-wrap screen)
-  (setf (screen-cursor-x screen) 0)
+  (setf (screen-cursor-x screen) (%carriage-return-column screen))
   (%clear-line-wrapped screen (screen-cursor-y screen)))
+
+(defun forward-index (screen)
+  "DECFI, ESC 9: move the cursor right one column.  At the right margin the
+   columns between the margins scroll left instead, and at the right edge of the
+   page beyond it nothing happens."
+  (when (sequence-honoured-p screen :decfi)
+    (%cancel-wrap screen)
+    (cond ((/= (screen-cursor-x screen) (right-margin screen))
+           (when (< (screen-cursor-x screen) (1- (row-columns screen)))
+             (incf (screen-cursor-x screen))))
+          ((row-in-margins-p screen)
+           (%shift-margin-columns screen (screen-left-margin screen) 1)))))
+
+(defun back-index (screen)
+  "DECBI, ESC 6: move the cursor left one column.  At the left margin the columns
+   between the margins scroll right instead, and at the left edge of the page
+   before it nothing happens."
+  (when (sequence-honoured-p screen :decfi)
+    (%cancel-wrap screen)
+    (cond ((/= (screen-cursor-x screen) (screen-left-margin screen))
+           (when (plusp (screen-cursor-x screen))
+             (decf (screen-cursor-x screen))))
+          ((row-in-margins-p screen)
+           (%shift-margin-columns screen (screen-left-margin screen) -1)))))
 
 (defun cursor-nel (screen)
   "NEL (ESC E), Next Line: carriage return then line feed, i.e. move the cursor

@@ -780,7 +780,7 @@ No pause ordering beyond equality with the recorder's current pause is inferred.
     (unwind-protect
          (handler-case
              (progn
-               (setf host (lispterm:open :backend *backend* :rows 24 :columns 80
+               (setf host (lispterm:open :backend *backend* :rows 24 :columns 80 :profile :vt100
                                         :title (ecase *profile*
                                                  (:charsets "Lispterm-charsets-owned-run")
                                                  (:vt52 "Lispterm-vt52-owned-run"))

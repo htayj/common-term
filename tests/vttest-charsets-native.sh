@@ -341,6 +341,7 @@ charsets_native_main() {
         engine/nerimux/src/screen-metadata.lisp \
         engine/nerimux/src/screen-resize.lisp \
         engine/nerimux/src/screen-logic.lisp \
+        engine/nerimux/src/margins.lisp \
         engine/nerimux/src/scroll.lisp \
         engine/nerimux/src/erase.lisp \
         engine/nerimux/src/edit.lisp \

@@ -65,10 +65,6 @@
 (defun utf8 (text)
   (babel:string-to-octets text :encoding :utf-8))
 
-(defun reply-octets (reply)
-  "Mouse reports are queued as octets, every other engine reply as text."
-  (if (stringp reply) (utf8 reply) reply))
-
 (defvar *enqueueing-response* nil)
 (defun session-write (session bytes)
   "Accept a private copy into the bounded FIFO, not a delivery receipt."
@@ -130,12 +126,12 @@ A zero write ends this attempt immediately; a positive partial write may retry."
     (let* ((screen (session-screen session))
            (replies (reverse (nerimux/terminal:screen-response-queue screen))))
       (when replies
-        (let ((count (loop for reply in replies sum (length (reply-octets reply)))))
+        (let ((count (loop for reply in replies sum (length (lispterm.engine:reply-octets reply)))))
           (sb-thread:with-mutex ((session-input-lock session))
             (when (> (+ count (session-input-pending session)) *input-queue-limit*)
               (return-from session-queue-responses nil))))
         (let ((*enqueueing-response* t))
-          (dolist (reply replies) (session-write session (reply-octets reply))))
+          (dolist (reply replies) (session-write session (lispterm.engine:reply-octets reply))))
         (setf (nerimux/terminal:screen-response-queue screen) nil)))
     t))
 

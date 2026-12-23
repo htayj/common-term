@@ -23,6 +23,10 @@
   (cursor-visible t :type boolean)
   (scroll-top    0                             :type fixnum)
   (scroll-bottom (1- +default-screen-height+) :type fixnum)
+  (left-right-margin-mode nil :type boolean)
+  (left-margin 0 :type fixnum)
+  ;; NIL while the right margin is the last column of the page.
+  (set-right-margin nil :type (or null fixnum))
   (parser #'identity :type function)
   (dirty-p t :type boolean)
   (lock nil :type (or null lispterm.engine.compat:lock))
@@ -141,4 +145,5 @@
   (profile (make-profile) :type terminal-profile)
   (operating-level +maximum-operating-level+
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
-  (c1-transmission :7bit :type (member :7bit :8bit)))
+  (c1-transmission :7bit :type (member :7bit :8bit))
+  (reported-terminal-id 420 :type (integer 100 525)))
