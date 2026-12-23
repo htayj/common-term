@@ -124,3 +124,41 @@
       (expect (eq :ascii (nerimux/terminal/types:screen-g2-charset s)))
       (expect (eq :ascii (nerimux/terminal/types:screen-g3-charset s)))
       (expect (null (nerimux/terminal/types:screen-single-shift s))))))
+
+(describe "terminal-suite/printer-controller-mode"
+
+  (it "mc-four-resumes-display-after-raw-printer-bytes"
+    (with-screen (s 80 24)
+      (feed s (esc "[2J"))
+      (feed s (esc "[1;1H"))
+      (feed s "EARLIER")
+      (feed s (esc "[1;1H"))
+      (feed s (esc "[5i"))
+      (feed s (format nil "RAW~C~C" #\Return #\Linefeed))
+      (feed s (esc "[4i"))
+      (check-row s 0 "EARLIER")
+      (check-cursor s 0 0)
+      (feed s (esc "[1;1H"))
+      (feed s "DISPLAY")
+      (check-row s 0 "DISPLAY")))
+
+  (it "controller-mode-withholds-control-sequences-from-the-screen"
+    (with-screen (s 10 5)
+      (feed s "KEEP")
+      (feed s (esc "[5i"))
+      (feed s (esc "[2J"))
+      (feed s (esc "c"))
+      (feed s (esc "[5i"))
+      (feed s (esc "[44i"))
+      (feed s (format nil "~C[~C[4i" #\Escape #\Escape))
+      (check-row s 0 "KEEP")
+      (check-cursor s 4 0)
+      (feed s "S")
+      (check-row s 0 "KEEPS")))
+
+  (it "other-media-copy-requests-leave-the-display-connected"
+    (dolist (request '("[i" "[0i" "[4i" "[?4i" "[?5i"))
+      (with-screen (s 10 5)
+        (feed s (esc request))
+        (feed s "ON")
+        (check-row s 0 "ON")))))

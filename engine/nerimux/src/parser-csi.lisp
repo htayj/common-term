@@ -73,6 +73,20 @@
       (nreverse (cons (or param-accumulator 0) subparams))
       (or param-accumulator 0)))
 
+(defun make-printer-controller-k (&optional (matched 0))
+  "Return a continuation for printer controller mode (MC, CSI 5 i).
+   Every byte belongs to the printer, so none reaches the screen; with no printer
+   attached they are discarded.  Only the exact sequence CSI 4 i, of which MATCHED
+   bytes have been seen, returns to ground."
+  (lambda (screen byte)
+    (declare (ignore screen) (type (unsigned-byte 8) byte))
+    (let ((exit-sequence #(#x1B #x5B #x34 #x69)))
+      (cond
+        ((/= byte (aref exit-sequence matched))
+         (make-printer-controller-k (if (= byte #x1B) 1 0)))
+        ((= (1+ matched) (length exit-sequence)) #'ground-state)
+        (t (make-printer-controller-k (1+ matched)))))))
+
 (defun %csi-dispatch-final-byte (screen byte
                                         intermed
                                         private
@@ -82,14 +96,18 @@
   "Flush the trailing parameter, reverse PARAMS into final CSI dispatch order,
    and call EXECUTE-CSI. Once a separator has collected a parameter, an absent
    trailing value is another default (0), not an absent parameter. An entirely
-   omitted parameter list stays NIL. Always returns #'GROUND-STATE."
+   omitted parameter list stays NIL. Returns #'GROUND-STATE, except that MC
+   CSI 5 i returns the printer controller continuation."
   (let ((all-params
          (nreverse
           (if (or param-accumulator subparams params)
               (cons (%finish-param param-accumulator subparams) params)
               params))))
-    (execute-csi screen (code-char byte) intermed private all-params))
-  #'ground-state)
+    (execute-csi screen (code-char byte) intermed private all-params)
+    (if (and (= byte #x69) (null intermed) (null private)
+             (equal all-params '(5)))
+        (make-printer-controller-k)
+        #'ground-state)))
 
 (defun make-csi-k (&optional (params '()) (param-accumulator nil) (intermed nil)
                              (private nil) (subparams nil))
