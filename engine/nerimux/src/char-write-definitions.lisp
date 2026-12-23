@@ -1,17 +1,26 @@
 (in-package #:nerimux/terminal/actions)
 
 (defmacro define-dec-graphics-table (&rest mappings)
-  "Generate %DEC-GRAPHICS-CHAR from a declarative character-mapping table.
+  "Generate %DEC-GRAPHICS-CHAR and its inverse %DEC-GRAPHICS-CODE from a
+declarative character-mapping table.
 Each MAPPING is (ASCII-CHAR UNICODE-CHAR DESCRIPTION); DESCRIPTION documents the
 fact at compile time and is not retained at runtime."
-  `(defun %dec-graphics-char (ch)
-     "Map CH from DEC special graphics to Unicode, or return CH unchanged."
-     (case ch
-       ,@(mapcar
-          (lambda (mapping)
-            `(,(first mapping) ,(second mapping)))
-          mappings)
-       (t ch))))
+  `(progn
+     (defun %dec-graphics-char (ch)
+       "Map CH from DEC special graphics to Unicode, or return CH unchanged."
+       (case ch
+         ,@(mapcar
+            (lambda (mapping)
+              `(,(first mapping) ,(second mapping)))
+            mappings)
+         (t ch)))
+     (defun %dec-graphics-code (ch)
+       "The code DEC special graphics gives the Unicode character CH, or NIL."
+       (case ch
+         ,@(mapcar
+            (lambda (mapping)
+              `(,(second mapping) ,(char-code (first mapping))))
+            mappings)))))
 
 (define-dec-graphics-table (#\j #\┘ "lower-right corner")
                            (#\k #\┐ "upper-right corner")

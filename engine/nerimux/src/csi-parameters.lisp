@@ -13,6 +13,10 @@
     ((integerp param) param)
     (t 0)))
 
+(defun %csi-rectangle (params)
+  "The first four PARAMS as a list of integers: top, left, bottom and right."
+  (loop for index below 4 collect (%csi-leading-int (nth index params))))
+
 (declaim (inline %csi-decstbm-params))
 
 (defun %csi-decstbm-params (screen p1 p2)
