@@ -13,13 +13,18 @@
         (values ch glyph)
         +error-character+)))
 
+(defun %british-set-shown-p (screen)
+  "Whether the British set differs from ASCII now.  At level 1 it is a VT100 set."
+  (or (screen-national-charsets screen)
+      (not (level-at-least-p screen 2))
+      (not (profile-british-set-needs-national-mode (screen-profile screen)))))
+
 (defun %charset-char (screen charset ch)
   "The character CH stands for in CHARSET and, from a downloaded set, its glyph."
   (cond ((soft-charset-p charset) (%soft-charset-char charset ch))
         ((eq charset :dec-graphics) (%dec-graphics-char ch))
-        ((or (eq charset :british) (screen-national-charsets screen))
-         (%national-char charset ch))
-        (t ch)))
+        ((and (eq charset :british) (not (%british-set-shown-p screen))) ch)
+        (t (%national-char charset ch))))
 
 (defun %remap-charset-char (screen ch)
   "Map CH through VT52 graphics or the ANSI invoked charset/single shift, with its

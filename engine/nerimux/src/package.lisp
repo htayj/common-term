@@ -102,6 +102,8 @@
    #:designate-charset
    #:select-charset
    #:download-soft-charset
+   #:reset-charsets
+   #:change-national-charsets
    #:invoke-charset
    #:screen-invoked-charset
    #:set-screen-title

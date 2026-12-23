@@ -92,10 +92,12 @@
   :flag screen-autowrap)
 
 (define-terminal-mode decnrcm (:dec 42)
-  "National replacement character sets.  While it is reset SCS cannot select one and
-   text written through one already selected is ASCII.  As in xterm, the British set
-   is a VT100 set and works either way."
-  :flag screen-national-charsets :level 2)
+  "National replacement character sets.  SCS can select one only while it is set; as
+   in xterm, resetting it does not undo a selection."
+  :state (screen-national-charsets screen)
+  :set ((change-national-charsets screen t))
+  :reset ((change-national-charsets screen nil))
+  :level 2)
 
 (define-terminal-mode reverse-wrap (:dec 45)
   "Reverse wraparound: with autowrap on, BS and CUB continue from column one onto

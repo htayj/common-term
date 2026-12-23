@@ -130,6 +130,66 @@
       (expect (null (glyph-at s 1 0)))
       (expect (glyph-at s 2 0)))))
 
+;;; The expected values are transcribed from the sources each row names, not from
+;;; *NATIONAL-CHARSETS*: xterm 411, charsets.h, and the DEC manual that agrees with it.
+;;; For Dutch the DEC manuals differ: 7/12 to 7/14 are f £ ¼ in the VT220 manual and
+;;; f ¼ ' in the VT320 one, which also has ÿ at 5/11.  Those four follow xterm.
+(defparameter *national-replacements*
+  '(("map_NRCS_Dutch; VT220 manual table 2-6 except 7/12 to 7/14" ("4") 2
+     ((#x23 #x00A3) (#x40 #x00BE) (#x5B #x0133) (#x5C #x00BD) (#x5D #x007C)
+      (#x7B #x00A8) (#x7C #x0192) (#x7D #x00BC) (#x7E #x00B4)))
+    ("map_NRCS_Finnish; VT220 manual table 2-7" ("5" "C") 2
+     ((#x5B #x00C4) (#x5C #x00D6) (#x5D #x00C5) (#x5E #x00DC) (#x60 #x00E9)
+      (#x7B #x00E4) (#x7C #x00F6) (#x7D #x00E5) (#x7E #x00FC)))
+    ("map_NRCS_French; VT220 manual table 2-8" ("R" "f") 2
+     ((#x23 #x00A3) (#x40 #x00E0) (#x5B #x00B0) (#x5C #x00E7) (#x5D #x00A7)
+      (#x7B #x00E9) (#x7C #x00F9) (#x7D #x00E8) (#x7E #x00A8)))
+    ("map_NRCS_French_Canadian; VT220 manual table 2-9" ("Q") 2
+     ((#x40 #x00E0) (#x5B #x00E2) (#x5C #x00E7) (#x5D #x00EA) (#x5E #x00EE)
+      (#x60 #x00F4) (#x7B #x00E9) (#x7C #x00F9) (#x7D #x00E8) (#x7E #x00FB)))
+    ("map_NRCS_German; VT220 manual table 2-10" ("K") 2
+     ((#x40 #x00A7) (#x5B #x00C4) (#x5C #x00D6) (#x5D #x00DC) (#x7B #x00E4)
+      (#x7C #x00F6) (#x7D #x00FC) (#x7E #x00DF)))
+    ("map_NRCS_Italian; VT220 manual table 2-11" ("Y") 2
+     ((#x23 #x00A3) (#x40 #x00A7) (#x5B #x00B0) (#x5C #x00E7) (#x5D #x00E9)
+      (#x60 #x00F9) (#x7B #x00E0) (#x7C #x00F2) (#x7D #x00E8) (#x7E #x00EC)))
+    ("map_NRCS_Norwegian_Danish; VT220 manual table 2-12" ("E" "6") 2
+     ((#x40 #x00C4) (#x5B #x00C6) (#x5C #x00D8) (#x5D #x00C5) (#x5E #x00DC)
+      (#x60 #x00E4) (#x7B #x00E6) (#x7C #x00F8) (#x7D #x00E5) (#x7E #x00FC)))
+    ("map_NRCS_Portuguese; VT320 manual appendix E" ("%6") 3
+     ((#x5B #x00C3) (#x5C #x00C7) (#x5D #x00D5) (#x7B #x00E3) (#x7C #x00E7)
+      (#x7D #x00F5)))
+    ("map_NRCS_Spanish; VT220 manual table 2-13" ("Z") 2
+     ((#x23 #x00A3) (#x40 #x00A7) (#x5B #x00A1) (#x5C #x00D1) (#x5D #x00BF)
+      (#x7B #x00B0) (#x7C #x00F1) (#x7D #x00E7)))
+    ("map_NRCS_Swedish; VT220 manual table 2-14" ("7" "H") 2
+     ((#x40 #x00C9) (#x5B #x00C4) (#x5C #x00D6) (#x5D #x00C5) (#x5E #x00DC)
+      (#x60 #x00E9) (#x7B #x00E4) (#x7C #x00F6) (#x7D #x00E5) (#x7E #x00FC)))
+    ("map_NRCS_Swiss; VT220 manual table 2-15" ("=") 2
+     ((#x23 #x00F9) (#x40 #x00E0) (#x5B #x00E9) (#x5C #x00E7) (#x5D #x00EA)
+      (#x5E #x00EE) (#x5F #x00E8) (#x60 #x00F4) (#x7B #x00E4) (#x7C #x00F6)
+      (#x7D #x00FC) (#x7E #x00FB))))
+  "Rows of (SOURCE DESIGNATORS LEVEL ((CODE CHARACTER)...)); every other code is ASCII.
+   LEVEL is min_level in scs_table of xterm's charproc.c.")
+
+(defparameter *vt420-norwegian-danish*
+  '((#x5B #x00C6) (#x5C #x00D8) (#x5D #x00C5) (#x7B #x00E6) (#x7C #x00F8) (#x7D #x00E5))
+  "VT320 manual, appendix E, and VT420 manual, table 2-1.")
+
+(defun graphic-codes ()
+  (loop for code from #x21 to #x7E collect code))
+
+(defun shown-codes (screen &rest sequences)
+  "The characters SCREEN shows for every code from 2/1 to 7/14 after SEQUENCES."
+  (dolist (sequence sequences) (feed screen sequence))
+  (loop for code in (graphic-codes)
+        do (feed screen (format nil "~A~C" (esc "[H") (code-char code)))
+        collect (char-code (char-at screen 0 0))))
+
+(defun replaced-codes (replacements)
+  (loop for code in (graphic-codes)
+        collect (or (second (assoc code replacements)) code)))
+
 (describe "terminal-suite/decnrcm"
   (it "is reported as reset, set and reset again"
     (with-screen (s 20 3)
@@ -148,28 +208,66 @@
     (let ((s (profile-screen :vt100)))
       (expect (equal (list (esc "[?42;0$y")) (reply-to s (esc "[?42$p"))))))
 
-  (it "selects each national set while set"
-    (dolist (row '(("4" "£¾ĳ½|^_`¨ƒ¼´") ("5" "#@ÄÖÅÜ_éäöåü") ("C" "#@ÄÖÅÜ_éäöåü")
-                   ("R" "£à°ç§^_`éùè¨") ("Q" "#àâçêî_ôéùèû") ("K" "#§ÄÖÜ^_`äöüß")
-                   ("Y" "£§°çé^_ùàòèì") ("E" "#ÄÆØÅÜ_äæøåü") ("%6" "#@ÃÇÕ^_`ãçõ~")
-                   ("Z" "£§¡Ñ¿^_`°ñç~") ("H" "#ÉÄÖÅÜ_éäöåü") ("=" "ùàéçêîèôäöüû")
-                   ("A" "£@[\\]^_`{|}~")))
-      (destructuring-bind (designator expected) row
-        (with-screen (s 20 3)
-          (feed s (format nil "~A~A#@[\\]^_`{|}~~" (esc "[?42h") (esc "(~A" designator)))
-          (expect (string= expected (row-string s 0 :end 12)))))))
+  (it "shows every code of each national set as xterm and DEC do"
+    (loop for (nil designators nil replacements) in *national-replacements*
+          do (dolist (designator designators)
+               (with-screen (s 20 3)
+                 (expect (equal (replaced-codes replacements)
+                                (shown-codes s (esc "[?42h") (esc "(~A" designator))))))))
 
-  (it "makes SCS ignore the national sets, but not the British one, while reset"
-    (with-screen (s 20 3)
-      (feed s (format nil "~A[" (esc "(K")))
-      (feed s (format nil "~Aq~Aq" (esc "(0") (esc "(K")))
-      (feed s (format nil "~A#" (esc "(A")))
-      (expect (string= "[──£" (row-string s 0 :end 4)))))
+  (it "selects ASCII for a national set while the mode is reset"
+    (loop for (nil designators) in *national-replacements*
+          do (dolist (designator designators)
+               (with-screen (s 20 3)
+                 (expect (equal (graphic-codes)
+                                (shown-codes s (esc "(0") (esc "(~A" designator))))))))
 
-  (it "leaves text ASCII through a national set selected before it was reset"
-    (with-screen (s 20 3)
-      (feed s (format nil "~A~A[~A[~A[" (esc "[?42h") (esc "(K") (esc "[?42l") (esc "[?42h")))
-      (expect (string= "Ä[Ä" (row-string s 0 :end 3))))))
+  (it "selects ASCII for a set the operating level does not have"
+    (flet ((shown (terminal-level designator)
+             (shown-codes (profile-screen :default :operating-level terminal-level)
+                          (esc "[?42h") (esc "(~A" designator))))
+      (loop for (nil (designator) level replacements) in *national-replacements*
+            do (expect (equal (if (= level 2) (replaced-codes replacements) (graphic-codes))
+                              (shown 62 designator)))
+               (expect (equal (replaced-codes replacements) (shown 63 designator))))
+      ;; nrc_French_Canadian2 and nrc_Norwegian_Danish, both from level 3.
+      (loop for (designator same-as) in '(("9" "Q") ("`" "E"))
+            do (expect (equal (graphic-codes) (shown 62 designator)))
+               (expect (equal (shown 63 same-as) (shown 63 designator))))))
+
+  ;; charsets.c, xtermCharSetOut: a set stays selected when the mode is reset.
+  ;; DEC STD 070, p. 5-126, note 1: changing the mode re-initializes the sets.
+  (it "keeps a selected set on reset as xterm does, or drops it as DEC does"
+    (loop for (profile expected) in '((:default #x00C4) (:xterm #x00C4) (:vt220 #x5B) (:vt420 #x5B))
+          do (let ((s (profile-screen profile)))
+               (feed s (format nil "~A~A~A[" (esc "[?42h") (esc "(K") (esc "[?42l")))
+               (expect (= expected (char-code (char-at s 0 0)))))))
+
+  (it "leaves the sets alone when the mode does not change"
+    (let ((s (profile-screen :vt420)))
+      (feed s (format nil "~A~A~A[" (esc "[?42h") (esc "(K") (esc "[?42h")))
+      (expect (= #x00C4 (char-code (char-at s 0 0))))))
+
+  ;; VT100 User Guide 3.3.3: the British set replaces only # and needs no mode, which
+  ;; ttest's dec-vt100/charset/scs-uk-set-shows-pound requires.  charsets.c, case
+  ;; nrc_British: above level 1 xterm replaces # only while DECNRCM is set.
+  (it "shows the British set as the profile says while the mode is reset"
+    (let ((british (replaced-codes '((#x23 #x00A3)))))
+      (loop for (profile level shown-p) in '((:default nil t) (:vt100 nil t) (:xterm nil nil)
+                                             (:xterm 61 t) (:vt220 nil nil) (:vt420 nil nil))
+            do (expect (equal (if shown-p british (graphic-codes))
+                              (shown-codes (profile-screen profile :operating-level level)
+                                           (esc "(A")))))
+      (dolist (profile '(:default :xterm :vt220 :vt420))
+        (expect (equal british (shown-codes (profile-screen profile)
+                                            (esc "[?42h") (esc "(A")))))))
+
+  (it "uses the Norwegian/Danish set of the profile's terminal"
+    (loop for (profile replacements)
+            in `((:vt220 ,(fourth (seventh *national-replacements*)))
+                 (:vt320 ,*vt420-norwegian-danish*) (:vt420 ,*vt420-norwegian-danish*))
+          do (expect (equal (replaced-codes replacements)
+                            (shown-codes (profile-screen profile) (esc "[?42h") (esc "(E")))))))
 
 (describe "terminal-suite/decscusr-report"
   (it "reports the blinking block after DECSCUSR 0 or no parameter, as ttest asks"

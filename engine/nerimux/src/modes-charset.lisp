@@ -19,15 +19,23 @@
   (setf (screen-active-g screen) g
         (screen-charset screen) (screen-invoked-charset screen g)))
 
+(defun %selectable-national-charset (screen designator)
+  (let ((charset (when (screen-national-charsets screen)
+                   (national-charset designator (screen-operating-level screen)))))
+    (if (and (eq charset :norwegian-danish)
+             (eq (profile-norwegian-danish-set (screen-profile screen)) :vt320))
+        :norwegian-danish-vt320
+        charset)))
+
 (defun %find-charset (screen designator size)
-  "The character set of SIZE characters DESIGNATOR names, or NIL to keep the present
-   one.  A downloaded set comes before a built-in one of the same name."
+  "The character set of SIZE characters DESIGNATOR names, ASCII for one that is not
+   available, or NIL for an unknown 96-character set.  A downloaded set comes before a
+   built-in one of the same name."
   (cond ((gethash (soft-font-key designator size) (screen-soft-charsets screen)))
         ((= size 96) nil)
         ((string= designator "0") :dec-graphics)
         ((string= designator "A") :british)
-        ((national-charset designator)
-         (when (screen-national-charsets screen) (national-charset designator)))
+        ((%selectable-national-charset screen designator))
         (t :ascii)))
 
 (defun select-charset (screen g designator size)
@@ -36,6 +44,23 @@
   (let ((charset (%find-charset screen designator size)))
     (when charset
       (designate-charset screen g charset))))
+
+(defun reset-charsets (screen)
+  "Return the designated and invoked character sets to their power-on state."
+  (setf (screen-charset screen) :ascii
+        (screen-g0-charset screen) :ascii
+        (screen-g1-charset screen) :ascii
+        (screen-g2-charset screen) :ascii
+        (screen-g3-charset screen) :ascii
+        (screen-single-shift screen) nil
+        (screen-active-g screen) :g0))
+
+(defun change-national-charsets (screen on-p)
+  "DECNRCM."
+  (unless (eq on-p (screen-national-charsets screen))
+    (setf (screen-national-charsets screen) on-p)
+    (when (profile-national-mode-resets-charsets (screen-profile screen))
+      (reset-charsets screen))))
 
 (defun download-soft-charset (screen string)
   "DECDLD: load the soft character set STRING describes, if it is well formed."
