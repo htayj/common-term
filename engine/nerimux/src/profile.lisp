@@ -229,7 +229,7 @@
   (disallowed-window-ops (:list (:integer 1 65535)) (20 21)
    "XTWINOPS numbers refused while ALLOW-WINDOW-OPS is true (xterm
     disallowedWindowOps).  20 and 21 are the icon-label and title reports.")
-  (decscusr-default-report (:integer 0 1) 0
+  (decscusr-default-report (:integer 0 1) 1
    "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 as DEC
     documents (0 selects style 1), or 0 as sent.")
   (cursor-blink :boolean t
