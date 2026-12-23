@@ -206,7 +206,9 @@
         (feed s (esc reset))
         (expect (not (nerimux/terminal/types:screen-national-charsets s)))))
     (let ((s (profile-screen :vt100)))
-      (expect (equal (list (esc "[?42;0$y")) (reply-to s (esc "[?42$p"))))))
+      (feed s (esc "[?42h"))
+      (expect (not (nerimux/terminal/types:screen-national-charsets s)))
+      (expect (null (reply-to s (esc "[?42$p"))))))
 
   (it "shows every code of each national set as xterm and DEC do"
     (loop for (nil designators nil replacements) in *national-replacements*
