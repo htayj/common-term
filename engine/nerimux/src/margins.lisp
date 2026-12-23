@@ -68,12 +68,14 @@
 (defun decslrm (screen left right)
   "DECSLRM, CSI Pl ; Pr s: set the margins to the 1-based columns LEFT and RIGHT,
    where 0 stands for the edge of the page, and home the cursor.  Margins that do
-   not leave two columns are ignored.  As in xterm, a column beyond the page is
-   its last one."
+   not leave two columns are ignored.  The profile says whether a right margin
+   beyond the page is its last column or makes the request invalid."
   (let* ((columns (screen-width screen))
+         (valid-p (or (<= right columns)
+                      (eq (profile-margin-beyond-page (screen-profile screen)) :last-column)))
          (left (min columns (max 1 left)))
-         (right (if (or (zerop right) (> right columns)) columns right)))
-    (when (< left right)
+         (right (if (zerop right) columns (min right columns))))
+    (when (and valid-p (< left right))
       (setf (screen-left-margin screen) (1- left)
             (screen-set-right-margin screen) (unless (= right columns) (1- right)))
       (home-cursor screen))))

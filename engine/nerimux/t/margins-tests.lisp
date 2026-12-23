@@ -52,11 +52,17 @@
       (expect (equal '(9 19) (margins s)))
       (check-cursor s 4 4)))
 
-  (it "DECSLRM treats a column beyond the page as its last one"
+  (it "DECSLRM treats a column beyond the page as its last one, or as invalid in a DEC profile"
     (with-screen (s 30 8)
       (feed s (esc "[?69h"))
       (feed s (esc "[5;99s"))
-      (expect (equal '(4 29) (margins s)))))
+      (expect (equal '(4 29) (margins s))))
+    (let ((s (profile-screen :vt420)))
+      (feed s (esc "[?69h"))
+      (feed s (esc "[5;99s"))
+      (expect (equal '(0 19) (margins s)))
+      (feed s (esc "[5;20s"))
+      (expect (equal '(4 19) (margins s)))))
 
   (it "resetting DECLRMM puts the margins back at the edges of the page"
     (with-screen (s 30 8)
