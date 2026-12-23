@@ -696,6 +696,37 @@
              (configure 80) ; external resize without a DECCOLM request
              (check-grid 24 80)
 
+             ;; DECSLPP, DECSCPP and DECSNLS wait for the window as DECCOLM does.
+             (loop for (sequence rows columns)
+                     in '(("[36t" 36 80) ("[132$|" 36 132) ("[24*|" 24 132) ("[80$|" 24 80))
+                   for before = (pty-size)
+                   for count = (length resizes)
+                   do (output (concatenate 'string (esc "[HKEPT") (esc sequence)
+                                           (esc "[999;999H") (esc "[6n")))
+                      (check (equal (list (* columns (ltd:font-width font))
+                                          (* rows (ltd:font-height font)))
+                                    (first requests)) "page size requested from the window")
+                      (check (lispterm::session-geometry-paused-p session))
+                      (check (null (drain)) "parsing waits for the configure")
+                      (check (equal before (pty-size)) "no ioctl before the configure")
+                      (configure columns :rows rows)
+                      (check-grid rows columns)
+                      (check (= (1+ count) (length resizes)) "one ioctl per page size")
+                      (check (drain))
+                      (drain)
+                      (check (equal (first wire)
+                                    (list :write (esc (format nil "[~D;~DR" rows columns)) columns))
+                             "the reply after the request reports the new size")
+                      (check (string= "KEPT" (coerce (loop for i below 4 collect (char-at screen 0 i))
+                                                     'string)) "page size changes keep the screen"))
+
+             ;; A refused page length resumes on the actual grid.
+             (output (concatenate 'string (esc "[H") (esc "[36t") "SHORT"))
+             (expire)
+             (check (drain))
+             (check-grid 24 80)
+             (check (char= #\S (char-at screen 0 0)))
+
              ;; A metric-only update while DECCOLM is held uses the committed grid.
              (output (concatenate 'string (esc "[?3h") "FONT"))
              (let ((new-font (ltd::load-font
