@@ -38,7 +38,8 @@
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
   (reset-mouse-state screen)
-  (setf (screen-resize-notifications screen) nil)
+  (setf (screen-resize-notifications screen) nil
+        (screen-keep-screen-on-column-change screen) nil)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)
