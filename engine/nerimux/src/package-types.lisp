@@ -150,6 +150,14 @@
    #:screen-mouse-buttons
    #:screen-mouse-position
    #:screen-mouse-highlight
+   #:screen-kitty-keyboard-flags
+   #:screen-kitty-keyboard-stack
+   #:screen-other-kitty-keyboard
+   #:screen-modify-other-keys
+   #:screen-format-other-keys
+   #:screen-backarrow-sends-backspace
+   #:screen-user-defined-keys
+   #:screen-user-defined-keys-locked
    #:screen-synchronized-output
    #:screen-synchronize-hook
    #:screen-resize-notifications
@@ -205,6 +213,9 @@
    #:screen-operating-level
    #:screen-c1-transmission
    #:reset-profile-state
+   #:reset-keyboard-state
+   #:initial-kitty-keyboard-flags
+   #:initial-modify-other-keys
    #:screen-setting
    #:screen-maximum-level
    #:set-operating-level

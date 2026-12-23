@@ -43,7 +43,7 @@
    (unless (or (rest params) (plusp p1))
      (save-cursor screen)))
 
-  ((and (null intermed) (char= final #\u))
+  ((and (null intermed) (null private) (char= final #\u))
    (restore-cursor screen))
 
   ((and (null intermed) (char= final #\H))
@@ -106,8 +106,8 @@
   ((and (null intermed) (char= final #\d))
    (set-cursor screen (screen-cursor-x screen) (%cup-row screen p1*)))
 
-  ((and (null intermed) (char= final #\f))
+  ((and (null intermed) (null private) (char= final #\f))
    (set-cursor screen (%cup-column screen p2*) (%cup-row screen p1*)))
 
-  ((and (null intermed) (char= final #\m))
+  ((and (null intermed) (null private) (char= final #\m))
    (apply-sgr screen params)))

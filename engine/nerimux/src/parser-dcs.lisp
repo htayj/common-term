@@ -135,7 +135,8 @@
      r    DECSTBM scroll region  (1-based top;bottom)
      SP q DECSCUSR cursor style  (the shape number)
      \"q  DECSCA protection       (1 protected, 0 not)
-     > Ps t  XTSMTITLE feature   (as in xterm, > 1 t when set and > 0 t when not)"
+     > Ps t  XTSMTITLE feature   (as in xterm, > 1 t when set and > 0 t when not)
+     > Ps m  XTQMODKEYS          (the key modifier option in its XTMODKEYS form)"
   (cond
     ((string= request "m")
      (%decrqss-status-reply screen t
@@ -167,13 +168,49 @@
                                           (#\1 (screen-title-hex-reports screen))
                                           (t t))
                                         1 0))))
+    ((and (= (length request) 3)
+          (char= (char request 0) #\>)
+          (digit-char-p (char request 1))
+          (char= (char request 2) #\m)
+          (key-modifier-option-report screen (digit-char-p (char request 1))))
+     (%decrqss-status-reply
+      screen t (key-modifier-option-report screen (digit-char-p (char request 1)))))
     (t (%decrqss-status-reply screen nil ""))))
+
+(defun %decudk-header-end (buffer)
+  "The index of the | ending a DECUDK header, Pc ; Pl, or NIL when BUFFER is
+   not a DECUDK string."
+  (let ((bar (position #x7C buffer)))
+    (and bar
+         (every (lambda (byte) (or (<= #x30 byte #x39) (= byte #x3B))) (subseq buffer 0 bar))
+         bar)))
+
+(defun %decudk-definitions (text)
+  "Parse Ky/St;Ky/St..., St being hex pairs, into (key-number . string) pairs.
+   A definition that is not well formed is left out."
+  (loop for field in (%dcs-split-fields text)
+        for slash = (position #\/ field)
+        for number = (and slash (plusp slash) (every #'digit-char-p (subseq field 0 slash))
+                          (parse-integer field :end slash))
+        for string = (and number (%hex-decode-string (subseq field (1+ slash))))
+        when string collect (cons number string)))
+
+(defun %handle-decudk (screen buffer bar)
+  "DECUDK, DCS Pc ; Pl | Ky/St ; ... ST.  Pc 0 clears every key first and Pc 1
+   only the keys defined; Pl 0 locks the keys afterwards and Pl 1 does not."
+  (let* ((header (%dcs-split-fields (map 'string #'code-char (subseq buffer 0 bar))))
+         (clear (or (and (first header) (parse-integer (first header) :junk-allowed t)) 0))
+         (lock (or (and (second header) (parse-integer (second header) :junk-allowed t)) 0)))
+    (load-user-defined-keys
+     screen (zerop clear) (zerop lock)
+     (%decudk-definitions (map 'string #'code-char (subseq buffer (1+ bar)))))))
 
 (defun %finish-dcs (screen buffer)
   "Process a completed DCS payload in BUFFER (ESCs already un-doubled).
    - DCS passthrough (\"tmux;<inner>\")  → push <inner> onto the passthrough-queue.
    - XTGETTCAP (\"+q<hexcaps>\")         → enqueue capability replies (Tc/RGB/colors).
    - DECRQSS (\"$q<setting>\")           → enqueue a status-string reply (SGR/region/cursor).
+   - DECUDK (\"Pc;Pl|Ky/St;...\")        → load the user-defined keys.
    - DECDLD (parameters, \"{\", a font)     → load a soft character set.
    - anything else (e.g. Sixel)          → discard."
   (cond
@@ -187,7 +224,9 @@
       screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))))
     ((%dcs-decdld-p buffer)
      (when (sequence-honoured-p screen :decdld)
-       (download-soft-charset screen (map 'string #'code-char buffer))))))
+       (download-soft-charset screen (map 'string #'code-char buffer))))
+    ((%decudk-header-end buffer)
+     (%handle-decudk screen buffer (%decudk-header-end buffer)))))
 
 (defun %dcs-accumulate (buffer byte)
   "Append BYTE to BUFFER unless the payload cap is reached (truncate silently)."
