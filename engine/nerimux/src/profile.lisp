@@ -207,8 +207,10 @@
   (backarrow-sends-backspace :boolean nil
    "DECBKM at start: true makes the backarrow key send BS, false makes it send DEL.")
   (width-policy (:member :wcwidth :grapheme) :wcwidth
-   "How columns are counted at start: per code point as wcwidth does (mode 2027
-    reset), or per grapheme cluster (mode 2027 set).")
+   "How columns are counted at start: as the wcwidth specification measures a
+    string (mode 2027 reset), or per UAX 29 grapheme cluster (mode 2027 set).
+    They differ on VS15, which narrows a wide emoji only under wcwidth, and on
+    spacing marks and repeated Hangul jamo.")
   (allow-osc52-read :boolean nil
    "Whether OSC 52 may read the clipboard back to the application.")
   (allow-osc52-write :boolean t

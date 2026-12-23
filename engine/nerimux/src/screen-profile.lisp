@@ -3,12 +3,23 @@
 ;;; The screen's side of the terminal profile: the state the profile seeds, and
 ;;; the questions the rest of the engine asks about it.
 
+(defun set-grapheme-clusters (screen on-p)
+  "Select how columns are counted, as mode 2027 does.  The two policies track a
+   cluster differently, so the one being written ends here."
+  (setf (screen-grapheme-clusters screen) on-p)
+  (end-cluster (screen-cluster screen)))
+
+(defun reset-width-policy (screen)
+  (set-grapheme-clusters screen (eq (profile-width-policy (screen-profile screen))
+                                    :grapheme)))
+
 (defun reset-profile-state (screen)
-  "Return the state the profile seeds, the operating level and the C1
-   transmission, to its configured start.  A hard reset calls this."
+  "Return the state the profile seeds, the operating level, the C1 transmission
+   and the width policy, to its configured start.  A hard reset calls this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)))
+  (reset-width-policy screen)
   screen)
 
 (defun screen-setting (screen setting)

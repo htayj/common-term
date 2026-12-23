@@ -130,9 +130,18 @@
              (setf (aref (display-grid d) row col) (copy-cell cell))))
   d)
 
+(defun cursor-cell-column (d row col)
+  "COL, or the column before it when COL is the second half of a wide cell."
+  (let ((cell (and row col (< -1 row (display-rows d)) (< 0 col (display-columns d))
+                   (aref (display-grid d) row col))))
+    (if (and cell (zerop (cell-width cell))) (1- col) col)))
+
 (defun set-cursor (d row col &key (visible t))
+  "Show the cursor at ROW and COL.  On either half of a wide cell it covers both."
   (assert-owner d)
-  (let ((old-row (display-cursor-row d)) (old-col (display-cursor-col d)))
+  (setf col (cursor-cell-column d row col))
+  (let* ((old-row (display-cursor-row d))
+         (old-col (cursor-cell-column d old-row (display-cursor-col d))))
     (setf (display-cursor-visible d) nil)
     (when (and old-row old-col (<= 0 old-row) (<= 0 old-col)
                (< old-row (display-rows d)) (< old-col (display-columns d)))

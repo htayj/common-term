@@ -138,7 +138,7 @@
               (number (nerimux/terminal/actions:terminal-mode-number mode)))
           (expect (member (nerimux/terminal:mode-report-code s space number) '(1 2 3 4)))
           (expect (plusp (length (nerimux/terminal/actions:terminal-mode-documentation mode))))))
-      (dolist (number '(0 8 12 2048 2027 9999))
+      (dolist (number '(0 8 12 2048 9999))
         (expect (= 0 (nerimux/terminal:mode-report-code s :dec number))))
       (dolist (number '(0 2 10 12 9999))
         (expect (= 0 (nerimux/terminal:mode-report-code s :ansi number))))))
@@ -147,7 +147,7 @@
     (expect (equal '(4 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 47 1004 1047 1048 1049 2004 2026)
+    (expect (equal '(1 2 3 5 6 7 25 47 1004 1047 1048 1049 2004 2026 2027)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
