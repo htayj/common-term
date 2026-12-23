@@ -20,7 +20,7 @@
 
 (defun check (label expected actual)
   (incf *checks*)
-  (let ((ok (equalp expected actual)))
+  (let ((ok (equalp expected actual)) (*print-pretty* nil))
     (unless ok (incf *failures*))
     (format t "~&(~:[:FAIL~;:ok~] ~S~@[ :expected ~S~]~:[~; :actual ~S~])~%"
             ok label (unless ok expected) (not ok) actual)))
@@ -288,6 +288,7 @@
   (check-bytes :return (string #\Return) #xff0d)
   (check-bytes :f5 (esc "[15~") #xffc2)
   (check-bytes :modifier-alone "" :shift)
+  (check-bytes :kp-1 "1" #xff9c)
   (check-bytes :kp-enter (string #\Return) #xff8d)
   (check-bytes :kp-enter-num-lock (string #\Return) #xff8d :locks '(:num-lock))
   (check-bytes :kp-1-num-lock "1" #xff9c :locks '(:num-lock))
@@ -295,6 +296,83 @@
   (check-bytes :application-kp-1 (esc "Oq") #xff9c)
   (check-bytes :application-kp-enter (esc "OM") #xff8d)
   (feed (esc ">")))
+
+(defun application-bytes (setup keysym &rest options)
+  (feed (esc "[=0u"))
+  (feed (esc "[?1l"))
+  (dolist (sequence setup) (feed (esc sequence)))
+  (take-input)
+  (apply #'tap keysym options)
+  (take-input))
+
+(defun accepted-p (bytes events)
+  "Whether BYTES is one of the alternatives for each of EVENTS in turn."
+  (if (null events) (null bytes)
+      (loop for alternative in (first events)
+            thereis (and (eql (length alternative) (or (mismatch alternative bytes) (length bytes)))
+                         (accepted-p (nthcdr (length alternative) bytes) (rest events))))))
+
+(defun keypad-setting-gesture-p (setup keysym)
+  "Whether only the num-lock-keypad setting gives what kitty sends: a navigation
+key of the keypad with no kitty flags in force."
+  (and (<= #xff95 keysym #xff9f) (string= "[=0u" (first (last setup)))))
+
+(defun expected-events (events setup keysym modifiers)
+  "EVENTS, except where this terminal means to differ from kitty."
+  (flet ((legacy-key-p (key &rest held)
+           (and (= keysym key) (equal modifiers held) (string= "[=0u" (first (last setup))))))
+    (cond ((legacy-key-p #xff63 :shift) nil) ; the window pastes
+          ;; The terminfo entry gives modified F3 as CSI 1 ; m R, and ttest then has no
+          ;; reference for Control+Alt, which no capability names.
+          ((legacy-key-p #xffc0 :control :alt) '(((27 91 49 59 55 82))))
+          (t events))))
+
+(defun kitty-gesture-checks ()
+  "Every key tap of ttest's kitty-keyboard-protocol tests."
+  (let ((keymap nil) (exact 0) (count 0) (with-setting 0)
+        (keypad-session (lispterm::make-session
+                         nil 24 80 (lispterm.engine:make-profile :default :num-lock-keypad t))))
+    (with-open-file (in (merge-pathnames "../kitty-keyboard-gestures.sexp" *fixtures*))
+      (loop for gesture = (read in nil) while gesture
+            do (destructuring-bind (fixture setup keysym modifiers locks events name) gesture
+                 (unless (eq keymap fixture)
+                   (setf keymap fixture)
+                   (install-keymap (string-downcase fixture) :group (if (eq fixture :second-group) 1 0)))
+                 (let* ((setting-p (keypad-setting-gesture-p setup keysym))
+                        (bytes (let ((*session* (if setting-p keypad-session *session*)))
+                                 (application-bytes setup keysym :modifiers modifiers :locks locks)))
+                        (events (expected-events events setup keysym modifiers)))
+                   (incf count)
+                   (when setting-p (incf with-setting))
+                   (if (accepted-p bytes events) (incf *checks*)
+                       (check (list name setup modifiers locks) (mapcar #'first events) bytes))
+                   (when (equal bytes (mapcan (lambda (event) (copy-list (first event))) events))
+                     (incf exact))))))
+    (format t "~&(:kitty-gestures ~D :as-kitty-itself ~D :with-num-lock-keypad ~D)~%"
+            count exact with-setting)
+    (check :kitty-gestures-present t (plusp count))))
+
+(defun modify-other-keys-checks ()
+  (flet ((bytes= (label expected setup keysym &rest options)
+           (check label (coerce (lispterm::utf8 expected) 'list)
+                  (apply #'application-bytes setup keysym options))))
+    (bytes= :level-1-control-1 (esc "[27;5;49~") '("[>4;0f" "[>4;1m") #\1 :modifiers '(:control))
+    (bytes= :level-1-control-space (string (code-char 0)) '("[>4;0f" "[>4;1m") #\Space :modifiers '(:control))
+    (bytes= :level-2-control-space (esc "[27;5;32~") '("[>4;0f" "[>4;2m") #\Space :modifiers '(:control))
+    (bytes= :format-1-control-1 (esc "[49;5u") '("[>4;1f" "[>4;1m") #\1 :modifiers '(:control))
+    (feed (esc "[>4m"))
+    (feed (esc "[>4f"))))
+
+(defun repeat-report-checks ()
+  "Holding Escape sends presses alone, or repeats and a release with event types on."
+  (let* ((bytes (application-bytes '("[=3u") #xff1b :hold 1.2))
+         (string (map 'string #'code-char bytes))
+         (repeat (esc "[27;1:2u"))
+         (count (loop for start = (search repeat string) then (search repeat string :start2 (1+ start))
+                      while start count t)))
+    (check :escape-repeats t (plusp count))
+    (check :escape-hold (format nil "~A~V@{~A~:*~}~*~A" (esc "[27u") count repeat (esc "[27;1:3u"))
+           string)))
 
 (defun run ()
   (install-keymap "us")
@@ -310,7 +388,13 @@
   (extended-key-checks)
   (install-keymap "second-group" :group 1)
   (second-group-checks)
+  (check :dead-key nil (events-of #\`))
   (install-keymap "us")
+  (modify-other-keys-checks)
+  (repeat-report-checks)
+  (kitty-gesture-checks)
+  (install-keymap "us")
+  (feed (esc "[=0u"))
   (check :keymap-restored '(#\y :press nil "y" #\Y nil) (main-event #\y)))
 
 (let* ((*display-name* (free-display-name)) (*display* nil) (*injector* nil)
