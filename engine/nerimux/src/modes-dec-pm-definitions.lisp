@@ -1,29 +1,5 @@
 (in-package #:nerimux/terminal/actions)
 
-(defmacro define-dec-pm-rules (&rest specs)
-  "Generate DEC-PM-SET and DEC-PM-RESET from a single Prolog-like rule table.
-   Each SPEC is (param (set-body...) (reset-body...)).
-   Unknown mode numbers are accepted silently."
-  `(progn
-     (defun dec-pm-set (screen params)
-       "Handle DEC private mode set sequences (?XXXh)."
-       (declare (ignorable screen))
-       (dolist (param params)
-         (case param
-           ,@(mapcar
-              (lambda (s)
-                `(,(car s) ,@(cadr s)))
-              specs))))
-     (defun dec-pm-reset (screen params)
-       "Handle DEC private mode reset sequences (?XXXl)."
-       (declare (ignorable screen))
-       (dolist (param params)
-         (case param
-           ,@(mapcar
-              (lambda (s)
-                `(,(car s) ,@(caddr s)))
-              specs))))))
-
 (defvar *defer-column-resize* nil
   "When bound during a host-managed feed, leave physical resizing to the host.")
 
@@ -43,71 +19,82 @@
     (nerimux/terminal/types::%clear-all-line-wrapped screen)
     (incf (screen-geometry-generation screen))))
 
-(define-dec-pm-rules
-  (3 ((set-column-mode screen t)) ((set-column-mode screen nil)))
-  (2
-   ((values)) ; DECANM can only be set with ESC < while in VT52 mode.
-   ((setf (screen-vt52-mode screen) t
-          (screen-vt52-graphics screen) nil
-          (screen-pending-wrap screen) nil)
-    (return-from dec-pm-reset nil))) ; Following ANSI parameters do not cross modes.
+(define-terminal-mode decckm (:dec 1)
+  "Cursor keys send application sequences."
+  :flag screen-app-cursor-keys)
 
-  (25
-   ((setf (screen-cursor-visible screen) t))
-   ((setf (screen-cursor-visible screen) nil)))
+(define-terminal-mode decanm (:dec 2)
+  "ANSI mode; resetting it enters VT52 mode.  It can be set again only with
+   ESC < from VT52 mode, and the ANSI parameters after it do not cross modes."
+  :state (not (screen-vt52-mode screen))
+  :reset ((setf (screen-vt52-mode screen) t
+                (screen-vt52-graphics screen) nil
+                (screen-pending-wrap screen) nil))
+  :reset-ends-parameters t)
 
-  (6
-   ((setf (screen-origin-mode screen) t)
-    (set-cursor screen 0 (screen-scroll-top screen)))
-   ((setf (screen-origin-mode screen) nil)
-    (set-cursor screen 0 0)))
+(define-terminal-mode deccolm (:dec 3)
+  "132-column mode."
+  :state (screen-column-mode screen)
+  :set ((set-column-mode screen t))
+  :reset ((set-column-mode screen nil)))
 
-  (5
-   ((setf (screen-reverse-screen screen) t
-          (screen-dirty-p screen) t))
-   ((setf (screen-reverse-screen screen) nil
-          (screen-dirty-p screen) t)))
+(define-terminal-mode decscnm (:dec 5)
+  "Reverse video for the whole screen."
+  :state (screen-reverse-screen screen)
+  :set ((setf (screen-reverse-screen screen) t
+              (screen-dirty-p screen) t))
+  :reset ((setf (screen-reverse-screen screen) nil
+                (screen-dirty-p screen) t)))
 
-  (1
-   ((setf (screen-app-cursor-keys screen) t))
-   ((setf (screen-app-cursor-keys screen) nil)))
+(define-terminal-mode decom (:dec 6)
+  "Origin mode: rows are counted from the top margin."
+  :state (screen-origin-mode screen)
+  :set ((setf (screen-origin-mode screen) t)
+        (set-cursor screen 0 (screen-scroll-top screen)))
+  :reset ((setf (screen-origin-mode screen) nil)
+          (set-cursor screen 0 0)))
 
-  (2004
-   ((setf (screen-bracketed-paste screen) t))
-   ((setf (screen-bracketed-paste screen) nil)))
+(define-terminal-mode decawm (:dec 7)
+  "Autowrap."
+  :flag screen-autowrap)
 
-  (7
-   ((setf (screen-autowrap screen) t))
-   ((setf (screen-autowrap screen) nil)))
+(define-terminal-mode dectcem (:dec 25)
+  "Text cursor visible."
+  :flag screen-cursor-visible)
 
-  (1004
-   ((setf (screen-focus-events screen) t))
-   ((setf (screen-focus-events screen) nil)))
+(define-terminal-mode alternate-screen-47 (:dec 47)
+  "Alternate screen buffer."
+  :state (and (screen-alt-cells screen) t)
+  :set ((enter-alt-screen screen))
+  :reset ((exit-alt-screen screen)))
 
-  (1049
-   ((enter-alt-screen screen :save-cursor-p t))
-   ((exit-alt-screen screen :restore-cursor-p t)))
+(define-terminal-mode focus-events (:dec 1004)
+  "Report focus in and focus out."
+  :flag screen-focus-events)
 
-  (2026
-   ((values))
-   ((values)))
+(define-terminal-mode alternate-screen-1047 (:dec 1047)
+  "Alternate screen buffer."
+  :state (and (screen-alt-cells screen) t)
+  :set ((enter-alt-screen screen))
+  :reset ((exit-alt-screen screen)))
 
-  (47
-   ((enter-alt-screen screen))
-   ((exit-alt-screen screen)))
+(define-terminal-mode save-cursor-1048 (:dec 1048)
+  "Setting saves the cursor as DECSC does and resetting restores it; it reads
+   as set while a saved cursor exists."
+  :state (and (screen-saved-cursor screen) t)
+  :set ((save-cursor screen))
+  :reset ((restore-cursor screen)))
 
-  (2048
-   ((values))
-   ((values)))
+(define-terminal-mode alternate-screen-1049 (:dec 1049)
+  "Alternate screen buffer, saving the cursor on entry and restoring it on exit."
+  :state (and (screen-alt-cells screen) t)
+  :set ((enter-alt-screen screen :save-cursor-p t))
+  :reset ((exit-alt-screen screen :restore-cursor-p t)))
 
-  (1047
-   ((enter-alt-screen screen))
-   ((exit-alt-screen screen)))
+(define-terminal-mode bracketed-paste (:dec 2004)
+  "Bracket pasted text with CSI 200 ~ and CSI 201 ~."
+  :flag screen-bracketed-paste)
 
-  (1048
-   ((save-cursor screen))
-   ((restore-cursor screen)))
-
-  (12
-   ((values))
-   ((values))))
+(define-terminal-mode synchronized-output (:dec 2026)
+  "Synchronized output.  Updates are never held, so it always reads as reset."
+  :state nil)

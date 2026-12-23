@@ -13,6 +13,17 @@
             :encoding :utf-8))
         (expect (string= "hello" received)))))
 
+  (it "osc52-write-with-the-built-in-handler-fills-the-clipboard-queue"
+    (with-screen (s 20 5)
+      (finishes
+        (screen-process-bytes s
+          (lispterm.engine.compat:string-to-octets
+            (format nil "~C]52;c;aGVsbG8=~C\\after" #\Escape #\Escape)
+            :encoding :utf-8)))
+      (expect (equal (list (nerimux/terminal/parser:osc52-clipboard-sequence "hello"))
+                     (nerimux/terminal/types:screen-clipboard-queue s)))
+      (expect (string= "after" (row-string s 0 :end 5)))))
+
   (it "osc52-nil-handler-silently-dropped"
     (with-screen (s 20 5)
       (let ((nerimux/terminal/parser:*osc52-handler* nil))

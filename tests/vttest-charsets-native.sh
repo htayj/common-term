@@ -328,11 +328,13 @@ charsets_native_main() {
     fi
     # Created before execution, verified after cleanup; no distinct source precheck.
     sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/compat.lisp src/engine/adapter.lisp \
+        engine/nerimux/src/profile.lisp \
         engine/nerimux/src/package-types.lisp \
         engine/nerimux/src/package.lisp \
         engine/nerimux/src/cell.lisp \
         engine/nerimux/src/screen-data.lisp \
         engine/nerimux/src/screen.lisp \
+        engine/nerimux/src/screen-profile.lisp \
         engine/nerimux/src/screen-metadata.lisp \
         engine/nerimux/src/screen-resize.lisp \
         engine/nerimux/src/screen-logic.lisp \
@@ -344,6 +346,7 @@ charsets_native_main() {
         engine/nerimux/src/char-write-cells.lisp \
         engine/nerimux/src/char-write.lisp \
         engine/nerimux/src/modes-alt-screen.lisp \
+        engine/nerimux/src/modes-registry.lisp \
         engine/nerimux/src/modes-dec-pm-definitions.lisp \
         engine/nerimux/src/modes-cursor-save.lisp \
         engine/nerimux/src/modes-reset.lisp \

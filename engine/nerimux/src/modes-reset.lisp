@@ -35,7 +35,8 @@
   (setf (screen-alt-cells screen) nil)
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
-  (reset-terminal-modes screen))
+  (reset-terminal-modes screen)
+  (reset-profile-state screen))
 
 (defun decstr-action (screen)
   "DECSTR, CSI ! p: soft terminal reset.  Restores modes and the SGR pen to their

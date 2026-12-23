@@ -88,3 +88,15 @@
       (loop for x below
             end
             do (write-char (cell-char (screen-display-cell screen x y)) s)))))
+
+(defun profile-screen (profile &rest overrides)
+  (nerimux/terminal/types:make-screen
+   20 5 :profile (apply #'nerimux/terminal:make-profile profile overrides)))
+
+(defun replies (screen)
+  (prog1 (reverse (nerimux/terminal:screen-response-queue screen))
+    (setf (nerimux/terminal:screen-response-queue screen) nil)))
+
+(defun reply-to (screen string)
+  (feed screen string)
+  (replies screen))

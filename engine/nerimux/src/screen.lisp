@@ -11,13 +11,18 @@ positions."
               (loop repeat cell-count
                     collect (blank-cell))))
 
-(defun make-screen (width height)
-  "Create a blank WIDTH by HEIGHT screen with the standalone defaults."
-  (%make-screen-with-colors width height))
+(defun make-screen (width height &key profile)
+  "Create a blank WIDTH by HEIGHT screen with the standalone defaults.
+PROFILE is as for MAKE-PROFILE's BASE; NIL is the default profile."
+  (%make-screen-with-colors width height :profile profile))
 
 (defun %make-screen-with-colors (width height &key (foreground +osc-default-fg+)
-                                                (background +osc-default-bg+) palette)
+                                                (background +osc-default-bg+) palette
+                                                profile)
   "Create a blank WIDTH x HEIGHT screen with cursor at origin.
+
+PROFILE names a terminal profile or is one; the screen keeps its own copy, so
+later changes to either do not reach the other.
 
 The mutex is allocated here, rather than in the data definition, so loading
 the declarative screen state has no side effects. PALETTE is a vector of up to
@@ -47,7 +52,9 @@ wired after all packages have loaded."
                        :scroll-bottom
                        (1- height)
                        :lock
-                       (make-lock :name "screen"))))
+                       (make-lock :name "screen")
+                       :profile (make-profile (or profile :default)))))
+    (reset-profile-state screen)
     (setf (screen-parser screen) (lambda (s byte)
                                    (nerimux/terminal/parser:ground-state s byte)))
     screen))

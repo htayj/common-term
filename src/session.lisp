@@ -34,10 +34,11 @@
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
 
-(defun make-session (pty rows columns)
+(defun make-session (pty rows columns &optional profile)
   (multiple-value-bind (pty-rows pty-columns pty-x-pixels pty-y-pixels)
       (when pty (lispterm.pty:pty-window-size pty :pixels t))
-    (%make-session :pty pty :screen (lispterm.engine:make-screen :rows rows :columns columns)
+    (%make-session :pty pty :screen (lispterm.engine:make-screen :rows rows :columns columns
+                                                                 :profile profile)
                    :pty-rows pty-rows :pty-columns pty-columns
                    :pty-x-pixels pty-x-pixels :pty-y-pixels pty-y-pixels)))
 

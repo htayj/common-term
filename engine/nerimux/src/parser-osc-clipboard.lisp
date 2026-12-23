@@ -118,7 +118,8 @@
    client terminal: rebuild the escape sequence and push it onto SCREEN's
    clipboard-queue, the same queue copy-mode yank uses.  nerimux holds no
    clipboard state of its own (§1.1, §R3.3)."
-  (push (osc52-clipboard-sequence text) (screen-clipboard-queue screen)))
+  (when (profile-allow-osc52-write (screen-profile screen))
+    (push (osc52-clipboard-sequence text) (screen-clipboard-queue screen))))
 
 (defun initialize-osc52-handler ()
   "Wire the OSC 52 clipboard handler to the pass-through above.  Called once

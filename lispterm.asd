@@ -7,11 +7,13 @@
  :components (
  (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
+               (:file "profile")
                (:file "package-types")
                (:file "package")
                (:file "cell")
                (:file "screen-data")
                (:file "screen")
+               (:file "screen-profile")
                (:file "screen-metadata")
                (:file "screen-resize")
                (:file "screen-logic")
@@ -23,6 +25,7 @@
                (:file "char-write-cells")
                (:file "char-write")
                (:file "modes-alt-screen")
+               (:file "modes-registry")
                (:file "modes-dec-pm-definitions")
                (:file "modes-cursor-save")
                (:file "modes-reset")
@@ -140,6 +143,7 @@
 (:file "parser-fuzz-tests")
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
+(:file "profile-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

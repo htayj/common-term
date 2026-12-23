@@ -1,5 +1,5 @@
 (defpackage #:nerimux/terminal/types
-  (:use #:cl)
+  (:use #:cl #:nerimux/terminal/profile)
   (:import-from #:lispterm.engine.compat #:make-lock)
   (:documentation
    "DOMAIN layer, the DATA half of the terminal emulator.  Defines the two structs
@@ -149,4 +149,17 @@
    #:screen-resize
    #:screen-consume-bell
    #:screen-drain-queue
-   #:reset-sgr-pen))
+   #:reset-sgr-pen
+   #:screen-profile
+   #:screen-operating-level
+   #:screen-c1-transmission
+   #:reset-profile-state
+   #:screen-setting
+   #:screen-maximum-level
+   #:set-operating-level
+   #:level-at-least-p
+   #:sequence-honoured-p
+   #:window-op-allowed-p
+   #:reported-cursor-style
+   #:decrqss-validity-digit
+   #:screen-enqueue-reply))

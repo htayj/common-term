@@ -54,8 +54,9 @@ when the owner is supervising a display retained by failed startup."
     (sb-thread:with-mutex ((host-lock host)) (setf (host-thread host) nil))))
 
 (defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
-                  (window-class "common-term") (rows 24) (columns 80))
-  "Open a graphical PTY host. Supplying PTY adopts it without spawning a child."
+                  (window-class "common-term") (rows 24) (columns 80) profile)
+  "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
+PROFILE is a terminal profile, the name of one, or NIL for the default."
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
@@ -71,7 +72,7 @@ when the owner is supervising a display retained by failed startup."
   (let* ((created-p (null pty))
          (pty (or pty (lispterm.pty:open-pty :rows rows :columns columns)))
          (host (%make-host :id (sb-thread:with-mutex (*hosts-lock*) (incf *next-host-id*))
-                          :session (make-session pty rows columns)
+                          :session (make-session pty rows columns profile)
                           :configuration (list :backend backend :renderer renderer
                                                :display-name display-name :title title
                                                :window-class window-class)))

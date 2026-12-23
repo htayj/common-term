@@ -46,6 +46,19 @@
           (let ((cell (lispterm.engine:cell-at screen 0 0)))
             (assert (eql foreground (lispterm.engine:cell-foreground cell)))
             (assert (eql background (lispterm.engine:cell-background cell))))))))
+  (it "builds screens from a named or supplied terminal profile"
+    (let ((default (lispterm.engine:make-screen))
+          (named (lispterm.engine:make-screen :profile "vt220"))
+          (built (lispterm.engine:make-screen
+                  :profile (lispterm.engine:make-profile :default :terminal-id 520))))
+      (assert (= 420 (lispterm.engine:profile-setting (lispterm.engine:profile default) :terminal-id)))
+      (assert (= 220 (lispterm.engine:profile-setting (lispterm.engine:profile named) :terminal-id)))
+      (assert (= 520 (lispterm.engine:profile-setting (lispterm.engine:profile built) :terminal-id)))
+      (assert (member :terminal-id (lispterm.engine:profile-setting-names)))
+      (assert (member :vt420 (lispterm.engine:profile-names)))
+      (assert (equal '(:width-policy :grapheme)
+                     (multiple-value-list
+                      (lispterm.engine:parse-profile-setting "width-policy" "grapheme"))))))
   (it "uses Unicode widths for CJK, combining marks, and watch"
     (assert (= 2 (lispterm.engine.compat:char-width #\中)))
     (assert (= 0 (lispterm.engine.compat:char-width (code-char #x301))))
