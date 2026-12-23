@@ -20,6 +20,7 @@
    #:cursor-cbt
    #:set-tab-stop
    #:clear-tab-stops
+   #:reset-tab-stops
    #:cursor-bs
    #:cursor-back
    #:cursor-ri
@@ -40,9 +41,17 @@
    #:erase-region
    #:erase-display
    #:erase-line
+   #:decsca
+   #:set-guarded-area
    #:decera
    #:decfra
    #:deccra
+   #:decsera
+   #:deccara
+   #:decrara
+   #:decsace
+   #:xtchecksum
+   #:area-checksum
    #:delete-chars
    #:insert-chars
    #:insert-lines
@@ -93,6 +102,9 @@
    #:ris-action
    #:decstr-action
    #:decaln-action
+   #:set-columns-per-page
+   #:set-lines-per-page
+   #:set-lines-per-screen
    #:save-cursor
    #:restore-cursor
    #:screen-display-cell
@@ -276,6 +288,8 @@
    #:cell-combining
    #:cell-width
    #:cell-hyperlink
+   #:cell-marks
+   #:screen-protected-p
    #:screen-autowrap
    #:screen-pending-wrap
    #:screen-charset

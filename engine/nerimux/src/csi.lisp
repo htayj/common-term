@@ -46,11 +46,19 @@
   ((and (null intermed) (char= final #\@))
    (insert-chars screen p1*))
 
+  ((and (null intermed) (eql private #\?) (char= final #\J))
+   (when (and (sequence-honoured-p screen :decsca) (<= p1 2))
+     (erase-display screen p1 (logior +mark-protected+ +mark-guarded+))))
+
+  ((and (null intermed) (eql private #\?) (char= final #\K))
+   (when (sequence-honoured-p screen :decsca)
+     (erase-line screen p1 (logior +mark-protected+ +mark-guarded+))))
+
   ((and (null intermed) (char= final #\J))
-   (erase-display screen p1))
+   (erase-display screen p1 +mark-guarded+))
 
   ((and (null intermed) (char= final #\K))
-   (erase-line screen p1))
+   (erase-line screen p1 +mark-guarded+))
 
   ((and (null intermed) (char= final #\L))
    (insert-lines screen p1*))
@@ -80,7 +88,8 @@
                  (screen-cursor-x screen) (screen-cursor-y screen)
                  (min (+ (screen-cursor-x screen) p1* -1)
                       (1- (screen-width screen)))
-                 (screen-cursor-y screen)))
+                 (screen-cursor-y screen)
+                 +mark-guarded+))
 
   ((and (null intermed) (char= final #\b))
    (let ((preceding-char (screen-last-char screen))

@@ -77,6 +77,13 @@
                               (1+ (screen-cursor-y screen)))
                           (1+ (screen-cursor-x screen)))))
 
+(defun enqueue-displayed-extent-reply (screen)
+  "DECRPDE, CSI lines ; columns ; 1 ; 1 ; 1 \" w: the whole of page 1 is shown."
+  (when (sequence-honoured-p screen :decrqde)
+    (%enqueue-reply screen
+                    (format nil "~C[~D;~D;1;1;1\"w" #\Escape
+                            (screen-height screen) (screen-width screen)))))
+
 (defun %decrqm-flag-code (x)
   "Encode a flag for a DECRQM reply: T → 1 (set, wire code), NIL → 2 (reset).
    The wire protocol uses 1/2, not 0/1, to distinguish 'set' from 'not recognised' (0)."
@@ -113,6 +120,13 @@
                           #\Escape
                           mode
                           (%decrqm-ansi-mode-state screen mode))))
+
+(defun enqueue-checksum-reply (screen id page rectangle)
+  "Answer DECRQCRA with DECCKSR, ESC P ID ! ~ four hexadecimal digits ST, unless
+   the profile refuses the request."
+  (let ((checksum (area-checksum screen page rectangle)))
+    (when checksum
+      (%enqueue-reply screen (format nil "~CP~D!~~~4,'0X~C\\" #\Escape id checksum #\Escape)))))
 
 (defun %title-report (screen letter title)
   "OSC LETTER TITLE ST, with the title in hexadecimal while XTSMTITLE 1 is set."

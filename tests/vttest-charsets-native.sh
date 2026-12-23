@@ -346,6 +346,7 @@ charsets_native_main() {
         engine/nerimux/src/char-write-definitions.lisp \
         engine/nerimux/src/char-write-cells.lisp \
         engine/nerimux/src/char-write.lisp \
+        engine/nerimux/src/area.lisp \
         engine/nerimux/src/modes-alt-screen.lisp \
         engine/nerimux/src/modes-registry.lisp \
         engine/nerimux/src/modes-dec-pm-definitions.lisp \

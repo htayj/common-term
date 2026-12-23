@@ -39,14 +39,24 @@
         (screen-user-defined-keys-locked screen) nil)
   screen)
 
+(defun reset-checksum-extension (screen)
+  (setf (screen-checksum-extension screen)
+        (profile-checksum-extension (screen-profile screen))))
+
+(defun screen-protected-p (screen)
+  "True while DECSCA marks the characters being written as protected from
+   selective erase: what DECRQSS and DECCIR report."
+  (logtest +mark-protected+ (screen-cur-protection screen)))
+
 (defun reset-profile-state (screen)
   "Return the state the profile seeds, the operating level, the C1 transmission,
-   the width policy and the keyboard settings, to its configured start.  A hard
-   reset calls this."
+   the width policy, the checksum recipe and the keyboard settings, to its
+   configured start.  A hard reset calls this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)))
   (reset-width-policy screen)
+  (reset-checksum-extension screen)
   (reset-keyboard-state screen))
 
 (defun screen-setting (screen setting)

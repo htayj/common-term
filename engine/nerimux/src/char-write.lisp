@@ -5,6 +5,12 @@
 (defun %vt52-graphics-char (ch)
   (%dec-graphics-char ch))
 
+(defun %charset-char (charset ch)
+  (case charset
+    (:dec-graphics (%dec-graphics-char ch))
+    (:british (if (char= ch #\#) #\£ ch))
+    (t ch)))
+
 (defun %remap-charset-char (screen ch)
   "Map CH through VT52 graphics or the ANSI invoked charset/single shift."
   (if (screen-vt52-mode screen)
@@ -13,10 +19,7 @@
              (charset (if shift (screen-invoked-charset screen shift)
                           (screen-charset screen))))
         (when shift (setf (screen-single-shift screen) nil))
-        (case charset
-          (:dec-graphics (%dec-graphics-char ch))
-          (:british (if (char= ch #\#) #\£ ch))
-          (t ch)))))
+        (%charset-char charset ch))))
 
 (defun %consume-pending-wrap (screen)
   "Perform the deferred VT100 wrap before the next printable character."

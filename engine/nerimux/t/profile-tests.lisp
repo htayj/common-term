@@ -113,6 +113,8 @@
   (it "gates sequences by the current level"
     (let ((screen (profile-screen :vt420)))
       (expect (nerimux/terminal:sequence-honoured-p screen :rectangles))
+      (expect (nerimux/terminal:sequence-honoured-p screen :decst8c))
+      (nerimux/terminal:set-operating-level screen 3)
       (expect (not (nerimux/terminal:sequence-honoured-p screen :decst8c)))
       (nerimux/terminal:set-operating-level screen 1)
       (expect (not (nerimux/terminal:sequence-honoured-p screen :decstr)))
@@ -147,13 +149,13 @@
     (expect (equal '(4 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 45 47 66 67 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (expect (equal '(1 2 3 5 6 7 25 45 47 64 66 67 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                      1045 1047 1048 1049 2004 2026 2027 2048)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
   (it "DECRQM reports each settable mode as it is set and reset"
-    (dolist (number '(1 5 6 7 25 45 47 66 67 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (dolist (number '(1 5 6 7 25 45 47 66 67 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                       1045 1047 1049 2004 2026 2048))
       (with-screen (s 20 5)
         (feed s (esc "[?~Dh" number))
