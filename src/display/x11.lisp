@@ -374,6 +374,9 @@ SEQUENCE say nothing about this display."
                              (lambda (e)
                                (declare (ignore e))
                                (queue-event d (make-focus-event :focused-p nil))))
+    ;; An unmapped window counts as iconified, as in xterm.
+    (xclhb:set-event-handler c 18 (lambda (e) (declare (ignore e)) (setf (display-iconified-p d) t)))
+    (xclhb:set-event-handler c 19 (lambda (e) (declare (ignore e)) (setf (display-iconified-p d) nil)))
     (xclhb:set-event-handler c 17
                              (lambda (e)
                                (declare (ignore e))
@@ -387,6 +390,7 @@ SEQUENCE say nothing about this display."
                                  (when (= delete (aref (xclhb:client-message-event-data e) 0))
                                    (queue-event d (make-close-event))))))
     (backend-set-title backend d (display-title d))
+    (backend-set-icon-name backend d (display-title d))
     (set-window-identity d c win)
     (xclhb:map-window c win)
     (xclhb:flush c)))
@@ -486,14 +490,24 @@ SEQUENCE say nothing about this display."
      (xclhb:flush c))
    (stream-error (e) (error 'display-connection-lost :detail e))))
 
-(defmethod backend-set-title ((backend (eql :x11)) d title)
+(defun set-window-name (d property net-property name)
+  "Set the ICCCM PROPERTY, whose STRING type is ISO-8859-1, and its EWMH counterpart."
   (let* ((s (display-backend-state d))
          (c (x-state-client s))
-         (bytes (babel:string-to-octets title :encoding :utf-8)))
-    (xclhb:change-property c 0 (x-state-window s) 39 31 8 (length bytes) bytes)
-    (xclhb:change-property c 0 (x-state-window s) (atom-id c "_NET_WM_NAME")
-                           (atom-id c "UTF8_STRING") 8 (length bytes) bytes)
+         (latin-1 (latin-1-octets name))
+         (utf-8 (babel:string-to-octets name :encoding :utf-8)))
+    (xclhb:change-property c xclhb:+prop-mode--replace+ (x-state-window s) property
+                           xclhb:+atom--string+ 8 (length latin-1) latin-1)
+    (xclhb:change-property c xclhb:+prop-mode--replace+ (x-state-window s)
+                           (atom-id c net-property) (atom-id c "UTF8_STRING")
+                           8 (length utf-8) utf-8)
     (xclhb:flush c)))
+
+(defmethod backend-set-title ((backend (eql :x11)) d title)
+  (set-window-name d xclhb:+atom--wm-name+ "_NET_WM_NAME" title))
+
+(defmethod backend-set-icon-name ((backend (eql :x11)) d name)
+  (set-window-name d xclhb:+atom--wm-icon-name+ "_NET_WM_ICON_NAME" name))
 
 (defmethod backend-metrics ((backend (eql :x11)) d)
   (let ((s (display-backend-state d)))

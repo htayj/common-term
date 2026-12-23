@@ -2,7 +2,7 @@
 ;;;; src/session and src/renderer load, over a one-cell fake engine and display.
 (defpackage #:lispterm.display (:use #:cl) (:nicknames #:ltd)
   (:export #:display-geometry-request #:geometry-current-p #:draw-frame #:present
-           #:set-cursor #:set-title #:make-cell #:focus-event #:focus-event-focused-p
+           #:set-cursor #:set-title #:set-icon-name #:make-cell #:focus-event #:focus-event-focused-p
            #:key-event #:key-event-bytes #:paste-event #:paste-event-text #:resize-event
            #:selection-event #:selection-event-token #:selection-event-text
            #:selection-lost-event #:selection-lost-event-selection
@@ -41,6 +41,7 @@
          (lispterm.engine:synchronized-output-p (s) nil)
          (nerimux/terminal:screen-cursor-visible (s) t) (nerimux/terminal:screen-title (s) nil)
          (ltd:display-geometry-request (d) nil) (ltd:set-title (d title) nil)
+         (ltd:set-icon-name (d name) nil) (lispterm.engine:icon-label (s) "")
          (ltd:make-cell (&rest r) r) (ltd:present (d) nil) (ltd:set-cursor (d r c &key visible) nil)
          (ltd:draw-frame (d grid &key cursor-row cursor-col cursor-visible reverse-screen blink-phase)
            (when *fail-draw* (error "Injected draw failure")))))

@@ -20,7 +20,10 @@ Backends own transport, window handles and input translation.
 - draw-cells display row column cells; draw-frame display grid &key cursor-row
   cursor-col cursor-visible. Grid is a rank-two array indexed [row,column].
 - set-cursor display row column &key visible; present display submits damage.
-- set-title display title; display-metrics display returns a plist including
+- set-title display title; set-icon-name display name names the minimised window
+  where the window system has such a name (X11). display-iconified-p display is
+  true while an X11 window is unmapped; Wayland does not tell clients.
+- display-metrics display returns a plist including
   :columns :rows :width :height :cell-width :cell-height :backend.
 
 * Cell and event values

@@ -24,6 +24,7 @@
   (lock (sb-thread:make-mutex :name "lispterm screen"))
   (transport-state :open) process-state
   (bytes-received 0) (frames 0) (force-frame t) last-cursor last-title
+  (last-icon-label "")
   (blink-phase t) (blink-visible nil) next-blink
   ;; Blink receipts, published with their completed frame. Times are exact
   ;; rational seconds of the monotonic internal real time at toggle decisions.
