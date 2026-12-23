@@ -48,17 +48,17 @@
     (with-screen (s 10 5)
       (feed s (format nil "~C]2;MyTitle~C\\" #\Escape #\Escape))
       (expect (string= "MyTitle" (nerimux/terminal/types:screen-title s)))
-      (feed s (esc "[>0t"))
+      (feed s (esc "[22;0t"))
       (expect (not (null (nerimux/terminal/types:screen-title-stack s))))
       (feed s (format nil "~C]2;NewTitle~C\\" #\Escape #\Escape))
       (expect (string= "NewTitle" (nerimux/terminal/types:screen-title s)))
-      (feed s (esc "[<0t"))
+      (feed s (esc "[23;0t"))
       (expect (string= "MyTitle" (nerimux/terminal/types:screen-title s)))))
 
   (it "screen-title-stack-depth-limit"
     (with-screen (s 10 5)
       (dotimes (_ (+ nerimux/terminal/types:+title-stack-max-depth+ 2))
-        (feed s (esc "[>0t")))
+        (feed s (esc "[22;0t")))
       (expect (<= (length (nerimux/terminal/types:screen-title-stack s))
                   nerimux/terminal/types:+title-stack-max-depth+)))))
 

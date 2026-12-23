@@ -103,29 +103,29 @@
   (it "xtpushtitle-saves-current-title"
     (with-screen (s 20 5)
       (setf (nerimux/terminal/types:screen-title s) "initial")
-      (feed s (esc "[>t"))
+      (feed s (esc "[22t"))
       (expect (equal '("initial") (nerimux/terminal/types:screen-title-stack s)))))
 
   (it "xtpoptitle-restores-saved-title"
     (with-screen (s 20 5)
       (setf (nerimux/terminal/types:screen-title s) "original")
-      (feed s (esc "[>t"))
+      (feed s (esc "[22t"))
       (setf (nerimux/terminal/types:screen-title s) "changed")
-      (feed s (esc "[<t"))
+      (feed s (esc "[23t"))
       (expect (string= "original" (nerimux/terminal/types:screen-title s)))
       (expect (null (nerimux/terminal/types:screen-title-stack s)))))
 
   (it "xtpoptitle-on-empty-stack-is-noop"
     (with-screen (s 20 5)
       (setf (nerimux/terminal/types:screen-title s) "kept")
-      (feed s (esc "[<t"))
+      (feed s (esc "[23t"))
       (expect (string= "kept" (nerimux/terminal/types:screen-title s)))))
 
   (it "xtpushtitle-stack-bounded-at-8"
     (with-screen (s 20 5)
       (dotimes (i 9)
         (setf (nerimux/terminal/types:screen-title s) (format nil "t~D" i))
-        (feed s (esc "[>t")))
+        (feed s (esc "[22t")))
       (expect (<= (length (nerimux/terminal/types:screen-title-stack s)) 8)))))
 
 (describe "terminal-suite/dec-rect-ops"

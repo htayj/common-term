@@ -12,7 +12,7 @@
    (set-cursor screen (+ (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
 
   ((and (null intermed) (char= final #\D))
-   (set-cursor screen (- (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
+   (cursor-back screen p1*))
 
   ((and (null intermed) (char= final #\E))
    (cursor-down screen p1*)
@@ -34,7 +34,7 @@
   ((and (null intermed) (char= final #\e))
    (cursor-down screen p1*))
 
-  ((and (null intermed) (char= final #\s))
+  ((and (null intermed) (null private) (char= final #\s))
    (save-cursor screen))
 
   ((and (null intermed) (char= final #\u))
@@ -61,10 +61,10 @@
   ((and (null intermed) (char= final #\P))
    (delete-chars screen p1*))
 
-  ((and (null intermed) (char= final #\S))
+  ((and (null intermed) (null private) (char= final #\S))
    (dotimes (_ p1*) (scroll-up-one screen)))
 
-  ((and (null intermed) (char= final #\T))
+  ((and (null intermed) (null private) (char= final #\T))
    (dotimes (_ p1*) (scroll-down-one screen)))
 
   ((and (null intermed) (char= final #\X))

@@ -147,6 +147,7 @@
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
 (:file "profile-tests")
+(:file "xterm-state-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

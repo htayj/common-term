@@ -153,3 +153,28 @@
 (defun reset-ansi-mode (screen params)
   "ANSI Reset Mode (CSI Ps l)."
   (change-modes screen :ansi params nil))
+
+(defconstant +save-cursor-mode+ 1048)
+
+(defun save-private-modes (screen params)
+  "XTSAVE (CSI ? Pm s): remember the value of each DEC private mode named.  For
+   mode 1048, whose value is the cursor itself, this saves the cursor."
+  (dolist (number params)
+    (cond ((eql number +save-cursor-mode+)
+           (change-mode screen :dec number t))
+          ((member (mode-report-code screen :dec number) '(1 2))
+           (setf (screen-saved-modes screen)
+                 (acons number (and (mode-set-p screen :dec number) t)
+                        (remove number (screen-saved-modes screen) :key #'car)))))))
+
+(defun restore-private-modes (screen params)
+  "XTRESTORE (CSI ? Pm r): give each mode named the value XTSAVE remembered.  One
+   never saved, or already at that value, is left alone."
+  (dolist (number params)
+    (let ((saved (assoc number (screen-saved-modes screen))))
+      (when (cond ((eql number +save-cursor-mode+)
+                   (change-mode screen :dec number nil))
+                  ((and saved (not (eq (cdr saved)
+                                       (and (mode-set-p screen :dec number) t))))
+                   (change-mode screen :dec number (cdr saved))))
+        (return)))))
