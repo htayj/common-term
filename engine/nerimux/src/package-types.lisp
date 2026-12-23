@@ -1,5 +1,5 @@
 (defpackage #:nerimux/terminal/types
-  (:use #:cl #:nerimux/terminal/profile)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster)
   (:import-from #:lispterm.engine.compat #:make-lock)
   (:documentation
    "DOMAIN layer, the DATA half of the terminal emulator.  Defines the two structs
@@ -39,6 +39,7 @@
    #:cell-attrs2
    #:cell-ul-color
    #:cell-combining
+   #:copy-cell
    #:cell-width
    #:cell-hyperlink
    #:blank-cell
@@ -108,6 +109,11 @@
    #:screen-cwd
    #:screen-autowrap
    #:screen-pending-wrap
+   #:screen-grapheme-clusters
+   #:set-grapheme-clusters
+   #:reset-width-policy
+   #:screen-cluster
+   #:repair-wide-cells
    #:screen-origin-mode
    #:screen-focus-events
    #:screen-synchronized-output

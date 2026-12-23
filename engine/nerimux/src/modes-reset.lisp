@@ -49,6 +49,7 @@
    (a later DECRC then homes, per xterm)."
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (reset-width-policy screen)
   (setf (screen-bracketed-paste screen) nil
         (screen-saved-cursor screen) nil))
 

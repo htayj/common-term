@@ -55,6 +55,8 @@
   (autowrap t :type boolean)
   (pending-wrap nil :type boolean)
   (origin-mode nil :type boolean)
+  (grapheme-clusters nil :type boolean)
+  (cluster (make-cluster) :type cluster :read-only t)
   (focus-events nil :type boolean)
   (synchronized-output nil :type boolean)
   ;; Called with the screen just before a synchronized update begins, while the

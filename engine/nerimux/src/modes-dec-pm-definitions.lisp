@@ -108,6 +108,12 @@
   :set ((begin-synchronized-output screen))
   :reset ((setf (screen-synchronized-output screen) nil)))
 
+(define-terminal-mode grapheme-clusters (:dec 2027)
+  "Count columns per grapheme cluster rather than as wcwidth does."
+  :state (screen-grapheme-clusters screen)
+  :set ((set-grapheme-clusters screen t))
+  :reset ((set-grapheme-clusters screen nil)))
+
 (define-terminal-mode in-band-resize (:dec 2048)
   "In-band size reports, sent on every enable and after each completed resize."
   :state (screen-resize-notifications screen)

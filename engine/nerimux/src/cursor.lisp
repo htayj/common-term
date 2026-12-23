@@ -9,7 +9,9 @@
 (defun %cancel-wrap (screen)
   "Cancel any pending (deferred) wrap.  Called by every explicit cursor movement:
    moving the cursor discards the VT100 last-column flag, so a subsequent write
-   does not spuriously wrap.  See the screen-pending-wrap slot docstring."
+   does not spuriously wrap.  See the screen-pending-wrap slot docstring.
+   The cluster being written ends too: text after a movement starts a new one."
+  (end-cluster (screen-cluster screen))
   (setf (screen-pending-wrap screen) nil))
 
 (defmacro define-cursor-movements (&rest specs)

@@ -5,7 +5,9 @@
    vector with OLD-WIDTH stride) into SCREEN's freshly installed grid."
   (dotimes (y copy-rows)
     (dotimes (x copy-cols)
-      (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))))
+      (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))
+    (repair-wide-cells (screen-cells screen) (* y (screen-width screen))
+                       (* (1+ y) (screen-width screen)))))
 
 (defun screen-resize (screen new-width new-height)
   "Resize SCREEN to NEW-WIDTH x NEW-HEIGHT in place, preserving the
@@ -27,7 +29,8 @@
         (dotimes (y (min old-height new-height))
           (dotimes (x (min old-width new-width))
             (setf (aref saved (+ (* y new-width) x))
-                  (aref (screen-alt-cells screen) (+ (* y old-width) x)))))
+                  (aref (screen-alt-cells screen) (+ (* y old-width) x))))
+          (repair-wide-cells saved (* y new-width) (* (1+ y) new-width)))
         (setf (screen-alt-cells screen) saved
               (screen-alt-cursor-x screen) (min (screen-alt-cursor-x screen) (1- new-width))
               (screen-alt-cursor-y screen) (min (screen-alt-cursor-y screen) (1- new-height)))))
