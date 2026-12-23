@@ -1,17 +1,5 @@
 (in-package #:nerimux/test/terminal)
 
-(defun profile-screen (profile &rest overrides)
-  (nerimux/terminal/types:make-screen
-   20 5 :profile (apply #'nerimux/terminal:make-profile profile overrides)))
-
-(defun replies (screen)
-  (prog1 (reverse (nerimux/terminal:screen-response-queue screen))
-    (setf (nerimux/terminal:screen-response-queue screen) nil)))
-
-(defun reply-to (screen string)
-  (feed screen string)
-  (replies screen))
-
 (describe "terminal-suite/profile"
 
   (it "default profile carries the documented defaults"
