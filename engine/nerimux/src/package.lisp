@@ -83,6 +83,20 @@
    #:encode-mouse-report
    #:highlight-tracking-reply
    #:reset-mouse-state
+   #:set-kitty-keyboard-flags
+   #:push-kitty-keyboard-flags
+   #:pop-kitty-keyboard-flags
+   #:enqueue-kitty-keyboard-flags-reply
+   #:swap-kitty-keyboard-screens
+   #:set-key-modifier-option
+   #:set-key-format-option
+   #:key-modifier-option-report
+   #:enqueue-key-modifier-option-reply
+   #:load-user-defined-keys
+   #:user-defined-key-string
+   #:enqueue-user-defined-key-status-reply
+   #:enqueue-keyboard-language-reply
+   #:encode-key-event
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -343,4 +357,10 @@
    #:list-terminal-modes
    #:screen-mouse-tracking
    #:screen-mouse-encoding
-   #:report-mouse-event))
+   #:report-mouse-event
+   #:screen-kitty-keyboard-flags
+   #:screen-modify-other-keys
+   #:screen-format-other-keys
+   #:screen-backarrow-sends-backspace
+   #:user-defined-key-string
+   #:encode-key-event))

@@ -82,6 +82,17 @@
   (mouse-buttons nil :type list)
   (mouse-position nil :type list)
   (mouse-highlight nil)
+  ;; The kitty flags and their saved entries belong to the screen in view; the
+  ;; other screen's pair waits in OTHER-KITTY-KEYBOARD as (flags . stack).
+  (kitty-keyboard-flags 0 :type (unsigned-byte 5))
+  (kitty-keyboard-stack nil :type list)
+  (other-kitty-keyboard (list 0) :type cons)
+  (modify-other-keys 0 :type (integer 0 2))
+  (format-other-keys 0 :type (integer 0 1))
+  (backarrow-sends-backspace nil :type boolean)
+  ;; DECUDK key number to the string the shifted function key sends.
+  (user-defined-keys nil :type list)
+  (user-defined-keys-locked nil :type boolean)
   (synchronized-output nil :type boolean)
   ;; Called with the screen just before a synchronized update begins, while the
   ;; grid still holds the last complete frame.
