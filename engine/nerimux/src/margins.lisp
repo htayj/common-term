@@ -1,0 +1,79 @@
+(in-package #:nerimux/terminal/actions)
+
+(defun right-margin (screen &optional (row (screen-cursor-y screen)))
+  "The last column of ROW inside the left and right margins."
+  (min (screen-right-margin screen) (1- (row-columns screen row))))
+
+(defun full-width-margins-p (screen)
+  (and (zerop (screen-left-margin screen))
+       (= (screen-right-margin screen) (1- (screen-width screen)))))
+
+(defun column-in-margins-p (screen &optional (column (screen-cursor-x screen)))
+  (<= (screen-left-margin screen) column (right-margin screen)))
+
+(defun row-in-margins-p (screen &optional (row (screen-cursor-y screen)))
+  (<= (screen-scroll-top screen) row (screen-scroll-bottom screen)))
+
+(defun cursor-in-margins-p (screen)
+  "Whether the cursor is inside all four margins.  The editing and scrolling
+   functions that the margins confine do nothing from outside them."
+  (and (row-in-margins-p screen) (column-in-margins-p screen)))
+
+(defun leftmost-column (screen &optional (column (screen-cursor-x screen)))
+  "How far left a cursor at COLUMN may move: to the left margin, or to the edge
+   of the page when it is already left of that margin."
+  (if (< column (screen-left-margin screen)) 0 (screen-left-margin screen)))
+
+(defun rightmost-column (screen &optional (column (screen-cursor-x screen)))
+  "How far right a cursor at COLUMN may move or write: to the right margin, or to
+   the edge of the page when it is already right of that margin."
+  (if (> column (right-margin screen))
+      (1- (row-columns screen))
+      (right-margin screen)))
+
+(defun origin-column (screen)
+  (if (screen-origin-mode screen) (screen-left-margin screen) 0))
+
+(defun origin-row (screen)
+  (if (screen-origin-mode screen) (screen-scroll-top screen) 0))
+
+(defun addressed-column (screen column)
+  "The column that the 0-based cursor address COLUMN names.  In origin mode it
+   counts from the left margin and cannot pass the right one."
+  (if (screen-origin-mode screen)
+      (min (+ (screen-left-margin screen) column) (screen-right-margin screen))
+      column))
+
+(defun addressed-row (screen row)
+  "The row that the 0-based cursor address ROW names.  In origin mode it counts
+   from the top margin and cannot pass the bottom one."
+  (if (screen-origin-mode screen)
+      (min (+ (screen-scroll-top screen) row) (screen-scroll-bottom screen))
+      row))
+
+(defun home-cursor (screen)
+  "Move the cursor to the origin: the top left of the margins in origin mode,
+   and of the page otherwise."
+  (set-cursor screen (origin-column screen) (origin-row screen)))
+
+(defun set-left-right-margin-mode (screen on-p)
+  "DECLRMM.  Setting it makes every line single width, as lines of other sizes
+   cannot have side margins; resetting it removes the margins."
+  (setf (screen-left-right-margin-mode screen) on-p
+        (screen-dirty-p screen) t)
+  (if on-p
+      (clrhash (screen-line-sizes screen))
+      (reset-left-right-margins screen)))
+
+(defun decslrm (screen left right)
+  "DECSLRM, CSI Pl ; Pr s: set the margins to the 1-based columns LEFT and RIGHT,
+   where 0 stands for the edge of the page, and home the cursor.  Margins that do
+   not leave two columns are ignored.  As in xterm, a column beyond the page is
+   its last one."
+  (let* ((columns (screen-width screen))
+         (left (min columns (max 1 left)))
+         (right (if (or (zerop right) (> right columns)) columns right)))
+    (when (< left right)
+      (setf (screen-left-margin screen) (1- left)
+            (screen-set-right-margin screen) (unless (= right columns) (1- right)))
+      (home-cursor screen))))

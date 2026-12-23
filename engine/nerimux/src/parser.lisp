@@ -44,6 +44,8 @@
   (#x50  (make-dcs-k))
   (#x4D  (cursor-ri screen)    #'ground-state)
   (#x63  (ris-action screen)   #'ground-state)
+  (#x36  (back-index screen)     #'ground-state)
+  (#x39  (forward-index screen)  #'ground-state)
   (#x37  (save-cursor screen)    #'ground-state)
   (#x38  (restore-cursor screen) #'ground-state)
   (#x44  (cursor-lf  screen)     #'ground-state)

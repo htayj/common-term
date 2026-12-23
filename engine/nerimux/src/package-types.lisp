@@ -78,6 +78,11 @@
    #:screen-checksum-extension
    #:reset-checksum-extension
    #:screen-scroll-top
+   #:screen-left-right-margin-mode
+   #:screen-left-margin
+   #:screen-set-right-margin
+   #:screen-right-margin
+   #:reset-left-right-margins
    #:screen-scroll-bottom
    #:screen-parser
    #:screen-dirty-p

@@ -58,6 +58,22 @@
    #:insert-lines
    #:delete-lines
    #:decstbm
+   #:decslrm
+   #:right-margin
+   #:column-in-margins-p
+   #:row-in-margins-p
+   #:cursor-in-margins-p
+   #:origin-column
+   #:origin-row
+   #:addressed-column
+   #:addressed-row
+   #:home-cursor
+   #:set-left-right-margin-mode
+   #:cursor-forward
+   #:forward-index
+   #:back-index
+   #:insert-columns
+   #:delete-columns
    #:dec-pm-set
    #:dec-pm-reset
    #:define-terminal-mode

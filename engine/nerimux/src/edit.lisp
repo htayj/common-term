@@ -1,76 +1,73 @@
 (in-package #:nerimux/terminal/actions)
 
-(defmacro define-char-edit-rules (&rest specs)
-  "Generate character-edit functions from a Prolog-like two-loop rule table.
-   Each SPEC is (name docstring shift-loop-form blank-loop-form).
-   CX, CY, W, N, SCREEN are available in every loop form."
-  `(progn
-     ,@(mapcar
-        (lambda (spec)
-          (destructuring-bind (name docstring shift-loop blank-loop) spec
-            `(defun ,name (screen n)
-               ,docstring
-               (declare (ignorable n))
-               (let ((cx (screen-cursor-x screen))
-                     (cy (screen-cursor-y screen))
-                     (w (row-columns screen)))
-                 (declare (ignorable cx cy w))
-                 ,shift-loop
-                 ,blank-loop
-                 (repair-row screen cy)
-                 (setf (screen-dirty-p screen) t)))))
-        specs)))
+(defun %shift-columns (screen row left right count)
+  "Move the cells of ROW from LEFT to RIGHT left by COUNT columns, or right by a
+   negative COUNT, and blank the columns left behind.  A wide character cut by
+   the move is blanked."
+  (let ((distance (min (abs count) (- right left -1))))
+    (cond ((plusp count)
+           (loop for x from left to (- right distance)
+                 do (setf (screen-cell screen x row) (screen-cell screen (+ x distance) row)))
+           (loop for x from (- right distance -1) to right
+                 do (setf (screen-cell screen x row) (%erase-cell screen))))
+          (t
+           (loop for x from right downto (+ left distance)
+                 do (setf (screen-cell screen x row) (screen-cell screen (- x distance) row)))
+           (loop for x from left to (+ left distance -1)
+                 do (setf (screen-cell screen x row) (%erase-cell screen)))))
+    (repair-row screen row)
+    (setf (screen-dirty-p screen) t)))
 
-(define-char-edit-rules
- (delete-chars
-  "DCH, delete N characters at the cursor, shifting remaining chars left.
-    The vacated cells at the end of the line are filled with blanks."
-  (loop for x from cx to (- w n 1)
-        do (setf (screen-cell screen x cy) (screen-cell screen (+ x n) cy)))
-  (loop for x from (max cx (- w n)) to (1- w)
-        do (setf (screen-cell screen x cy) (%erase-cell screen))))
- (insert-chars
-  "ICH, insert N blank characters at the cursor, pushing existing chars right.
-    Characters shifted past the right margin are lost."
-  (loop for x from (1- w) downto (+ cx n)
-        do (setf (screen-cell screen x cy) (screen-cell screen (- x n) cy)))
-  (loop for x from cx to (min (1- w) (+ cx n -1))
-        do (setf (screen-cell screen x cy) (%erase-cell screen)))))
+(defun %shift-cursor-line (screen count)
+  (when (column-in-margins-p screen)
+    (%shift-columns screen (screen-cursor-y screen) (screen-cursor-x screen)
+                    (right-margin screen) count)))
 
-(defmacro define-line-edit-rules (&rest specs)
-  "Generate line-edit functions from a Prolog-like guard+clamp+two-loop table.
-   Each SPEC is (name docstring shift-loop-form blank-loop-form).
-   TOP, BOTTOM, COUNT, N, SCREEN are available in every loop form."
-  `(progn
-     ,@(mapcar
-        (lambda (spec)
-          (destructuring-bind (name docstring shift-loop blank-loop) spec
-            `(defun ,name (screen n)
-               ,docstring
-               (let* ((top    (screen-cursor-y      screen))
-                      (bottom (screen-scroll-bottom screen)))
-                 (when (and (<= (screen-scroll-top screen) top) (<= top bottom))
-                   (let ((count (min n (- bottom top -1))))
-                     ,shift-loop
-                     ,blank-loop
-                     (cursor-cr screen)
-                     (setf (screen-dirty-p screen) t)))))))
-        specs)))
+(defun delete-chars (screen n)
+  "DCH, delete N characters at the cursor, shifting the characters up to the
+   right margin left and blanking the cells vacated there.  Ignored with the
+   cursor outside the left and right margins."
+  (%shift-cursor-line screen n))
 
-(define-line-edit-rules
- (insert-lines
-  "IL, insert N blank lines at the cursor row, pushing lower lines down within
-    [cursor-row, scroll-bottom].  Lines pushed past the bottom are discarded.
-    The cursor moves to column 0 of its row."
-  (loop for row from bottom downto (+ top count)
-        do (%copy-row screen row (- row count)))
-  (loop for row from top to (+ top count -1)
-        do (%clear-row screen row)))
- (delete-lines
-  "DL, delete N lines at the cursor row, pulling lower lines up within
-    [cursor-row, scroll-bottom].  Lines exposed at the bottom become blank.
-    The cursor moves to column 0 of its row."
-  (loop for row from top to (- bottom count)
-        do (%copy-row screen row (+ row count)))
-  (loop for row from (- bottom count -1) to bottom
-        do (%clear-row screen row))))
+(defun insert-chars (screen n)
+  "ICH, insert N blank characters at the cursor, pushing the characters up to
+   the right margin right; those pushed past it are lost.  Ignored with the
+   cursor outside the left and right margins."
+  (%shift-cursor-line screen (- n)))
+
+(defun %shift-margin-columns (screen column count)
+  "Shift the columns from COLUMN to the right margin on every line between the
+   top and bottom margins, as %SHIFT-COLUMNS does one line."
+  (loop for row from (screen-scroll-top screen) to (screen-scroll-bottom screen)
+        do (%shift-columns screen row column (right-margin screen row) count)))
+
+(defun delete-columns (screen n)
+  "DECDC, CSI Pn ' ~: delete N columns at the cursor column on every line of the
+   scrolling region.  Ignored with the cursor outside the margins."
+  (when (and (sequence-honoured-p screen :decic) (cursor-in-margins-p screen))
+    (%shift-margin-columns screen (screen-cursor-x screen) n)))
+
+(defun insert-columns (screen n)
+  "DECIC, CSI Pn ' }: insert N blank columns at the cursor column on every line
+   of the scrolling region.  Ignored with the cursor outside the margins."
+  (when (and (sequence-honoured-p screen :decic) (cursor-in-margins-p screen))
+    (%shift-margin-columns screen (screen-cursor-x screen) (- n))))
+
+(defun %shift-cursor-lines (screen count)
+  (when (cursor-in-margins-p screen)
+    (%scroll-rows screen (screen-cursor-y screen) (screen-scroll-bottom screen) count)
+    (cursor-cr screen)))
+
+(defun insert-lines (screen n)
+  "IL, insert N blank lines at the cursor row, pushing the lines down to the
+   bottom margin down between the left and right margins; those pushed past it
+   are lost.  The cursor moves to the left margin.  Ignored with the cursor
+   outside the margins."
+  (%shift-cursor-lines screen (- n)))
+
+(defun delete-lines (screen n)
+  "DL, delete N lines at the cursor row, pulling the lines down to the bottom
+   margin up between the left and right margins and blanking the lines vacated
+   there.  The cursor moves to the left margin.  Ignored with the cursor outside
+   the margins."
+  (%shift-cursor-lines screen n))

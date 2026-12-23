@@ -9,7 +9,7 @@
    (cursor-down screen p1*))
 
   ((and (null intermed) (char= final #\C))
-   (set-cursor screen (+ (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
+   (cursor-forward screen p1*))
 
   ((and (null intermed) (char= final #\D))
    (cursor-back screen p1*))
@@ -23,25 +23,31 @@
    (cursor-cr screen))
 
   ((and (null intermed) (char= final #\G))
-   (set-cursor screen (1- p1*) (screen-cursor-y screen)))
+   (set-cursor screen (%cup-column screen p1*) (screen-cursor-y screen)))
 
   ((and (null intermed) (char= final #\`))
-   (set-cursor screen (1- p1*) (screen-cursor-y screen)))
+   (set-cursor screen (%cup-column screen p1*) (screen-cursor-y screen)))
 
   ((and (null intermed) (char= final #\a))
-   (set-cursor screen (+ (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
+   (cursor-forward screen p1*))
 
   ((and (null intermed) (char= final #\e))
    (cursor-down screen p1*))
 
+  ((and (null intermed) (null private) (char= final #\s)
+        (screen-left-right-margin-mode screen)
+        (sequence-honoured-p screen :declrmm))
+   (decslrm screen p1 p2))
+
   ((and (null intermed) (null private) (char= final #\s))
-   (save-cursor screen))
+   (unless (or (rest params) (plusp p1))
+     (save-cursor screen)))
 
   ((and (null intermed) (char= final #\u))
    (restore-cursor screen))
 
   ((and (null intermed) (char= final #\H))
-   (set-cursor screen (1- p2*) (%cup-row screen p1*)))
+   (set-cursor screen (%cup-column screen p2*) (%cup-row screen p1*)))
 
   ((and (null intermed) (char= final #\@))
    (insert-chars screen p1*))
@@ -98,10 +104,10 @@
        (dotimes (_ count) (write-char-at-cursor screen preceding-char)))))
 
   ((and (null intermed) (char= final #\d))
-   (set-cursor screen (screen-cursor-x screen) (1- p1*)))
+   (set-cursor screen (screen-cursor-x screen) (%cup-row screen p1*)))
 
   ((and (null intermed) (char= final #\f))
-   (set-cursor screen (1- p2*) (%cup-row screen p1*)))
+   (set-cursor screen (%cup-column screen p2*) (%cup-row screen p1*)))
 
   ((and (null intermed) (char= final #\m))
    (apply-sgr screen params)))

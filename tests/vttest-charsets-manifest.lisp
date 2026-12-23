@@ -32,6 +32,7 @@
     "engine/nerimux/src/screen.lisp" "engine/nerimux/src/screen-profile.lisp"
     "engine/nerimux/src/screen-metadata.lisp"
     "engine/nerimux/src/screen-resize.lisp" "engine/nerimux/src/screen-logic.lisp"
+    "engine/nerimux/src/margins.lisp"
     "engine/nerimux/src/scroll.lisp" "engine/nerimux/src/erase.lisp"
     "engine/nerimux/src/edit.lisp" "engine/nerimux/src/cursor.lisp"
     "engine/nerimux/src/char-write-definitions.lisp" "engine/nerimux/src/char-write-cells.lisp"

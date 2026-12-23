@@ -20,6 +20,7 @@
                (:file "screen-metadata")
                (:file "screen-resize")
                (:file "screen-logic")
+               (:file "margins")
                (:file "scroll")
                (:file "erase")
                (:file "edit")
