@@ -24,6 +24,9 @@ copy, and OVERRIDES is a plist of setting keywords and values."
     :background lispterm.colors:+default-background+
     :palette *stock-palette*
     :profile profile))
+(defun terminal-name ()
+  "The terminfo entry to name in TERM, and what XTGETTCAP TN answers."
+  nerimux/terminal:*terminal-name*)
 (defun profile (screen) (nerimux/terminal:screen-profile screen))
 (defun feed (screen octets &key (start 0) defer-geometry)
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))

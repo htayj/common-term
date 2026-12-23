@@ -33,7 +33,7 @@
     (with-screen (s 20 5)
       (expect (null (nerimux/terminal/types:screen-response-queue s)))
       (feed s (esc "[c"))
-      (expect (equal (list (esc "[?64;1;22c"))
+      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c"))
                      (nerimux/terminal/types:screen-response-queue s)))))
 
   (it "da2-response"
@@ -43,8 +43,8 @@
                      (nerimux/terminal/types:screen-response-queue s)))))
 
   (it "da-omitted-and-zero-forms-reply-exactly"
-    (dolist (entry '(("[c"   "[?64;1;22c")
-                     ("[0c"  "[?64;1;22c")
+    (dolist (entry '(("[c"   "[?64;1;6;7;8;9;21;22;28c")
+                     ("[0c"  "[?64;1;6;7;8;9;21;22;28c")
                      ("[>c"  "[>41;10;0c")
                      ("[>0c" "[>41;10;0c")))
       (destructuring-bind (request reply) entry
@@ -181,7 +181,7 @@
 
 
   (it "da-response-table"
-    (dolist (entry '(("[c"  "?64;1;22c")
+    (dolist (entry '(("[c"  "?64;1;6;7;8;9;21;22;28c")
                      ("[>c" ">41;10;0c")))
       (let ((seq (first entry))
             (sig (second entry)))

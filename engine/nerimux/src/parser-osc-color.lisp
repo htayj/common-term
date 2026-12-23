@@ -74,33 +74,43 @@
   "Return the 8-bit R, G and B components of RGB (0xRRGGBB)."
   (values (ldb (byte 8 16) rgb) (ldb (byte 8 8) rgb) (ldb (byte 8 0) rgb)))
 
-(defun %osc-rgb-reply (prefix rgb)
+(defparameter *string-terminator* (format nil "~C\\" #\Escape))
+
+(defun %osc-terminator (raw-sequence)
+  "How to end the reply to RAW-SEQUENCE, the octets of an OSC query: as it ended."
+  (if (and raw-sequence (plusp (length raw-sequence))
+           (= #x07 (aref raw-sequence (1- (length raw-sequence)))))
+      (string (code-char #x07))
+      *string-terminator*))
+
+(defun %osc-rgb-reply (prefix rgb &optional (terminator *string-terminator*))
   "Build an OSC reply with PREFIX followed by rgb:RRRR/GGGG/BBBB data."
   (multiple-value-bind (r g b) (%osc-rgb-components rgb)
     (format nil
-            "~C~A~A/~A/~A~C\\"
+            "~C~A~A/~A/~A~A"
             #\Escape
             prefix
             (%osc-hex-channel r)
             (%osc-hex-channel g)
             (%osc-hex-channel b)
-            #\Escape)))
+            terminator)))
 
-(defun %osc-color-reply (command rgb)
+(defun %osc-color-reply (command rgb &optional (terminator *string-terminator*))
   "Build the OSC reply reporting RGB (0xRRGGBB) for an OSC COMMAND query."
-  (%osc-rgb-reply (format nil "]~D;rgb:" command) rgb))
+  (%osc-rgb-reply (format nil "]~D;rgb:" command) rgb terminator))
 
-(defun %osc-color-command (screen command body current-rgb set-fn)
+(defun %osc-color-command (screen command body current-rgb set-fn
+                           &optional (terminator *string-terminator*))
   "Handle an OSC 10/11 colour command."
   (if (string= body "?")
-      (screen-enqueue-reply screen (%osc-color-reply command current-rgb))
+      (screen-enqueue-reply screen (%osc-color-reply command current-rgb terminator))
       (let ((rgb (%parse-osc-color body)))
         (when rgb
           (funcall set-fn rgb)))))
 
-(defun %osc4-reply (index rgb)
+(defun %osc4-reply (index rgb &optional (terminator *string-terminator*))
   "Build the OSC 4 palette reply for INDEX with RGB value 0xRRGGBB."
-  (%osc-rgb-reply (format nil "]4;~D;rgb:" index) rgb))
+  (%osc-rgb-reply (format nil "]4;~D;rgb:" index) rgb terminator))
 
 (defun %osc-split-fields (body)
   "Split OSC 4 BODY into a list of non-empty fields separated by ';'."
@@ -110,7 +120,7 @@
         while pos
         do (setf start (1+ pos))))
 
-(defun %handle-osc-4 (screen body)
+(defun %handle-osc-4 (screen body &optional (terminator *string-terminator*))
   "Handle OSC 4 (set/query palette colours)."
   (let ((fields (%osc-split-fields body)))
     (loop for (index-spec spec) on fields by #'cddr
@@ -122,7 +132,7 @@
             do (if (string= spec "?")
                    (let ((rgb (screen-palette-color screen index)))
                      (when rgb
-                       (screen-enqueue-reply screen (%osc4-reply index rgb))))
+                       (screen-enqueue-reply screen (%osc4-reply index rgb terminator))))
                    (let ((rgb (%parse-osc-color spec)))
                      (when rgb
                        (%palette-override-set screen index rgb)))))))

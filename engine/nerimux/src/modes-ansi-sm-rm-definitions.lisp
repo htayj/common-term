@@ -7,3 +7,25 @@
 (define-terminal-mode lnm (:ansi 20)
   "Newline mode: LF, VT and FF also return the carriage."
   :flag screen-newline-mode)
+
+(defmacro define-reset-ansi-modes (&rest modes)
+  "Register MODES, each (NAME NUMBER DOCUMENTATION), as recognised but always reset:
+   the ANSI modes DEC STD 070 lists for DECRQM and the VT420 does not implement."
+  `(progn
+     ,@(loop for (name number documentation) in modes
+             collect `(define-fixed-terminal-mode ,name (:ansi ,number) :permanently-reset
+                        ,documentation :level 3))))
+
+(define-reset-ansi-modes
+  (gatm 1 "Guarded area transfer mode.")
+  (srtm 5 "Status report transfer mode.")
+  (vem 7 "Vertical editing mode.")
+  (hem 10 "Horizontal editing mode.")
+  (pum 11 "Positioning unit mode.")
+  (feam 13 "Format effector action mode.")
+  (fetm 14 "Format effector transfer mode.")
+  (matm 15 "Multiple area transfer mode.")
+  (ttm 16 "Transfer termination mode.")
+  (satm 17 "Selected area transfer mode.")
+  (tsm 18 "Tabulation stop mode.")
+  (ebm 19 "Editing boundary mode."))

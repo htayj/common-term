@@ -92,7 +92,7 @@
            (finish-output *error-output*)
            (lispterm.pty:attach-slave-to-stdio pty :disposable t)
            (rebuild-terminal-streams)
-           (sb-posix:setenv "TERM" "xterm-256color" 1)
+           (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
            (sb-posix:setenv "AUTOLITH_SESSION_STYLE" "direct" 1)
            ;; ASDF/Autolith bootstrap diagnostics retain a separate stream.
            (setf host (apply #'open :pty pty options))

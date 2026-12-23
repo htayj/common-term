@@ -81,6 +81,13 @@ fact at compile time and is not retained at runtime."
                  (and (>= level 3) (member designator level-3-designators :test #'string=)))
           return name))
 
+(defun national-charset-designator (name)
+  "The first designator of the national set NAME, or NIL when there is none."
+  (destructuring-bind (&optional replacements replaced designators level-3-designators)
+      (rest (assoc name *national-charsets*))
+    (declare (ignore replacements replaced))
+    (first (or designators level-3-designators))))
+
 (defun %national-char (charset ch)
   (destructuring-bind (&optional name (replacements "") (replaced "") &rest designators)
       (assoc charset *national-charsets*)

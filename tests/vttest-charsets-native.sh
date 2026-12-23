@@ -359,6 +359,7 @@ charsets_native_main() {
         engine/nerimux/src/modes-reset.lisp \
         engine/nerimux/src/modes-charset-definitions.lisp \
         engine/nerimux/src/modes-charset.lisp \
+        engine/nerimux/src/presentation-state.lisp \
         engine/nerimux/src/modes-ansi-sm-rm-definitions.lisp \
         engine/nerimux/src/screen-projection.lisp \
         engine/nerimux/src/screen-osc-state.lisp \

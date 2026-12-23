@@ -86,6 +86,24 @@
   "DECRARA, CSI Pt;Pl;Pb;Pr;Ps... $ t: reverse the attributes of an area."
   (%update-area-attributes screen rectangle codes #'%reverse-attributes))
 
+(defun area-common-rendition (screen rectangle)
+  "The foreground, background and attributes that every cell of RECTANGLE, four
+   1-based DEC parameters, shares.  A colour they do not share is the default."
+  (multiple-value-bind (top left bottom right) (apply #'%rect-bounds screen rectangle)
+    (if (> top bottom)
+        (values +default-color+ +default-color+ 0 0)
+        (loop with first = (screen-cell screen left top)
+              with fg = (cell-fg first) and bg = (cell-bg first)
+              with attrs = (cell-attrs first) and attrs2 = (cell-attrs2 first)
+              for row from top to bottom
+              do (loop for column from left to right
+                       for cell = (screen-cell screen column row)
+                       do (unless (= fg (cell-fg cell)) (setf fg +default-color+))
+                          (unless (= bg (cell-bg cell)) (setf bg +default-color+))
+                          (setf attrs (logand attrs (cell-attrs cell))
+                                attrs2 (logand attrs2 (cell-attrs2 cell))))
+              finally (return (values fg bg attrs attrs2))))))
+
 (defconstant +checksum-positive+ #b000001 "Do not negate the result.")
 (defconstant +checksum-no-attributes+ #b000010 "Do not add the video attributes.")
 (defconstant +checksum-all-blanks+ #b000100 "Count every unoccupied position as a space.")

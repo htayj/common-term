@@ -176,6 +176,7 @@
    #:screen-soft-charsets
    #:screen-active-g
    #:screen-single-shift
+   #:screen-supplemental-set
    #:screen-tab-stops
    #:screen-response-queue
    #:screen-passthrough-queue
@@ -225,6 +226,9 @@
    #:level-at-least-p
    #:sequence-honoured-p
    #:window-op-allowed-p
+   #:*feature-categories*
+   #:refused-features
+   #:feature-category-allowed-p
    #:reported-cursor-style
    #:decrqss-validity-digit
    #:screen-enqueue-reply))
