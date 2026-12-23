@@ -35,6 +35,18 @@
    "T when BUFFER begins with \"$q\" (DECRQSS request status string query)."
    36 113))
 
+(defun %dcs-numbered-string (buffer tag)
+  "When BUFFER is one digit, then TAG, then a string, return the digit's value and
+   the string."
+  (let ((start (1+ (length tag))))
+    (when (and (>= (length buffer) start)
+               (<= #x30 (aref buffer 0) #x39)
+               (loop for ch across tag
+                     for index from 1
+                     always (= (aref buffer index) (char-code ch))))
+      (values (- (aref buffer 0) #x30)
+              (map 'string #'code-char (subseq buffer start))))))
+
 (defun %dcs-decdld-p (buffer)
   "T when BUFFER is a DECDLD request: numeric parameters and then \"{\"."
   (let ((end (position-if-not (lambda (byte) (or (<= #x30 byte #x39) (= byte #x3B))) buffer)))
@@ -71,16 +83,23 @@
     (loop for ch across string
           do (format out "~(~2,'0X~)" (char-code ch)))))
 
+(defconstant +terminal-colors+ 256
+  "The colors capability of terminfo/common-term.terminfo.")
+
+(defparameter *terminal-name* "xterm-256color"
+  "The terminfo entry programs are told to use, in TERM and by XTGETTCAP TN.")
+
 (defun %xtgettcap-value (capname)
   "The XTGETTCAP answer for terminfo capability CAPNAME:
    :BOOLEAN for a present boolean cap, a string for a numeric/string cap, or NIL
    when unknown.  nerimux renders 24-bit colour, so it advertises Tc and RGB
    (true-colour) and colors=256, letting apps that probe via XTGETTCAP enable
-   true-colour output."
+   true-colour output.  Co and TN are the termcap names of colors and name."
   (cond
     ((string= capname "Tc")     :boolean)
     ((string= capname "RGB")    :boolean)
-    ((string= capname "colors") "256")
+    ((member capname '("Co" "colors") :test #'string=) (princ-to-string +terminal-colors+))
+    ((member capname '("TN" "name") :test #'string=) *terminal-name*)
     (t nil)))
 
 (defun %dcs-split-fields (string)
@@ -136,6 +155,9 @@
      SP q DECSCUSR cursor style  (the shape number)
      \"p   DECSCL operating level and C1 transmission
      \"q  DECSCA protection       (1 protected, 0 not)
+     s    DECSLRM side margins   (1-based left;right, from level 4)
+     t    DECSLPP, $| DECSCPP and *| DECSNLS: the page and screen size
+     *x   DECSACE extent         (0 and 1 stream, 2 rectangle)
      > Ps t  XTSMTITLE feature   (as in xterm, > 1 t when set and > 0 t when not)
      > Ps m  XTQMODKEYS          (the key modifier option in its XTMODKEYS form)"
   (cond
@@ -160,6 +182,20 @@
      (%decrqss-status-reply screen t (format nil "~A\"p" (screen-decscl-setting screen))))
     ((string= request "\"q")
      (%decrqss-status-reply screen t (format nil "~D\"q" (if (screen-protected-p screen) 1 0))))
+    ((and (string= request "s") (sequence-honoured-p screen :declrmm))
+     (%decrqss-status-reply screen t
+                            (format nil "~D;~Ds"
+                                    (1+ (screen-left-margin screen))
+                                    (1+ (screen-right-margin screen)))))
+    ((string= request "t")
+     (%decrqss-status-reply screen t (format nil "~Dt" (screen-height screen))))
+    ((string= request "$|")
+     (%decrqss-status-reply screen t (format nil "~D$|" (screen-width screen))))
+    ((and (string= request "*|") (sequence-honoured-p screen :decsnls))
+     (%decrqss-status-reply screen t (format nil "~D*|" (screen-height screen))))
+    ((and (string= request "*x") (sequence-honoured-p screen :rectangles))
+     (%decrqss-status-reply screen t
+                            (format nil "~D*x" (screen-attribute-extent screen))))
     ((and (= (length request) 3)
           (char= (char request 0) #\>)
           (find (char request 1) "0123")
@@ -213,6 +249,8 @@
    - DCS passthrough (\"tmux;<inner>\")  → push <inner> onto the passthrough-queue.
    - XTGETTCAP (\"+q<hexcaps>\")         → enqueue capability replies (Tc/RGB/colors).
    - DECRQSS (\"$q<setting>\")           → enqueue a status-string reply (SGR/region/cursor).
+   - DECRSPS (\"Ps$t<state>\")          → restore the cursor state or tab stops.
+   - DECAUPSS (\"Ps!u<set>\")           → assign the preferred supplemental set.
    - DECUDK (\"Pc;Pl|Ky/St;...\")        → load the user-defined keys.
    - DECDLD (parameters, \"{\", a font)     → load a soft character set.
    - anything else (e.g. Sixel)          → discard."
@@ -223,8 +261,17 @@
     ((%dcs-xtgettcap-prefix-p buffer)
      (%handle-xtgettcap screen (map 'string #'code-char (subseq buffer 2))))
     ((%dcs-decrqss-prefix-p buffer)
-     (screen-enqueue-reply
-      screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))))
+     (when (sequence-honoured-p screen :decrqss)
+       (screen-enqueue-reply
+        screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2))))))
+    ((%dcs-numbered-string buffer "$t")
+     (when (sequence-honoured-p screen :decrqpsr)
+       (multiple-value-call #'restore-presentation-state
+         screen (%dcs-numbered-string buffer "$t"))))
+    ((%dcs-numbered-string buffer "!u")
+     (when (sequence-honoured-p screen :decrqupss)
+       (multiple-value-call #'assign-supplemental-set
+         screen (%dcs-numbered-string buffer "!u"))))
     ((%dcs-decdld-p buffer)
      (when (sequence-honoured-p screen :decdld)
        (download-soft-charset screen (map 'string #'code-char buffer))))
@@ -236,38 +283,42 @@
   (when (< (fill-pointer buffer) +dcs-max-payload+)
     (vector-push-extend byte buffer)))
 
+(defun control-string-cancel-p (byte)
+  "T when BYTE is CAN or SUB, which abort a control string."
+  (or (= byte #x18) (= byte #x1A)))
+
 (defun make-dcs-st-k (buffer)
   "Bridge state after an ESC inside a DCS payload (BUFFER accumulated so far).
    On backslash: ST confirmed, finish the DCS and return to ground.
-   On ESC: a doubled ESC (\\e\\e), append ONE literal ESC and keep accumulating.
-   On any other byte: lenient, append ESC then re-dispatch the byte."
+   On ESC in a tmux passthrough, which doubles every ESC it carries: append one
+   literal ESC and keep accumulating.
+   On any other byte: discard the DCS; the ESC began a new escape sequence."
   (lambda (screen byte)
     (declare (type screen screen) (type (unsigned-byte 8) byte))
     (cond
       ((= byte #x5C)
        (%finish-dcs screen buffer)
        #'ground-state)
-      ((= byte #x1B)
+      ((and (= byte #x1B) (%dcs-tmux-prefix-p buffer))
        (%dcs-accumulate buffer #x1B)
        (make-dcs-k buffer))
-      (t
-       (%dcs-accumulate buffer #x1B)
-       (funcall (make-dcs-k buffer) screen byte)))))
+      (t (escape-state screen byte)))))
 
 (defun make-dcs-k (&optional buffer)
   "Return a continuation that accumulates DCS payload bytes into BUFFER until
    ST (ESC \\).  Allocates a fresh adjustable buffer when none is supplied.
    On ESC (#x1B): transition to make-dcs-st-k to await the backslash.
+   On CAN or SUB: discard the DCS and return to ground.
    On all other bytes: accumulate (capped) and continue."
   (let ((buf (or buffer (make-array 64 :element-type '(unsigned-byte 8)
                                        :fill-pointer 0 :adjustable t))))
     (lambda (screen byte)
       (declare (type screen screen) (type (unsigned-byte 8) byte)
                (ignorable screen))
-      (if (= byte #x1B)
-          (make-dcs-st-k buf)
-          (progn (%dcs-accumulate buf byte)
-                 (make-dcs-k buf))))))
+      (cond ((= byte #x1B) (make-dcs-st-k buf))
+            ((control-string-cancel-p byte) #'ground-state)
+            (t (%dcs-accumulate buf byte)
+               (make-dcs-k buf))))))
 
 (defun make-charset-designator-k (g &optional (size 94) (intermediates ""))
   "Return a CPS state that collects the designator of a character set of SIZE

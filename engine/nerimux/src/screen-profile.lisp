@@ -107,6 +107,35 @@
     (and (profile-allow-window-ops profile)
          (not (member op (profile-disallowed-window-ops profile))))))
 
+(defparameter *feature-categories*
+  '("allowColorOps" "allowMouseOps" "allowTcapOps" "allowTitleOps" "allowWindowOps")
+  "The xterm permission categories, by resource name, that cover features we have.
+   Fonts cannot be queried or changed and pasted controls have no setting.")
+
+(defparameter *window-op-names*
+  '((1 . "RestoreWin") (2 . "MinimizeWin") (3 . "SetWinPosition") (4 . "SetWinSizePixels")
+    (5 . "RaiseWin") (6 . "LowerWin") (7 . "RefreshWin") (8 . "SetWinSizeChars")
+    (9 . "MaximizeWin") (10 . "FullscreenWin") (11 . "GetWinState") (13 . "GetWinPosition")
+    (14 . "GetWinSizePixels") (18 . "GetWinSizeChars") (19 . "GetScreenSizeChars")
+    (20 . "GetIconTitle") (21 . "GetWinTitle") (22 . "PushTitle") (23 . "PopTitle"))
+  "xterm's names for the XTWINOPS numbers.")
+
+(defun refused-features (screen category)
+  "What SCREEN's profile refuses of CATEGORY, one of *FEATURE-CATEGORIES*, by
+   xterm's names.  Only the window operations have any."
+  (let ((profile (screen-profile screen)))
+    (when (string= category "allowWindowOps")
+      (append (loop for (op . name) in *window-op-names*
+                    unless (window-op-allowed-p screen op) collect name)
+              (unless (profile-allow-checksum-report profile) '("GetChecksum" "SetChecksum"))
+              (unless (profile-allow-osc52-read profile) '("GetSelection"))
+              (unless (profile-allow-osc52-write profile) '("SetSelection"))))))
+
+(defun feature-category-allowed-p (screen category)
+  (and (null (refused-features screen category))
+       (or (string/= category "allowTitleOps")
+           (profile-allow-title-ops (screen-profile screen)))))
+
 (defun reported-cursor-style (screen)
   "The cursor style DECRQSS reports: the DECSCUSR parameter in force, with 0
    reported as the profile's DECSCUSR-DEFAULT-REPORT."

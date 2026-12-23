@@ -82,7 +82,7 @@
 
   (it "enqueue-static-reply-signatures-table"
     (dolist (row (list (list #'nerimux/terminal/csi::enqueue-dsr-reply "[0n"   "dsr → [0n")
-                       (list #'nerimux/terminal/csi::enqueue-da1-reply "[?64;1;22c" "da1 reply")
+                       (list #'nerimux/terminal/csi::enqueue-da1-reply "[?64;1;6;7;8;9;21;22;28c" "da1 reply")
                        (list #'nerimux/terminal/csi::enqueue-da2-reply "[>41;10;0c" "da2 reply")))
       (destructuring-bind (fn expected-sub desc) row
         (declare (ignore desc))

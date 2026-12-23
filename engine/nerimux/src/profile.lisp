@@ -527,7 +527,7 @@
   (:dectid 4 "DECTID, select terminal ID")
   (:da3 3 "DA3, tertiary device attributes")
   (:decrqm 2 "DECRQM, request mode")
-  (:decrqss 3 "DECRQSS, request selection or setting")
+  (:decrqss 2 "DECRQSS, request selection or setting")
   (:decrqpsr 3 "DECRQPSR and DECRSPS, presentation state reports and restore")
   (:decrqtsr 3 "DECRQTSR and DECRSTS, terminal state report and restore")
   (:decrqupss 3 "DECRQUPSS, user-preferred supplemental set")

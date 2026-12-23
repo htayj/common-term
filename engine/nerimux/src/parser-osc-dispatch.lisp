@@ -68,10 +68,32 @@
               (screen-cursor-y screen))))
       (pushnew absolute (screen-prompt-marks screen)))))
 
+;;; XTQALLOWED and XTQDISALLOWED.  xterm holds a switch for each category and a list
+;;; of what goes with it when it is off.  Here a category counts as allowed when
+;;; the profile refuses nothing in it, and the list is what the profile refuses.
+
+(defun %report-allowed-features (screen terminator)
+  "OSC 60: name the feature categories of which the profile refuses nothing."
+  (screen-enqueue-reply
+   screen
+   (format nil "~C]60;~{~A~^,~}~A" #\Escape
+           (loop for category in *feature-categories*
+                 when (feature-category-allowed-p screen category) collect category)
+           terminator)))
+
+(defun %report-disallowed-features (screen name terminator)
+  "OSC 61 ; NAME: list what the profile refuses in the category NAME."
+  (let ((category (find name *feature-categories* :test #'string-equal)))
+    (screen-enqueue-reply
+     screen
+     (format nil "~C]61;~{~A~^,~}~A" #\Escape
+             (when category (refused-features screen category)) terminator))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defmacro define-osc-rules (&rest rules)
     "Build %DISPATCH-OSC-COMMAND from a declarative OSC command table."
-    `(defun %dispatch-osc-command (screen command body)
+    `(defun %dispatch-osc-command (screen command body
+                                   &optional (terminator *string-terminator*))
        (declare (type screen screen)
                 (ignorable body))
        (cond
@@ -97,7 +119,8 @@
                                        body
                                        (screen-osc-default-fg screen)
                                        #'(lambda (rgb)
-                                           (set-osc-default-color screen :foreground rgb))))
+                                           (set-osc-default-color screen :foreground rgb))
+                                       terminator))
                   (110 (reset-osc-default-fg screen))
                   (11
                    (%osc-color-command screen
@@ -105,11 +128,14 @@
                                        body
                                        (screen-osc-default-bg screen)
                                        #'(lambda (rgb)
-                                           (set-osc-default-color screen :background rgb))))
+                                           (set-osc-default-color screen :background rgb))
+                                       terminator))
                   (111 (reset-osc-default-bg screen))
-                  (4 (%handle-osc-4 screen body))
+                  (4 (%handle-osc-4 screen body terminator))
                   (104 (%handle-osc-104 screen body))
                   (52 (%handle-osc-52 body screen))
+                  (60 (%report-allowed-features screen terminator))
+                  (61 (%report-disallowed-features screen body terminator))
                   ((9 99 777))
                   (133 (%handle-osc-133 screen body)))
 
@@ -151,4 +177,5 @@
     (when command
       (progn
         (%dispatch-osc-notification screen command body raw-sequence)
-        (%dispatch-osc-command screen command body)))))
+        (%dispatch-osc-command screen command body
+                               (%osc-terminator raw-sequence))))))

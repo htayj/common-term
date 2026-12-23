@@ -53,6 +53,11 @@
    #:decsace
    #:xtchecksum
    #:area-checksum
+   #:area-common-rendition
+   #:enqueue-presentation-state-reply
+   #:restore-presentation-state
+   #:assign-supplemental-set
+   #:enqueue-supplemental-set-reply
    #:execute-graphics-command
    #:reset-graphics
    #:delete-chars
@@ -236,6 +241,7 @@
    #:take-selection-requests
    #:discard-selection-reads
    #:answer-selection-read
+   #:*terminal-name*
    #:csi-final-byte-before-p
    #:csi-final-byte-p))
 
@@ -367,6 +373,7 @@
    #:take-selection-requests
    #:discard-selection-reads
    #:answer-selection-read
+   #:*terminal-name*
    #:screen-notification-queue
    #:screen-record-notification
    #:screen-drain-notification-queue

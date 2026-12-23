@@ -39,6 +39,7 @@
       (ansi-escape-state screen byte)))
 
 (define-state ansi-escape-state (screen byte)
+  (#x1B  #'escape-state)
   (#x5B  (make-csi-k '() nil nil))
   (#x5D  #'osc-state)
   (#x50  (make-dcs-k))
@@ -77,6 +78,7 @@
 (define-state osc-state (screen byte)
   (#x07  #'ground-state)
   (#x1B  #'osc-st-state)
+  (control-string-cancel-p #'ground-state)
   (t     (let ((payload-buffer (make-array 64
                                            :element-type '(unsigned-byte 8)
                                            :fill-pointer 0
@@ -93,4 +95,4 @@
 
 (define-state osc-st-state (screen byte)
   (#x5C  #'ground-state)
-  (t     #'osc-state))
+  (t     (escape-state screen byte)))

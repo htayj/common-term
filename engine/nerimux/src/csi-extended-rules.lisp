@@ -39,6 +39,8 @@
                       (when (sequence-honoured-p screen :decrqcra)
                         (enqueue-checksum-reply screen p1 p2
                                                 (%csi-rectangle (nthcdr 2 params)))))
+                     ((and (null private) (eql intermed #\#) (char= final #\|))
+                      (enqueue-common-rendition-reply screen (%csi-rectangle params)))
                      ((and (null private) (eql intermed #\#) (char= final #\y))
                       (when (sequence-honoured-p screen :decrqcra)
                         (xtchecksum screen p1)))

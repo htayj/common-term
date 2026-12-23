@@ -16,6 +16,8 @@
                   (format nil "~C[~D;1;1;112;112;1;0x" #\Escape (+ request 2))))
 
 (define-fixed-reply-enqueuers
+ (enqueue-no-printer-reply (format nil "~C[?13n" #\Escape)
+                           "Answer DSR ?15: there is no printer.")
  (enqueue-dsr-reply (format nil "~C[0n" #\Escape)
                     "Push Device Status Report OK (ESC[0n) onto SCREEN's response queue.")
  (enqueue-xtversion-reply
@@ -26,18 +28,28 @@
           #\Escape)
   "Push XTVERSION reply (DCS>|nerimux VERSION ST) onto SCREEN's response queue."))
 
+(defparameter *device-extensions*
+  '((1) (6 :decsca) (7 :decdld) (8 :decudk) (9) (21 :declrmm) (22) (28 :rectangles))
+  "The DA1 extensions we implement, each with the level gate that says from which
+   level on: 132 columns, selective erase, soft character sets, user-defined keys,
+   national replacement sets, horizontal scrolling, ANSI colour and rectangular
+   editing.  Applications use an extension once it is listed, so list only what
+   works.")
+
 (defun primary-device-attributes (terminal-id profile)
   "The DA1 parameters for a terminal reporting itself as TERMINAL-ID.  From the
    VT220 on they are the service class, 60 plus the highest level, then the
-   extensions we implement: 1 is 132 columns and 22 ANSI colour.  Applications
-   use an extension once it is listed, so list only what works."
+   extensions a terminal of that level has."
   (case terminal-id
     (100 '(1 2))
     (101 '(1 0))
     (102 '(6))
-    (t (list* (level-decscl-parameter (terminal-id-level terminal-id))
-              1
-              (when (profile-advertise-color profile) '(22))))))
+    (t (let ((level (terminal-id-level terminal-id)))
+         (cons (level-decscl-parameter level)
+               (loop for (extension gate) in *device-extensions*
+                     when (and (or (null gate) (<= (sequence-minimum-level gate) level))
+                               (or (/= extension 22) (profile-advertise-color profile)))
+                       collect extension))))))
 
 (defun secondary-device-attributes (profile)
   "The DA2 parameters for PROFILE: the model code of its terminal-id, firmware
@@ -77,21 +89,43 @@
                   (format nil "~CP!|~A~C\\" #\Escape
                           (tertiary-unit-id (screen-profile screen)) #\Escape)))
 
+(defun %reported-row (screen)
+  (1+ (- (screen-cursor-y screen) (origin-row screen))))
+
+(defun %reported-column (screen)
+  (1+ (- (screen-cursor-x screen) (origin-column screen))))
+
 (defun enqueue-cpr-reply (screen)
   "Push a Cursor Position Report (ESC [ row ; col R, 1-based) onto SCREEN's
    response queue.  In DECOM origin mode (?6) the row is relative to the scroll
    region top margin (row 1 = top margin) and the column to the left margin;
    otherwise both are absolute."
   (%enqueue-reply screen
-                  (format nil
-                          "~C[~D;~DR"
-                          #\Escape
-                          (if (screen-origin-mode screen)
-                              (1+
-                               (- (screen-cursor-y screen)
-                                  (screen-scroll-top screen)))
-                              (1+ (screen-cursor-y screen)))
-                          (1+ (- (screen-cursor-x screen) (origin-column screen))))))
+                  (format nil "~C[~D;~DR" #\Escape
+                          (%reported-row screen) (%reported-column screen))))
+
+(defun enqueue-extended-cpr-reply (screen)
+  "DECXCPR, CSI ? row ; column ; page R: a CPR that adds the page, always 1."
+  (%enqueue-reply screen
+                  (format nil "~C[?~D;~D;1R" #\Escape
+                          (%reported-row screen) (%reported-column screen))))
+
+(defun enqueue-common-rendition-reply (screen rectangle)
+  "XTREPORTSGR: the SGR sequence of what every cell of RECTANGLE has in common."
+  (%enqueue-reply screen
+                  (format nil "~C[~Am" #\Escape
+                          (multiple-value-call #'%pen-to-sgr-params
+                            (area-common-rendition screen rectangle)))))
+
+(defun enqueue-graphics-attribute-reply (screen item action)
+  "XTSMGRAPHICS, CSI ? ITEM ; ACTION ; value S.  Colour registers (1), Sixel (2) and
+   ReGIS (3) geometry are known items, but there are no graphics: every valid
+   request answers status 3, failure.  1 is a bad ITEM and 2 a bad ACTION."
+  (%enqueue-reply screen
+                  (format nil "~C[?~D;~DS" #\Escape item
+                          (cond ((not (<= 1 item 3)) 1)
+                                ((not (<= 1 action 4)) 2)
+                                (t 3)))))
 
 (defun enqueue-displayed-extent-reply (screen)
   "DECRPDE, CSI lines ; columns ; 1 ; 1 ; 1 \" w: the whole of page 1 is shown."

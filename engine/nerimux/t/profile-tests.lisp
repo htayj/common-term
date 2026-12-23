@@ -144,11 +144,11 @@
           (expect (plusp (length (nerimux/terminal/actions:terminal-mode-documentation mode))))))
       (dolist (number '(0 8 12 9999))
         (expect (= 0 (nerimux/terminal:mode-report-code s :dec number))))
-      (dolist (number '(0 2 10 12 9999))
+      (dolist (number '(0 2 6 12 9999))
         (expect (= 0 (nerimux/terminal:mode-report-code s :ansi number))))))
 
   (it "the registry holds exactly the modes the engine implements"
-    (expect (equal '(4 20)
+    (expect (equal '(1 4 5 7 10 11 13 14 15 16 17 18 19 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
     (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
@@ -185,7 +185,7 @@
   (it "unknown modes read as 0"
     (with-screen (s 20 5)
       (expect (equal (list (esc "[?12;0$y")) (reply-to s (esc "[?12$p"))))
-      (expect (equal (list (esc "[10;0$y")) (reply-to s (esc "[10$p"))))))
+      (expect (equal (list (esc "[99;0$y")) (reply-to s (esc "[99$p"))))))
 
   (it "resetting DECANM drops the parameters after it"
     (with-screen (s 20 5)
@@ -236,15 +236,15 @@
 (describe "terminal-suite/profile-replies"
 
   (it "device attributes identify the terminal-id"
-    (dolist (row '((:default "[?64;1;22c" "[>41;10;0c")
-                   (:xterm "[?64;1;22c" "[>41;10;0c")
+    (dolist (row '((:default "[?64;1;6;7;8;9;21;22;28c" "[>41;10;0c")
+                   (:xterm "[?64;1;6;7;8;9;21;22;28c" "[>41;10;0c")
                    (:vt100 "[?1;2c" "[>0;10;0c")
                    (:vt102 "[?6c" "[>0;10;0c")
-                   (:vt220 "[?62;1c" "[>1;10;0c")
-                   (:vt320 "[?63;1c" "[>24;10;0c")
-                   (:vt420 "[?64;1c" "[>41;10;0c")
-                   (:vt520 "[?65;1c" "[>64;10;0c")
-                   (:vt525 "[?65;1;22c" "[>65;10;0c")))
+                   (:vt220 "[?62;1;6;7;8;9c" "[>1;10;0c")
+                   (:vt320 "[?63;1;6;7;8;9c" "[>24;10;0c")
+                   (:vt420 "[?64;1;6;7;8;9;21;28c" "[>41;10;0c")
+                   (:vt520 "[?65;1;6;7;8;9;21;28c" "[>64;10;0c")
+                   (:vt525 "[?65;1;6;7;8;9;21;22;28c" "[>65;10;0c")))
       (destructuring-bind (profile da1 da2) row
         (let ((screen (profile-screen profile)))
           (expect (equal (list (esc da1)) (reply-to screen (esc "[c"))))
@@ -256,7 +256,7 @@
 
   (it "8-bit C1 transmission replaces the introducer and the string terminator"
     (let ((screen (profile-screen :default :c1-transmission :8bit)))
-      (expect (equal (list (format nil "~C?64;1;22c" (code-char #x9B)))
+      (expect (equal (list (format nil "~C?64;1;6;7;8;9;21;22;28c" (code-char #x9B)))
                      (reply-to screen (esc "[c"))))
       (expect (equal (list (format nil "~C1$r1;5r~C" (code-char #x90) (code-char #x9C)))
                      (reply-to screen (esc "P$qr~C\\" #\Escape))))
@@ -371,7 +371,7 @@
         (feed s (esc "[~A\"p" level))
         (expect (equal (level-reply level) (decrqss-level s))))
       (feed s (esc "[61\"p"))
-      (expect (equal (level-reply "61") (decrqss-level s)))
+      (expect (null (decrqss-level s)))
       (feed s (esc "[63;0\"p"))
       (expect (equal (list (format nil "~C1$r63;0\"p~C" (code-char #x90) (code-char #x9C)))
                      (decrqss-level s)))))
@@ -407,9 +407,9 @@
       (expect (equal (list (esc "[6;1R")) (reply-to s (esc "[6n"))))
       (expect (null (reply-to s (esc "[?7$p"))))
       (expect (null (reply-to s (esc "[4$p"))))
-      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (feed s (esc "[63;1\"p"))
-      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (expect (equal (list (esc "[4;2$y")) (reply-to s (esc "[4$p"))))))
 
   (it "DECSTR turns autowrap off, or leaves it on as xterm does"
@@ -439,8 +439,8 @@
 
   (it "DECTID changes only what DA1 identifies"
     (let ((s (profile-screen :vt520)))
-      (dolist (row '(("0" "[?1;2c") ("1" "[?1;0c") ("2" "[?6c") ("5" "[?62;1c")
-                     ("7" "[?63;1c") ("9" "[?64;1c") ("10" "[?65;1c") ("99" "[?65;1c")))
+      (dolist (row '(("0" "[?1;2c") ("1" "[?1;0c") ("2" "[?6c") ("5" "[?62;1;6;7;8;9c")
+                     ("7" "[?63;1;6;7;8;9c") ("9" "[?64;1;6;7;8;9;21;28c") ("10" "[?65;1;6;7;8;9;21;28c") ("99" "[?65;1;6;7;8;9;21;28c")))
         (destructuring-bind (parameter da1) row
           (feed s (esc "[~A,q" parameter))
           (expect (equal (list (esc da1)) (reply-to s (esc "[c"))))
@@ -448,17 +448,17 @@
       (feed s (esc "[2,q"))
       (expect (= 5 (nerimux/terminal:screen-operating-level s)))
       (feed s (esc "c"))
-      (expect (equal (list (esc "[?65;1c")) (reply-to s (esc "[c"))))))
+      (expect (equal (list (esc "[?65;1;6;7;8;9;21;28c")) (reply-to s (esc "[c"))))))
 
   (it "DECTID 10 returns to the terminal's own ID, so DA1 and DECSCL agree"
     (let ((s (profile-screen :default)))
       (feed s (esc "[2,q"))
       (feed s (esc "[10,q"))
-      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (feed s (esc "[64;1\"p"))
       (expect (= 4 (nerimux/terminal:screen-operating-level s)))))
 
   (it "DECTID is ignored below level 4"
     (let ((s (profile-screen :vt320)))
       (feed s (esc "[2,q"))
-      (expect (equal (list (esc "[?63;1c")) (reply-to s (esc "[c")))))))
+      (expect (equal (list (esc "[?63;1;6;7;8;9c")) (reply-to s (esc "[c")))))))

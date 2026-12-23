@@ -89,7 +89,7 @@
   (it "a read reports what was written, in order with the other replies"
     (let ((s (reading-screen)))
       (feed s (concatenate 'string (osc52 "c;aGVsbG8=") (osc52 "p;d29ybGQ=")))
-      (expect (equal (list (osc52 "c;aGVsbG8=") (esc "[?64;1;22c"))
+      (expect (equal (list (osc52 "c;aGVsbG8=") (esc "[?64;1;6;7;8;9;21;22;28c"))
                      (reply-to s (concatenate 'string (osc52 "c;?") (esc "[c")))))
       (expect (equal (list (osc52 "p;d29ybGQ=")) (reply-to s (osc52 "p;?"))))))
 

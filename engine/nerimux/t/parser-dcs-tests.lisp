@@ -12,11 +12,11 @@
            (result (funcall k s #x5C)))
       (expect (eq #'nerimux/terminal/parser:ground-state result))))
 
-  (it "make-dcs-st-k-non-backslash-resumes-consuming"
+  (it "make-dcs-st-k-non-backslash-ends-the-string"
     (let* ((s   (make-screen 10 5))
            (k   (nerimux/terminal/parser::make-dcs-st-k (%fresh-dcs-buffer)))
            (result (funcall k s (char-code #\A))))
-      (expect (functionp result))))
+      (expect (eq #'nerimux/terminal/parser:ground-state result))))
 
 
   (it "dcs-passthrough-tmux-prefix-queues-inner-sequence"

@@ -41,10 +41,10 @@
         (expect (eq #'nerimux/terminal/parser:ground-state result))
         (expect (string= "xterm-st-title" (nerimux/terminal/types:screen-title s))))))
 
-  (it "make-osc-st-k-non-backslash-returns-ground"
+  (it "make-osc-st-k-non-backslash-discards-and-begins-an-escape-sequence"
     (with-screen (s 20 5)
       (let* ((buf    (make-osc-payload-buf "0;title"))
              (k      (nerimux/terminal/parser::make-osc-st-k buf))
-             (result (funcall k s (char-code #\X))))
-        (expect (eq #'nerimux/terminal/parser:ground-state result))
+             (result (funcall k s (char-code #\[))))
+        (expect (eq #'nerimux/terminal/parser:ground-state (funcall result s (char-code #\m))))
         (expect (not (string= "title" (nerimux/terminal/types:screen-title s))))))))
