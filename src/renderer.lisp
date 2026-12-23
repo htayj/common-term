@@ -1,24 +1,45 @@
 ;;;; The renderer is an ordinary function, called afresh each frame.
 (in-package #:lispterm)
 
-(defun screen-grid (screen)
+(defun shown-line (screen offset row)
+  "The line in ROW of a view scrolled back by OFFSET, or NIL for the live row."
+  (when (plusp offset)
+    (lispterm.engine:text-line screen (+ (- (lispterm.engine:top-line screen) offset) row))))
+
+(defun highlighted-columns (number start end)
+  "The first column of line NUMBER in the text from START to END, and the one after it."
+  (if (and start (<= (car start) number (car end)))
+      (values (if (= number (car start)) (cdr start) 0)
+              (if (= number (car end)) (cdr end) most-positive-fixnum))
+      (values 0 0)))
+
+(defun screen-grid (screen &optional (offset 0) highlight-start highlight-end)
+  "The cells a view scrolled back by OFFSET shows, with the highlighted text inverted."
   (let ((grid (make-array (list (lispterm.engine:rows screen)
-                               (lispterm.engine:columns screen)))))
+                               (lispterm.engine:columns screen))))
+        (top (if highlight-start (- (lispterm.engine:top-line screen) offset) 0)))
     (dotimes (row (array-dimension grid 0))
-      (dotimes (column (array-dimension grid 1))
-        (let ((cell (lispterm.engine:cell-at screen row column)))
-          (setf (aref grid row column)
-                (ltd:make-cell :char (lispterm.engine:cell-character cell)
-                  :combining (lispterm.engine:cell-combining cell)
-                  :glyph (lispterm.engine:cell-glyph cell)
-                  :width (lispterm.engine:cell-width cell)
-                  :fg (lispterm.engine:cell-foreground cell screen)
-                  :bg (lispterm.engine:cell-background cell screen)
-                  :bold (lispterm.engine:cell-bold-p cell)
-                  :inverse (lispterm.engine:cell-inverse-p cell)
-                  :underline (lispterm.engine:cell-underline-p cell)
-                  :blink (lispterm.engine:cell-blink-p cell)
-                  :line-size (lispterm.engine:line-size screen row))))))
+      (let* ((line (shown-line screen offset row))
+             (line-size (if line (lispterm.engine:text-line-size line)
+                            (lispterm.engine:line-size screen row))))
+        (multiple-value-bind (from to)
+            (highlighted-columns (+ top row) highlight-start highlight-end)
+          (dotimes (column (array-dimension grid 1))
+            (let ((cell (if line (lispterm.engine:text-line-cell line column)
+                            (lispterm.engine:cell-at screen row column))))
+              (setf (aref grid row column)
+                    (ltd:make-cell :char (lispterm.engine:cell-character cell)
+                      :combining (lispterm.engine:cell-combining cell)
+                      :glyph (lispterm.engine:cell-glyph cell)
+                      :width (lispterm.engine:cell-width cell)
+                      :fg (lispterm.engine:cell-foreground cell screen)
+                      :bg (lispterm.engine:cell-background cell screen)
+                      :bold (lispterm.engine:cell-bold-p cell)
+                      :inverse (not (eq (and (<= from column) (< column to))
+                                        (and (lispterm.engine:cell-inverse-p cell) t)))
+                      :underline (lispterm.engine:cell-underline-p cell)
+                      :blink (lispterm.engine:cell-blink-p cell)
+                      :line-size line-size)))))))
     grid))
 
 (defun screen-visible-blink-p (screen)
@@ -31,18 +52,46 @@
                                    (or (lispterm.engine:cell-underline-p cell)
                                        (not (eql #\Space (lispterm.engine:cell-character cell))))))))
 
-(defstruct frame grid cursor reverse-screen blink)
+(defun line-blink-p (screen line)
+  (loop for column to (lispterm.engine:text-line-last-column screen line)
+        for cell = (lispterm.engine:text-line-cell line column)
+        thereis (and (lispterm.engine:cell-blink-p cell)
+                     (plusp (lispterm.engine:cell-width cell))
+                     (or (lispterm.engine:cell-underline-p cell)
+                         (not (eql #\Space (lispterm.engine:cell-character cell)))))))
 
-(defun screen-cursor-state (screen)
-  (list (lispterm.engine:cursor-row screen)
-        (lispterm.engine:cursor-column screen)
-        (nerimux/terminal:screen-cursor-visible screen)
-        (lispterm.engine:cursor-shape screen)))
+(defun view-blink-p (screen offset)
+  (if (plusp offset)
+      (loop for row below (lispterm.engine:rows screen)
+            thereis (line-blink-p screen (shown-line screen offset row)))
+      (screen-visible-blink-p screen)))
 
-(defun capture-frame (screen)
-  (make-frame :grid (screen-grid screen) :cursor (screen-cursor-state screen)
-              :reverse-screen (lispterm.engine:reverse-screen-p screen)
-              :blink (screen-visible-blink-p screen)))
+(defstruct frame grid cursor reverse-screen blink appearance)
+
+(defun screen-cursor-state (screen &optional (offset 0))
+  "Where and how to draw the cursor. Scrolling back by OFFSET moves it down, and off
+the window in the end."
+  (let ((row (+ offset (lispterm.engine:cursor-row screen))))
+    (list row
+          (lispterm.engine:cursor-column screen)
+          (and (< row (lispterm.engine:rows screen))
+               (nerimux/terminal:screen-cursor-visible screen))
+          (lispterm.engine:cursor-shape screen))))
+
+(defun view-grid (session)
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (multiple-value-call #'screen-grid screen (view-offset view screen) (view-highlight view))))
+
+(defun view-cursor-state (session)
+  (screen-cursor-state (session-screen session)
+                       (view-offset (session-view session) (session-screen session))))
+
+(defun capture-frame (session)
+  (let ((screen (session-screen session)) (view (session-view session)))
+    (make-frame :grid (view-grid session) :cursor (view-cursor-state session)
+                :reverse-screen (lispterm.engine:reverse-screen-p screen)
+                :blink (view-blink-p screen (view-offset view screen))
+                :appearance (view-appearance view screen))))
 
 (defparameter *synchronized-output-timeout* 1
   "Seconds a synchronized update may withhold frames before it is ended.")
@@ -53,8 +102,10 @@ yet. Call under SESSION-LOCK."
   (setf (session-hold-started session) nil)
   (setf (session-held-frame session)
         (when (or (lispterm.engine:dirty-p screen)
-                  (not (equal (screen-cursor-state screen) (session-last-cursor session))))
-          (capture-frame screen))))
+                  (not (equal (view-cursor-state session) (session-last-cursor session)))
+                  (not (equal (view-appearance (session-view session) screen)
+                              (session-last-appearance session))))
+          (capture-frame session))))
 
 (defun session-holding-p (session now)
   "Whether a synchronized update still withholds the live screen at NOW. End one
@@ -73,7 +124,7 @@ that has lasted too long, so that it cannot freeze the window."
                        (now (/ (get-internal-real-time) internal-time-units-per-second)))
   "Coalesce damage into one frame per scheduler tick; NOW permits deterministic replay."
   (sb-thread:with-mutex ((session-lock session))
-    (let* ((screen (session-screen session))
+    (let* ((screen (session-screen session)) (view (session-view session))
            ;; A matching geometry reply may arrive after engine damage was
            ;; drawn, without a resize event. Submit its frame before closing.
            (request (ltd:display-geometry-request display))
@@ -86,11 +137,15 @@ that has lasted too long, so that it cannot freeze the window."
            (held (and holding (session-held-frame session)))
            (cursor (cond (held (frame-cursor held))
                          (holding (session-last-cursor session))
-                         (t (screen-cursor-state screen))))
+                         (t (view-cursor-state session))))
+           (appearance (cond (held (frame-appearance held))
+                             (holding (session-last-appearance session))
+                             (t (view-appearance view screen))))
            (dirty (if holding
                       held
                       (or (session-force-frame session) (lispterm.engine:dirty-p screen)
-                          geometry-ready)))
+                          geometry-ready
+                          (not (equal appearance (session-last-appearance session))))))
            (cursor-changed (not (equal cursor (session-last-cursor session))))
            (title (nerimux/terminal:screen-title screen))
            (icon-label (lispterm.engine:icon-label screen))
@@ -99,7 +154,8 @@ that has lasted too long, so that it cannot freeze the window."
            (next-blink (session-next-blink session))
            (reset nil) (toggled nil))
       (when dirty
-        (setf visible (if held (frame-blink held) (screen-visible-blink-p screen)))
+        (setf visible (if held (frame-blink held)
+                          (view-blink-p screen (view-offset view screen))))
         (unless (eql visible (session-blink-visible session))
           (setf phase t next-blink (and visible (+ now 1/2)) reset t)))
       (when (and visible next-blink (>= now next-blink) (or held (not holding)))
@@ -113,7 +169,7 @@ that has lasted too long, so that it cannot freeze the window."
       (when (or dirty cursor-changed)
         (lispterm.trace:trace-event :render-start :dirty (and dirty t))
         (if dirty
-            (let ((grid (if held (frame-grid held) (screen-grid screen))))
+            (let ((grid (if held (frame-grid held) (view-grid session))))
               ;; The hook sees the very grid that is drawn, under this lock hold.
               (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
               (ltd:draw-frame display grid
@@ -131,7 +187,8 @@ that has lasted too long, so that it cannot freeze the window."
         (lispterm.trace:trace-event :present-return)
         (incf (session-frames session))
         ;; Publish the phase with its completed frame, never ahead of a failed draw.
-        (setf (session-last-cursor session) cursor (session-force-frame session) nil
+        (setf (session-last-cursor session) cursor (session-last-appearance session) appearance
+              (session-force-frame session) nil
               (session-held-frame session) nil
               (session-blink-phase session) phase (session-blink-visible session) visible
               (session-next-blink session) next-blink)

@@ -385,7 +385,7 @@ charsets_native_main() {
         engine/nerimux/src/parser-osc-dispatch.lisp \
         engine/nerimux/src/parser-osc.lisp \
         engine/nerimux/src/emulator.lisp \
-        src/session.lisp src/renderer.lisp src/window.lisp src/host.lisp \
+        src/view.lisp src/session.lisp src/renderer.lisp src/window.lisp src/host.lisp \
         src/pty/package.lisp \
         src/pty/ffi.lisp \
         src/pty/posix.lisp \

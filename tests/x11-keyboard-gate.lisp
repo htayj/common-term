@@ -317,6 +317,10 @@
 key of the keypad with no kitty flags in force."
   (and (<= #xff95 keysym #xff9f) (string= "[=0u" (first (last setup)))))
 
+(defun scrollback-keys-gesture-p (keysym modifiers)
+  "Whether the window scrolls instead, unless the scrollback-keys setting is off."
+  (and (member keysym '(#xff55 #xff56)) (equal modifiers '(:shift))))
+
 (defun expected-events (events setup keysym modifiers)
   "EVENTS, except where this terminal means to differ from kitty."
   (flet ((legacy-key-p (key &rest held)
@@ -329,9 +333,11 @@ key of the keypad with no kitty flags in force."
 
 (defun kitty-gesture-checks ()
   "Every key tap of ttest's kitty-keyboard-protocol tests."
-  (let ((keymap nil) (exact 0) (count 0) (with-setting 0)
+  (let ((keymap nil) (exact 0) (count 0) (with-setting 0) (scrolling 0)
         (keypad-session (lispterm::make-session
-                         nil 24 80 (lispterm.engine:make-profile :default :num-lock-keypad t))))
+                         nil 24 80 (lispterm.engine:make-profile :default :num-lock-keypad t)))
+        (scrollback-session (lispterm::make-session
+                             nil 24 80 (lispterm.engine:make-profile :default :scrollback-keys nil))))
     (with-open-file (in (merge-pathnames "../kitty-keyboard-gestures.sexp" *fixtures*))
       (loop for gesture = (read in nil) while gesture
             do (destructuring-bind (fixture setup keysym modifiers locks events name) gesture
@@ -339,17 +345,24 @@ key of the keypad with no kitty flags in force."
                    (setf keymap fixture)
                    (install-keymap (string-downcase fixture) :group (if (eq fixture :second-group) 1 0)))
                  (let* ((setting-p (keypad-setting-gesture-p setup keysym))
-                        (bytes (let ((*session* (if setting-p keypad-session *session*)))
+                        (scroll-p (scrollback-keys-gesture-p keysym modifiers))
+                        (bytes (let ((*session* (cond (setting-p keypad-session)
+                                                      (scroll-p scrollback-session)
+                                                      (t *session*))))
                                  (application-bytes setup keysym :modifiers modifiers :locks locks)))
                         (events (expected-events events setup keysym modifiers)))
                    (incf count)
                    (when setting-p (incf with-setting))
+                   (when scroll-p
+                     (incf scrolling)
+                     (check (list name :window-scrolls) nil
+                            (application-bytes setup keysym :modifiers modifiers :locks locks)))
                    (if (accepted-p bytes events) (incf *checks*)
                        (check (list name setup modifiers locks) (mapcar #'first events) bytes))
                    (when (equal bytes (mapcan (lambda (event) (copy-list (first event))) events))
                      (incf exact))))))
-    (format t "~&(:kitty-gestures ~D :as-kitty-itself ~D :with-num-lock-keypad ~D)~%"
-            count exact with-setting)
+    (format t "~&(:kitty-gestures ~D :as-kitty-itself ~D :with-num-lock-keypad ~D :without-scrollback-keys ~D)~%"
+            count exact with-setting scrolling)
     (check :kitty-gestures-present t (plusp count))))
 
 (defun modify-other-keys-checks ()

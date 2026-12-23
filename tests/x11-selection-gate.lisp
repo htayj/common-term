@@ -1,0 +1,297 @@
+;;;; Scrolling back, selecting and pasting in the real window on a private Xvfb:
+;;;; the gestures of ttest's xterm-alt-screen/alt-screen/ed-three-erases-saved-lines,
+;;;; made with XTEST. The application is a raw-mode child on the session's PTY, and
+;;;; what it reads is what is checked. Runs with both renderers and compares them.
+(load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
+(asdf:load-system "lispterm")
+(defpackage #:lispterm.x11-selection.gate (:use #:cl))
+(in-package #:lispterm.x11-selection.gate)
+
+(defvar *display-name*)
+(defvar *directory*)
+(defvar *host*)
+(defvar *window*)
+(defvar *application* nil "The stream whose text the child writes to its terminal.")
+(defvar *peer* nil "Another client of the display, with selections of its own.")
+(defvar *read* 0 "Octets of the child's input already checked.")
+(defvar *pictures* nil)
+(defvar *checks* 0)
+(defvar *failures* 0)
+
+(defun check (label expected actual)
+  (incf *checks*)
+  (let ((ok (equalp expected actual)))
+    (unless ok (incf *failures*))
+    (format t "~&(~:[:FAIL~;:ok~] ~S~@[ :expected ~S~]~:[~; :actual ~S~])~%"
+            ok label (unless ok expected) (not ok) actual)))
+
+(defun wait-until (predicate &optional (seconds 5))
+  (loop with deadline = (+ (get-internal-real-time) (* seconds internal-time-units-per-second))
+        thereis (funcall predicate)
+        while (< (get-internal-real-time) deadline) do (sleep .01)))
+
+(defun xdotool (&rest arguments)
+  (uiop:run-program (list* "env" (format nil "DISPLAY=~A" *display-name*)
+                           (or (uiop:getenv "XDOTOOL") "xdotool")
+                           (mapcar #'princ-to-string arguments))
+                    :error-output :output))
+
+;;; The application
+
+(defun child-file (name) (namestring (merge-pathnames name *directory*)))
+
+(defun start-host (renderer)
+  (setf *read* 0)
+  (dolist (name '("output" "input")) (uiop:delete-file-if-exists (child-file name)))
+  (uiop:run-program (list "mkfifo" (child-file "output")))
+  (setf *host* (lispterm:open
+                :backend :x11 :renderer renderer :display-name *display-name*
+                :argv (list "/bin/sh" "-c" "stty raw -echo; cat \"$1\" & exec cat > \"$2\"" "child"
+                            (child-file "output") (child-file "input")))
+        *application* (open (child-file "output") :direction :output :if-exists :append
+                                                  :external-format :utf-8)
+        *window* (wait-until (lambda ()
+                               (getf (getf (lispterm:status *host*) :geometry) :window-id))))
+  (xdotool "windowfocus" "--sync" *window*)
+  (unless (wait-until (lambda () (probe-file (child-file "input")))) (error "The child did not start")))
+
+(defun stop-host ()
+  (when *application* (close *application*) (setf *application* nil))
+  (when *host* (lispterm:close *host*) (setf *host* nil)))
+
+(defun esc (control &rest arguments) (format nil "~c~?" #\Esc control arguments))
+
+(defun output (&rest texts)
+  (let* ((text (apply #'concatenate 'string texts))
+         (target (+ (getf (lispterm:status *host*) :bytes-received)
+                    (length (lispterm::utf8 text)))))
+    (write-string text *application*)
+    (finish-output *application*)
+    (unless (wait-until (lambda () (>= (getf (lispterm:status *host*) :bytes-received) target)))
+      (error "The terminal did not read the application's output"))))
+
+(defun input-so-far ()
+  (with-open-file (stream (child-file "input") :element-type '(unsigned-byte 8))
+    (let ((octets (make-array (max 0 (- (file-length stream) *read*)) :element-type '(unsigned-byte 8))))
+      (file-position stream *read*)
+      (read-sequence octets stream)
+      (babel:octets-to-string octets :encoding :utf-8))))
+
+(defun check-input (label expected)
+  "The child reads EXPECTED and then, as ttest asks, nothing for 300 ms."
+  (wait-until (lambda ()
+                (ltd:poll-events *peer*) ; so that it answers a request for its selection
+                (>= (length (input-so-far)) (max 1 (length expected))))
+              (if (string= expected "") 0 3))
+  (sleep .3)
+  (let ((input (input-so-far)))
+    (incf *read* (length (lispterm::utf8 input)))
+    (check label expected input)))
+
+;;; Gestures. Rows and columns are one-based, as in ttest.
+
+(defun cell-position (row column)
+  (list (+ (* 8 (1- column)) 4) (+ (* 16 (1- row)) 8)))
+(defun move (row column)
+  (apply #'xdotool "mousemove" "--window" *window* (cell-position row column)))
+(defun drag (row column end-row end-column)
+  (move row column) (xdotool "mousedown" 1)
+  (move end-row end-column) (xdotool "mouseup" 1))
+(defun clicks (count row column)
+  (sleep .3)
+  (move row column)
+  (xdotool "click" "--repeat" count "--delay" 40 1))
+(defun middle-click (row column) (move row column) (xdotool "click" 2))
+(defun key (name) (xdotool "key" name))
+(defun select-and-paste (label expected row column)
+  (drag row 1 row column)
+  (middle-click 5 1)
+  (check-input label expected))
+
+;;; Pictures
+
+(defun window-pixels ()
+  "The window's pixels as the X server has them, once no more frames are drawn."
+  (let ((frames nil))
+    (wait-until (lambda ()
+                  (let ((now (getf (lispterm:status *host*) :frames)))
+                    (prog1 (eql now frames) (setf frames now) (sleep .05))))))
+  (let ((client (lispterm.display.x11::x-state-client (ltd:display-backend-state *peer*))))
+    (xclhb:get-image-reply-data
+     (xclhb:get-image-sync client 2 *window* 0 0 640 384 #xffffffff))))
+
+(defun picture (name)
+  (let ((pixels (window-pixels)))
+    (push (cons name pixels) *pictures*)
+    pixels))
+
+(defun cell-pixels (pixels row column)
+  (loop for y from (* 16 (1- row)) repeat 16
+        append (loop for x from (* 8 (1- column)) repeat 8
+                     collect (let ((at (* 4 (+ x (* 640 y)))))
+                               (loop for byte from at repeat 3 collect (aref pixels byte))))))
+
+(defun inverted-p (plain highlighted row column)
+  "Whether the cell has traded its two colours, or its one for the text colour."
+  (let* ((before (cell-pixels plain row column)) (after (cell-pixels highlighted row column))
+         (pairs (remove-duplicates (mapcar #'cons before after) :test #'equal)))
+    (and (every (lambda (pair) (not (equal (car pair) (cdr pair)))) pairs)
+         (case (length pairs)
+           (1 t)
+           (2 (and (equal (car (first pairs)) (cdr (second pairs)))
+                   (equal (cdr (first pairs)) (car (second pairs)))))))))
+
+(defun changed-cells (before after)
+  (loop for row from 1 to 24
+        append (loop for column from 1 to 80
+                     unless (equal (cell-pixels before row column) (cell-pixels after row column))
+                       collect (list row column))))
+
+;;; The checks
+
+(defun saved-lines-gestures ()
+  (output (esc "[?1049l") (esc "[2J") (esc "[r") (esc "[4l") (esc "[1;1H") "OLD" (esc "[2;1H") "LIVE"
+          (esc "[3;1H") "GUARD" (esc "[24;1H") (string #\Newline))
+  (let ((live (picture :live)))
+    (key "shift+Prior")
+    (select-and-paste :scrolled-back "OLD" 1 4)
+    (let ((scrolled (picture :scrolled-back)))
+      (check :scrolled-picture-differs nil (equalp live scrolled)))
+    (key "shift+Next")
+    (select-and-paste :bottom "LIVE" 1 5)
+    (let ((highlighted (picture :highlighted)))
+      (check :highlight '((1 1) (1 2) (1 3) (1 4)) (changed-cells live highlighted))
+      (check :highlight-is-inverse t
+             (loop for column from 1 to 4 always (inverted-p live highlighted 1 column)))))
+  (output (esc "[3J"))
+  (select-and-paste :screen-kept "GUARD" 2 6)
+  (key "shift+Prior")
+  (select-and-paste :nothing-saved "LIVE" 1 5)
+  (output (esc "[1;1H") (esc "[2K") "NEW" (esc "[24;1H") (string #\Newline))
+  (key "shift+Prior")
+  (select-and-paste :saved-again "NEW" 1 4)
+  (key "shift+Next")
+  (select-and-paste :bottom-again "GUARD" 1 6))
+
+(defun fill-scrollback ()
+  (output (esc "[3J") (esc "[2J") (esc "[H")
+          (format nil "~{word~D some/path~D~^~c~c~}"
+                  (loop for (number . more) on (loop for n from 1 to 60 collect n)
+                        collect number collect number
+                        when more collect #\Return and collect #\Newline))))
+
+(defun scrolling-and-units ()
+  (fill-scrollback)
+  (let ((bottom (picture :bottom)))
+    (key "shift+Prior")
+    (clicks 2 1 2)
+    (middle-click 5 1)
+    (check-input :word-twelve-lines-up "word25")
+    (clicks 3 1 2)
+    (middle-click 5 1)
+    (check-input :line (format nil "word25 some/path25~%"))
+    (picture :line-highlighted)
+    (output (esc "[24;30H"))
+    (clicks 1 3 40)
+    (check :output-returned-to-bottom t
+           (null (remove 24 (changed-cells bottom (picture :back-at-bottom)) :key #'first))))
+  (move 24 7) (xdotool "mousedown" 1)
+  (key "shift+Prior") (key "shift+Prior")
+  (move 23 1) (xdotool "mouseup" 1)
+  (middle-click 5 1)
+  (check-input :drag-across-scrolled-view
+               (format nil "~{word~D some/path~:*~D~%~}word60"
+                       (loop for number from 35 to 59 collect number)))
+  (key "shift+Insert")
+  (check-input :shift-insert-pastes
+               (format nil "~{word~D some/path~:*~D~%~}word60"
+                       (loop for number from 35 to 59 collect number)))
+  (key "x")
+  (check-input :plain-key "x")
+  (key "ctrl+Prior")
+  (check-input :control-page-up (esc "[5;5~~"))
+  (key "shift+Home")
+  (check-input :shift-home (esc "[1;2H"))
+  (clicks 2 24 2)
+  (middle-click 5 1)
+  (check-input :key-returned-to-bottom "word60"))
+
+(defun peer-events (type)
+  (let ((found nil))
+    (wait-until (lambda ()
+                  (setf found (find-if (lambda (event) (typep event type))
+                                       (ltd:poll-events *peer* :timeout .02)))))
+    found))
+
+(defun other-clients ()
+  (ltd:request-selection *peer* :primary :test)
+  (check :another-client-reads-it "word60"
+         (ltd:selection-event-text (peer-events 'ltd:selection-event)))
+  (let ((before (picture :before-losing-selection)))
+    (ltd:set-selection *peer* :primary "from elsewhere")
+    (ltd:poll-events *peer* :timeout .2)
+    (check :highlight-goes-with-the-selection nil (equalp before (picture :selection-lost))))
+  (middle-click 5 1)
+  (check-input :foreign-paste "from elsewhere")
+  (output (esc "[?2004h"))
+  (middle-click 5 1)
+  (check-input :bracketed-foreign-paste (esc "[200~~from elsewhere~a" (esc "[201~~")))
+  (output (esc "[?2004l")))
+
+(defun tracking-and-alternate-screen ()
+  (output (esc "[?1000h") (esc "[?1006h"))
+  (drag 24 1 24 5)
+  (check-input :application-has-the-mouse (format nil "~a~a" (esc "[<0;1;24M") (esc "[<0;5;24m")))
+  (xdotool "keydown" "Shift_L")
+  (drag 24 1 24 5)
+  (middle-click 5 1)
+  (xdotool "keyup" "Shift_L")
+  (check-input :shift-selects-and-pastes "word")
+  (output (esc "[?1000l") (esc "[?1006l") (esc "[?1049h") (esc "[H") "full screen")
+  (let ((before (picture :alternate-screen)))
+    (key "shift+Prior")
+    (check :no-scrollback-there t (equalp before (picture :alternate-screen-scrolled))))
+  (check-input :nor-any-bytes "")
+  (output (esc "[?1049l")))
+
+(defun run (renderer)
+  (let ((*pictures* nil))
+    (format t "~&(:renderer ~S)~%" renderer)
+    (unwind-protect
+         (progn
+           (start-host renderer)
+           (check :renderer renderer (getf (getf (lispterm:status *host*) :geometry) :renderer))
+           (saved-lines-gestures)
+           (scrolling-and-units)
+           (other-clients)
+           (tracking-and-alternate-screen)
+           (check :host-errors nil (lispterm:host-errors *host*)))
+      (stop-host))
+    *pictures*))
+
+(defun start-server ()
+  "Start an Xvfb that picks its own display number; return its process and name."
+  (let* ((process (uiop:launch-program
+                   (list "Xvfb" "-displayfd" "1" "-screen" "0" "1024x768x24" "-nolisten" "tcp")
+                   :output :stream))
+         (number (read-line (uiop:process-info-output process))))
+    (values process (format nil ":~A" number))))
+
+(uiop:with-temporary-file (:pathname marker)
+  (let ((*directory* (uiop:ensure-directory-pathname (format nil "~A.d" (namestring marker)))))
+    (ensure-directories-exist *directory*)
+    (multiple-value-bind (server *display-name*) (start-server)
+      (unwind-protect
+           (progn
+             (setf *peer* (ltd:open-display :backend :x11 :renderer :cpu :display-name *display-name*
+                                            :window-class "peer" :columns 10 :rows 2))
+             (let ((cpu (run :cpu)) (gpu (run :gpu)))
+               (loop for (name . pixels) in (reverse cpu)
+                     do (check (list :renderers-agree name) t
+                               (equalp pixels (cdr (assoc name gpu)))))))
+        (when *peer* (ltd:close-display *peer*))
+        (uiop:terminate-process server)
+        (uiop:wait-process server)
+        (uiop:delete-directory-tree *directory* :validate (constantly t))))))
+(format t "~&X11 SELECTION GATE ~:[FAIL ~D of ~D~;PASS ~*~D~]~%" (zerop *failures*) *failures* *checks*)
+(unless (zerop *failures*) (uiop:quit 1))

@@ -31,6 +31,9 @@
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
            #:set-cell-pixels #:report-size-change #:set-window-state
            #:title #:icon-label #:name-window
+           #:first-line #:top-line #:text-line #:text-line-size #:text-line-cell
+           #:text-line-wrapped-p #:text-line-columns #:text-line-last-column
+           #:own-selection #:owned-selection #:request-selection
            #:release-selection #:take-selection-requests #:discard-selection-reads
            #:answer-selection-read #:report-mouse-event #:encode-key-event))
 

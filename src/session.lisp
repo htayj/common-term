@@ -34,6 +34,7 @@
   ;; The last complete frame, captured when a synchronized update began before
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
+  (view (make-view)) last-appearance
   ;; The window owner alone enqueues/drains. Observers use INPUT-LOCK.
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
@@ -233,8 +234,10 @@ window size already updated."
              (unless saved (incf (session-bytes-received session) (length bytes)))
              (let ((start (session-output-offset session)))
                (multiple-value-bind (next paused-p)
-                   (lispterm.engine:feed (session-screen session) bytes :start start
-                                        :defer-geometry (not (null (session-x11-grid session))))
+                   (call-with-view-kept (session-view session) (session-screen session)
+                     (lambda ()
+                       (lispterm.engine:feed (session-screen session) bytes :start start
+                                             :defer-geometry (not (null (session-x11-grid session))))))
                  (setf (session-geometry-paused-p session) paused-p
                        (session-output-bytes session) (and (< next (length bytes)) bytes)
                        (session-output-offset session) (if (session-output-bytes session) next 0))
@@ -263,56 +266,110 @@ window size already updated."
     (session-report-size session)
     (setf (session-force-frame session) t)))
 
+(defparameter *pointer-clock* #'get-internal-real-time)
+
+(defun session-paste (session text)
+  "Send TEXT as pasted input. Call under SESSION-LOCK."
+  (session-write session
+    (utf8 (if (nerimux/terminal:screen-bracketed-paste (session-screen session))
+              (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text))))
+
+(defun session-paste-primary (session)
+  "Paste the primary selection, at once if this window owns it."
+  (let* ((screen (session-screen session))
+         (text (lispterm.engine:owned-selection screen :primary)))
+    (if text (session-paste session text)
+        (lispterm.engine:request-selection screen :primary :paste))))
+
+(defun session-select (session event)
+  "Use a mouse event no tracking mode claims: the left button selects and the
+middle one pastes, as in xterm."
+  (let* ((view (session-view session)) (screen (session-screen session))
+         (action (ltd:mouse-event-action event)) (button (ltd:mouse-event-button event))
+         (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
+                            (session-cell-width session) (session-cell-height session)))
+         (now (/ (funcall *pointer-clock*) internal-time-units-per-second)))
+    (cond ((eq action :motion)
+           (when (view-dragging-p view) (drag-selection view screen point)))
+          ((and (eq action :press) (eql button 1)) (begin-selection view screen point now))
+          ((and (eq action :release) (eql button 1) (view-dragging-p view))
+           (let ((text (end-selection view screen point now)))
+             (when text (lispterm.engine:own-selection screen :primary text))))
+          ((and (eq action :release) (eql button 2)) (session-paste-primary session)))))
+
+(defun session-report-mouse (session event)
+  "Report EVENT if a mouse tracking mode claims it, and return whether one does."
+  (let ((screen (session-screen session))
+        (cell-width (session-cell-width session))
+        (cell-height (session-cell-height session)))
+    (flet ((inside (pixel cells cell-pixels)
+             (max 0 (min pixel (1- (* cells cell-pixels))))))
+      (let ((x (inside (ltd:mouse-event-x event) (lispterm.engine:columns screen) cell-width))
+            (y (inside (ltd:mouse-event-y event) (lispterm.engine:rows screen) cell-height)))
+        (multiple-value-bind (report claimed-p)
+            (lispterm.engine:report-mouse-event screen
+              (ltd:mouse-event-action event) (ltd:mouse-event-button event)
+              (floor x cell-width) (floor y cell-height) x y
+              (ltd:mouse-event-modifiers event))
+          (when report (session-write session report))
+          claimed-p)))))
+
 (defun session-mouse-event (session event)
-  "Send EVENT to the application if a mouse tracking mode claims it."
+  "Send EVENT to the application if a mouse tracking mode claims it, and otherwise
+use it here. A drag that began here stays here until its button goes up."
   (sb-thread:with-mutex ((session-lock session))
-    (let ((screen (session-screen session))
-          (cell-width (session-cell-width session))
-          (cell-height (session-cell-height session)))
-      (when (and cell-width cell-height)
-        (flet ((inside (pixel cells cell-pixels)
-                 (max 0 (min pixel (1- (* cells cell-pixels))))))
-          (let* ((x (inside (ltd:mouse-event-x event) (lispterm.engine:columns screen) cell-width))
-                 (y (inside (ltd:mouse-event-y event) (lispterm.engine:rows screen) cell-height))
-                 (report (lispterm.engine:report-mouse-event screen
-                           (ltd:mouse-event-action event) (ltd:mouse-event-button event)
-                           (floor x cell-width) (floor y cell-height) x y
-                           (ltd:mouse-event-modifiers event))))
-            (when report (session-write session report))))))))
+    (when (and (session-cell-width session) (session-cell-height session))
+      (when (or (and (view-dragging-p (session-view session))
+                     (member (ltd:mouse-event-button event) '(nil 1)))
+                (not (session-report-mouse session event)))
+        (session-select session event)))))
+
+(defun session-key-event (session event)
+  "Scroll the view, or send the application what the key gives. Call under SESSION-LOCK."
+  (let ((screen (session-screen session)) (view (session-view session))
+        (key (ltd:key-event-key event)) (action (ltd:key-event-action event)))
+    (unless (claim-scroll-key view screen key (ltd:key-event-modifiers event) action)
+      (let ((bytes (lispterm.engine:encode-key-event screen key
+                     :modifiers (ltd:key-event-modifiers event)
+                     :text (ltd:key-event-text event)
+                     :shifted-key (ltd:key-event-shifted-key event)
+                     :base-key (ltd:key-event-base-key event)
+                     :action action)))
+        (when bytes
+          (session-write session bytes)
+          (when (and (not (eq action :release)) (not (ltd:key-modifier key))
+                     (lispterm.engine:profile-setting (lispterm.engine:profile screen)
+                                                      :scroll-on-key))
+            (setf (view-top view) nil)))))))
 
 (defun session-event (session event)
   (typecase event
     (ltd:resize-event
      (session-resize session (ltd:resize-event-rows event) (ltd:resize-event-columns event)))
     (ltd:key-event
-     (sb-thread:with-mutex ((session-lock session))
-       (let ((bytes (lispterm.engine:encode-key-event (session-screen session)
-                      (ltd:key-event-key event)
-                      :modifiers (ltd:key-event-modifiers event)
-                      :text (ltd:key-event-text event)
-                      :shifted-key (ltd:key-event-shifted-key event)
-                      :base-key (ltd:key-event-base-key event)
-                      :action (ltd:key-event-action event))))
-         (when bytes (session-write session bytes)))))
+     (sb-thread:with-mutex ((session-lock session)) (session-key-event session event)))
     (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event (session-write session (utf8 (ltd:text-event-text event))))
     (ltd:paste-event
-     (let ((text (ltd:paste-event-text event)))
-       (sb-thread:with-mutex ((session-lock session))
-         (session-write session
-           (utf8 (if (nerimux/terminal:screen-bracketed-paste (session-screen session))
-                     (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text))))))
+     (sb-thread:with-mutex ((session-lock session))
+       (session-paste session (ltd:paste-event-text event))))
     (ltd:focus-event
      (sb-thread:with-mutex ((session-lock session))
+       ;; The release of a key held now goes to another window.
+       (setf (view-claimed-keys (session-view session)) nil)
        (when (nerimux/terminal/types:screen-focus-events (session-screen session))
          (session-write session (utf8 (format nil "~c[~a" #\Esc
                            (if (ltd:focus-event-focused-p event) "I" "O")))))))
     (ltd:selection-event
-     (sb-thread:with-mutex ((session-lock session))
-       (lispterm.engine:answer-selection-read (session-screen session)
-                                              (ltd:selection-event-token event)
-                                              (ltd:selection-event-text event))))
+     (let ((token (ltd:selection-event-token event)) (text (ltd:selection-event-text event)))
+       (sb-thread:with-mutex ((session-lock session))
+         (if (eq token :paste)
+             (when text (session-paste session text))
+             (lispterm.engine:answer-selection-read (session-screen session) token text)))))
     (ltd:selection-lost-event
      (sb-thread:with-mutex ((session-lock session))
        (lispterm.engine:release-selection (session-screen session)
-                                          (ltd:selection-lost-event-selection event))))))
+                                          (ltd:selection-lost-event-selection event))
+       (when (and (eq :primary (ltd:selection-lost-event-selection event))
+                  (not (view-dragging-p (session-view session))))
+         (setf (view-selection (session-view session)) nil))))))

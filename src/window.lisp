@@ -78,7 +78,9 @@
   (let ((screen (session-screen session)))
     (dolist (selection '(:clipboard :primary))
       (lispterm.engine:release-selection screen selection))
-    (lispterm.engine:discard-selection-reads screen)))
+    (lispterm.engine:discard-selection-reads screen)
+    (setf (view-selection (session-view session)) nil)
+    (forget-pointer-and-keys (session-view session))))
 
 (defun window-close (host)
   ;; Retain the handle on close failure, so checkpoint quiesce cannot silently
