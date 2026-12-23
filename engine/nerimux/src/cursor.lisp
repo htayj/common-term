@@ -100,6 +100,11 @@
              (remove (screen-cursor-x screen) (%materialize-tab-stops screen))))
     (3 (setf (screen-tab-stops screen) nil))))
 
+(defun reset-tab-stops (screen)
+  "DECST8C, CSI ? 5 W: a stop every eight columns from column 9 and no others."
+  (when (sequence-honoured-p screen :decst8c)
+    (setf (screen-tab-stops screen) :default)))
+
 (defun %next-tab-stop (stops x max-x)
   "Return the column of the next tab stop after X.
    When STOPS is :DEFAULT the standard every-+TAB-WIDTH+-column grid is used;

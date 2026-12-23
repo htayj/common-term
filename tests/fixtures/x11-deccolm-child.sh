@@ -38,6 +38,10 @@ for ((id=1;;id++)); do
   size) result=$(winsize) ;;
    set-cpr) write_probe $'\033[?3h\033[6n'; result=sent ;;
    reset-cpr) write_probe $'\033[?3l\033[6n'; result=sent ;;
+   tall-cpr) write_probe $'\033[36t\033[999;1H\033[6n'; result=sent ;;
+   short-cpr) write_probe $'\033[24*|\033[999;1H\033[6n'; result=sent ;;
+   page-wide-cpr) write_probe $'\033[132$|\033[1;999H\033[6n'; result=sent ;;
+   page-narrow-cpr) write_probe $'\033[80$|\033[1;999H\033[6n'; result=sent ;;
    refusal-cpr) write_probe $'\033[?3h\033[1;100H\033[6n'; result=sent ;;
    cpr-ready)
     # Bash read with timeout zero checks readability without consuming any bytes.

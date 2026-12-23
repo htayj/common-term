@@ -44,6 +44,7 @@
         (screen-attribute-extent screen) 0)
   (reset-mouse-state screen)
   (setf (screen-resize-notifications screen) nil
+        (screen-keep-screen-on-column-change screen) nil
         (screen-saved-modes screen) nil
         (screen-sgr-stack screen) nil
         (screen-sgr-stack-overflow screen) 0)
