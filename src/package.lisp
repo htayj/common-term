@@ -22,7 +22,7 @@
   (:shadow #:make-screen #:resize #:rows #:columns)
   (:export #:make-profile #:profile #:profile-names #:profile-setting #:profile-setting-names
            #:parse-profile-setting #:describe-profile-settings
-           #:make-screen #:feed #:resize #:rows #:columns #:cursor-row
+           #:make-screen #:feed #:reply-octets #:resize #:rows #:columns #:cursor-row
            #:cursor-column #:cell-at #:cell-character #:cell-width
            #:cell-combining #:cell-glyph #:cell-image #:cursor-shape
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p

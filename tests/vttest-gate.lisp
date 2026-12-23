@@ -310,7 +310,7 @@
     (unwind-protect
          (handler-case
              (progn
-               (setf host (lispterm:open :backend backend :rows 24 :columns 80
+               (setf host (lispterm:open :backend backend :rows 24 :columns 80 :profile :vt100
                            :title (uiop:getenv "LISPTERM_VTTEST_TITLE")
                            :argv (list (uiop:getenv "LISPTERM_VTTEST_BASH")
                                        (namestring (artifact "child.sh")) label)))

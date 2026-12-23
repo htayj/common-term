@@ -23,6 +23,10 @@
   (cursor-visible t :type boolean)
   (scroll-top    0                             :type fixnum)
   (scroll-bottom (1- +default-screen-height+) :type fixnum)
+  (left-right-margin-mode nil :type boolean)
+  (left-margin 0 :type fixnum)
+  ;; NIL while the right margin is the last column of the page.
+  (set-right-margin nil :type (or null fixnum))
   (parser #'identity :type function)
   (dirty-p t :type boolean)
   (lock nil :type (or null lispterm.engine.compat:lock))
@@ -109,6 +113,7 @@
   (active-g :g0 :type (member :g0 :g1 :g2 :g3))
   (national-charsets nil :type boolean)
   (soft-charsets (make-hash-table :test 'equal) :type hash-table)
+  (graphics (make-graphics-store) :type graphics-store)
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
   (cur-ul-color 0 :type (unsigned-byte 25))
@@ -140,4 +145,5 @@
   (profile (make-profile) :type terminal-profile)
   (operating-level +maximum-operating-level+
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
-  (c1-transmission :7bit :type (member :7bit :8bit)))
+  (c1-transmission :7bit :type (member :7bit :8bit))
+  (reported-terminal-id 420 :type (integer 100 525)))

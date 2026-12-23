@@ -149,13 +149,13 @@
     (expect (equal '(4 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                      1045 1047 1048 1049 2004 2026 2027 2048)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
   (it "DECRQM reports each settable mode as it is set and reset"
-    (dolist (number '(1 5 6 7 25 42 45 47 66 67 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (dolist (number '(1 5 6 7 25 42 45 47 66 67 69 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                       1045 1047 1049 2004 2026 2048))
       (with-screen (s 20 5)
         (feed s (esc "[?~Dh" number))
@@ -233,17 +233,28 @@
 
 (describe "terminal-suite/profile-replies"
 
-  (it "device attributes are unchanged for every terminal-id"
+  (it "device attributes identify the terminal-id"
+    (dolist (row '((:default "[?64;1;22c" "[>41;10;0c")
+                   (:xterm "[?64;1;22c" "[>41;10;0c")
+                   (:vt100 "[?1;2c" "[>0;10;0c")
+                   (:vt102 "[?6c" "[>0;10;0c")
+                   (:vt220 "[?62;1c" "[>1;10;0c")
+                   (:vt320 "[?63;1c" "[>24;10;0c")
+                   (:vt420 "[?64;1c" "[>41;10;0c")
+                   (:vt520 "[?65;1c" "[>64;10;0c")
+                   (:vt525 "[?65;1;22c" "[>65;10;0c")))
+      (destructuring-bind (profile da1 da2) row
+        (let ((screen (profile-screen profile)))
+          (expect (equal (list (esc da1)) (reply-to screen (esc "[c"))))
+          (expect (equal (list (esc da2)) (reply-to screen (esc "[>c")))))))
     (dolist (profile (nerimux/terminal:terminal-profile-names))
       (let ((screen (profile-screen profile)))
-        (expect (equal (list (esc "[?1;2c")) (reply-to screen (esc "[c"))))
-        (expect (equal (list (esc "[>0;10;0c")) (reply-to screen (esc "[>c"))))
         (expect (equal (list (esc "P!|00000000~C\\" #\Escape))
                        (reply-to screen (esc "[=c")))))))
 
   (it "8-bit C1 transmission replaces the introducer and the string terminator"
     (let ((screen (profile-screen :default :c1-transmission :8bit)))
-      (expect (equal (list (format nil "~C?1;2c" (code-char #x9B)))
+      (expect (equal (list (format nil "~C?64;1;22c" (code-char #x9B)))
                      (reply-to screen (esc "[c"))))
       (expect (equal (list (format nil "~C1$r1;5r~C" (code-char #x90) (code-char #x9C)))
                      (reply-to screen (esc "P$qr~C\\" #\Escape))))
@@ -307,3 +318,145 @@
       (expect (equal (list (nerimux/terminal/parser:osc52-clipboard-sequence "hi"))
                      (nerimux/terminal:screen-clipboard-queue allowed)))
       (expect (null (nerimux/terminal:screen-clipboard-queue refused))))))
+
+(defun decrqss-level (screen)
+  (reply-to screen (esc "P$q\"p~C\\" #\Escape)))
+
+(defun level-reply (setting)
+  (list (esc "P1$r~A\"p~C\\" setting #\Escape)))
+
+(describe "terminal-suite/conformance-level"
+
+  (it "DECSCL soft-resets origin mode and margins without clearing or homing"
+    (with-screen (s 80 24)
+      (feed s "kept")
+      (feed s (esc "[5;10r"))
+      (feed s (esc "[?6h"))
+      (feed s (esc "[64;1\"p"))
+      (expect (string= "kept" (row-string s 0 :end 4)))
+      (feed s (esc "[24;1H"))
+      (expect (equal (list (esc "[24;1R")) (reply-to s (esc "[6n"))))
+      (feed s (esc "[10;1H~C" #\Linefeed))
+      (expect (equal (list (esc "[11;1R")) (reply-to s (esc "[6n"))))))
+
+  (it "DECSCL performs a hard reset when the profile says so"
+    (let ((s (profile-screen :default :decscl-reset :hard)))
+      (feed s "gone")
+      (feed s (esc "[62;1\"p"))
+      (expect (row-blank-p s 0))
+      (expect (equal (level-reply "62;1") (decrqss-level s)))))
+
+  (it "DECSCL with an unsupported level changes nothing"
+    (dolist (parameter '("69" "65" "60" "0" ""))
+      (with-screen (s 80 24)
+        (feed s (esc "[5;10r"))
+        (feed s (esc "[?6h"))
+        (feed s (esc "[~A;1\"p" parameter))
+        (feed s (esc "[24;1H"))
+        (expect (equal (list (esc "[6;1R")) (reply-to s (esc "[6n"))))
+        (expect (equal (level-reply "64;1") (decrqss-level s))))))
+
+  (it "a VT100 does not know DECSCL"
+    (let ((s (profile-screen :vt100)))
+      (feed s (esc "[4h"))
+      (feed s (esc "[61\"p"))
+      (expect (nerimux/terminal:screen-insert-mode s))))
+
+  (it "DECRQSS reports the level and C1 transmission in force"
+    (let ((s (profile-screen :vt520)))
+      (expect (equal (level-reply "65;1") (decrqss-level s)))
+      (dolist (level '("62;1" "63;1" "64;1" "65;1"))
+        (feed s (esc "[~A\"p" level))
+        (expect (equal (level-reply level) (decrqss-level s))))
+      (feed s (esc "[61\"p"))
+      (expect (equal (level-reply "61") (decrqss-level s)))
+      (feed s (esc "[63;0\"p"))
+      (expect (equal (list (format nil "~C1$r63;0\"p~C" (code-char #x90) (code-char #x9C)))
+                     (decrqss-level s)))))
+
+  (it "DECSCL Pc selects the reply form"
+    (dolist (row '(("62;1" nil) ("62;0" t) ("62;2" t) ("62" t) ("61;0" nil) ("61" nil)))
+      (destructuring-bind (parameters eight-bit) row
+        (with-screen (s 80 24)
+          (feed s (esc "[~A\"p" parameters))
+          (feed s (esc "[5;17H"))
+          (expect (equal (list (if eight-bit
+                                   (format nil "~C5;17R" (code-char #x9B))
+                                   (esc "[5;17R")))
+                         (reply-to s (esc "[6n"))))))))
+
+  (it "S7C1T and S8C1T select the reply form from level 2"
+    (with-screen (s 80 24)
+      (feed s (esc " G"))
+      (expect (equal (list (format nil "~C0n" (code-char #x9B))) (reply-to s (esc "[5n"))))
+      (feed s (esc " F"))
+      (expect (equal (list (esc "[0n")) (reply-to s (esc "[5n"))))
+      (feed s (esc "[61\"p"))
+      (feed s (esc " G"))
+      (expect (equal (list (esc "[0n")) (reply-to s (esc "[5n"))))))
+
+  (it "level 1 ignores DECSTR and DECRQM, and DA1 keeps the terminal-id"
+    (with-screen (s 80 24)
+      (feed s (esc "[61\"p"))
+      (feed s (esc "[5;10r"))
+      (feed s (esc "[?6h"))
+      (feed s (esc "[!p"))
+      (feed s (esc "[24;1H"))
+      (expect (equal (list (esc "[6;1R")) (reply-to s (esc "[6n"))))
+      (expect (null (reply-to s (esc "[?7$p"))))
+      (expect (null (reply-to s (esc "[4$p"))))
+      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (feed s (esc "[63;1\"p"))
+      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[4;2$y")) (reply-to s (esc "[4$p"))))))
+
+  (it "DECSTR turns autowrap off, or leaves it on as xterm does"
+    (dolist (row '((:default "b" " ") (:xterm "a" "b")))
+      (destructuring-bind (profile last-column next-row) row
+        (let ((s (profile-screen profile)))
+          (feed s (esc "[?7h"))
+          (feed s (esc "[!p"))
+          (feed s (esc "[2;999Hab"))
+          (expect (string= last-column (string (char-at s 19 1))))
+          (expect (string= next-row (string (char-at s 0 2))))))))
+
+  (it "DECSTR keeps the tab stops, line sizes, LNM and reverse screen"
+    (with-screen (s 80 24)
+      (feed s (esc "[3g"))
+      (feed s (esc "[1;5H"))
+      (feed s (esc "H"))
+      (feed s (esc "#6"))
+      (feed s (esc "[20h"))
+      (feed s (esc "[?5h"))
+      (feed s (esc "[!p"))
+      (feed s (format nil "~C~C" #\Return #\Tab))
+      (expect (= 4 (screen-cursor-x s)))
+      (expect (plusp (hash-table-count (nerimux/terminal/types:screen-line-sizes s))))
+      (expect (nerimux/terminal/types:screen-newline-mode s))
+      (expect (nerimux/terminal/types:screen-reverse-screen s))))
+
+  (it "DECTID changes only what DA1 identifies"
+    (let ((s (profile-screen :vt520)))
+      (dolist (row '(("0" "[?1;2c") ("1" "[?1;0c") ("2" "[?6c") ("5" "[?62;1c")
+                     ("7" "[?63;1c") ("9" "[?64;1c") ("10" "[?65;1c") ("99" "[?65;1c")))
+        (destructuring-bind (parameter da1) row
+          (feed s (esc "[~A,q" parameter))
+          (expect (equal (list (esc da1)) (reply-to s (esc "[c"))))
+          (expect (equal (list (esc "[>64;10;0c")) (reply-to s (esc "[>c"))))))
+      (feed s (esc "[2,q"))
+      (expect (= 5 (nerimux/terminal:screen-operating-level s)))
+      (feed s (esc "c"))
+      (expect (equal (list (esc "[?65;1c")) (reply-to s (esc "[c"))))))
+
+  (it "DECTID 10 returns to the terminal's own ID, so DA1 and DECSCL agree"
+    (let ((s (profile-screen :default)))
+      (feed s (esc "[2,q"))
+      (feed s (esc "[10,q"))
+      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (feed s (esc "[64;1\"p"))
+      (expect (= 4 (nerimux/terminal:screen-operating-level s)))))
+
+  (it "DECTID is ignored below level 4"
+    (let ((s (profile-screen :vt320)))
+      (feed s (esc "[2,q"))
+      (expect (equal (list (esc "[?63;1c")) (reply-to s (esc "[c")))))))

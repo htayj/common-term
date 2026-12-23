@@ -15,12 +15,13 @@
 (defun %wiped-cell (cell)
   "CELL with its character replaced by a Space and all else kept.  An unoccupied
    position stays one."
-  (if (logtest +mark-occupied+ (cell-marks cell))
+  (if (or (logtest +mark-occupied+ (cell-marks cell)) (cell-image cell))
       (let ((wiped (copy-cell cell)))
         (setf (cell-char wiped) #\Space
               (cell-combining wiped) nil
               (cell-glyph wiped) nil
               (cell-hyperlink wiped) nil
+              (cell-image wiped) nil
               (cell-width wiped) 1)
         wiped)
       cell))
@@ -125,16 +126,19 @@
 (defun %rect-bounds (screen top1 left1 bottom1 right1)
   "Convert 1-based inclusive DEC rectangle parameters to 0-based inclusive bounds,
    returning (values t0 l0 b0 r0).  0 stands for the default, the edge of the
-   page.  In origin mode lines count from the top margin; a line or column beyond
-   the page is treated as its last one.
+   page.  In origin mode lines count from the top margin and columns from the left
+   margin; a line or column beyond the page is treated as its last one.
    A degenerate rectangle (top > bottom or left > right) returns (values 0 0 -1 -1)."
   (let* ((last-row (1- (screen-height screen)))
          (last-column (1- (screen-width screen)))
-         (origin (if (screen-origin-mode screen) (screen-scroll-top screen) 0))
+         (origin (origin-row screen))
+         (origin-column (origin-column screen))
          (t0 (min last-row (+ origin (1- (max 1 top1)))))
-         (l0 (min last-column (1- (max 1 left1))))
+         (l0 (min last-column (+ origin-column (1- (max 1 left1)))))
          (b0 (if (zerop bottom1) last-row (min last-row (+ origin (1- bottom1)))))
-         (r0 (if (zerop right1) last-column (min last-column (1- right1)))))
+         (r0 (if (zerop right1)
+                 last-column
+                 (min last-column (+ origin-column (1- right1))))))
     (if (or (> t0 b0) (> l0 r0))
         (values 0 0 -1 -1)
         (values t0 l0 b0 r0))))

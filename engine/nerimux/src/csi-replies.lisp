@@ -26,18 +26,31 @@
           #\Escape)
   "Push XTVERSION reply (DCS>|nerimux VERSION ST) onto SCREEN's response queue."))
 
-(defun primary-device-attributes (profile)
-  "The DA1 parameters for PROFILE.  Every terminal-id answers 1;2, a VT100 with
-   the advanced video option."
-  (declare (ignore profile))
-  '(1 2))
+(defun primary-device-attributes (terminal-id profile)
+  "The DA1 parameters for a terminal reporting itself as TERMINAL-ID.  From the
+   VT220 on they are the service class, 60 plus the highest level, then the
+   extensions we implement: 1 is 132 columns and 22 ANSI colour.  Applications
+   use an extension once it is listed, so list only what works."
+  (case terminal-id
+    (100 '(1 2))
+    (101 '(1 0))
+    (102 '(6))
+    (t (list* (level-decscl-parameter (terminal-id-level terminal-id))
+              1
+              (when (profile-advertise-color profile) '(22))))))
 
 (defun secondary-device-attributes (profile)
-  "The DA2 parameters for PROFILE: Pp=0 identifies a VT100-class terminal with
-   selected DEC/xterm extensions, Pv=10 is the firmware version and Pc=0 the
-   ROM cartridge number."
-  (declare (ignore profile))
-  '(0 10 0))
+  "The DA2 parameters for PROFILE: the model code of its terminal-id, firmware
+   version 10, and 0 for no ROM cartridge (or, from the VT520, a VT keyboard)."
+  (list (ecase (profile-terminal-id profile)
+          ((100 102) 0)
+          (220 1)
+          (320 24)
+          (420 41)
+          (520 64)
+          (525 65))
+        10
+        0))
 
 (defun tertiary-unit-id (profile)
   "The DA3 unit identifier for PROFILE, eight hexadecimal digits."
@@ -48,7 +61,9 @@
   "Push Primary Device Attributes (ESC [ ? Ps ; ... c) onto SCREEN's response queue."
   (%enqueue-reply screen
                   (format nil "~C[?~{~D~^;~}c" #\Escape
-                          (primary-device-attributes (screen-profile screen)))))
+                          (primary-device-attributes
+                           (screen-reported-terminal-id screen)
+                           (screen-profile screen)))))
 
 (defun enqueue-da2-reply (screen)
   "Push Secondary Device Attributes (ESC [ > Pp ; Pv ; Pc c) onto SCREEN's response queue."
@@ -65,7 +80,8 @@
 (defun enqueue-cpr-reply (screen)
   "Push a Cursor Position Report (ESC [ row ; col R, 1-based) onto SCREEN's
    response queue.  In DECOM origin mode (?6) the row is relative to the scroll
-   region top margin (row 1 = top margin); otherwise it is absolute."
+   region top margin (row 1 = top margin) and the column to the left margin;
+   otherwise both are absolute."
   (%enqueue-reply screen
                   (format nil
                           "~C[~D;~DR"
@@ -75,7 +91,7 @@
                                (- (screen-cursor-y screen)
                                   (screen-scroll-top screen)))
                               (1+ (screen-cursor-y screen)))
-                          (1+ (screen-cursor-x screen)))))
+                          (1+ (- (screen-cursor-x screen) (origin-column screen))))))
 
 (defun enqueue-displayed-extent-reply (screen)
   "DECRPDE, CSI lines ; columns ; 1 ; 1 ; 1 \" w: the whole of page 1 is shown."

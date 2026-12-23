@@ -17,16 +17,24 @@
 
 (defun designate-line-size (screen size)
   "Designate the current row, retaining physical cells hidden by double width."
-  (let* ((row (screen-cursor-y screen)) (sizes (screen-line-sizes screen)))
-    (if size (setf (gethash row sizes) size) (remhash row sizes))
-    (clamp-row-cursor screen)
-    (setf (screen-pending-wrap screen) nil (screen-dirty-p screen) t)))
-(defun %copy-row (screen dst-row src-row)
-  "Copy all cells from SRC-ROW to DST-ROW within SCREEN."
-  (dotimes (col (screen-width screen))
-    (setf (screen-cell screen col dst-row) (screen-cell screen col src-row)))
-  (let* ((sizes (screen-line-sizes screen)) (size (gethash src-row sizes)))
-    (if size (setf (gethash dst-row sizes) size) (remhash dst-row sizes))))
+  (unless (screen-left-right-margin-mode screen)
+    (let* ((row (screen-cursor-y screen)) (sizes (screen-line-sizes screen)))
+      (if size (setf (gethash row sizes) size) (remhash row sizes))
+      (clamp-row-cursor screen)
+      (setf (screen-pending-wrap screen) nil (screen-dirty-p screen) t))))
+
+(defun %whole-row-p (screen left right)
+  (and (zerop left) (= right (1- (screen-width screen)))))
+
+(defun %copy-row (screen dst-row src-row
+                  &optional (left 0) (right (1- (screen-width screen))))
+  "Copy the cells of SRC-ROW from LEFT to RIGHT to DST-ROW, and with a whole row
+   its line size."
+  (loop for col from left to right
+        do (setf (screen-cell screen col dst-row) (screen-cell screen col src-row)))
+  (when (%whole-row-p screen left right)
+    (let* ((sizes (screen-line-sizes screen)) (size (gethash src-row sizes)))
+      (if size (setf (gethash dst-row sizes) size) (remhash dst-row sizes)))))
 
 (defun %erase-cell (screen)
   "A blank cell carrying the current background colour (BCE, background colour
@@ -36,11 +44,35 @@
    the background carries over; foreground and attributes reset to default."
   (make-cell :bg (screen-cur-bg screen)))
 
-(defun %clear-row (screen row)
-  "Fill every cell in ROW with a background-colour-erase blank (BCE)."
-  (dotimes (col (screen-width screen))
-    (setf (screen-cell screen col row) (%erase-cell screen)))
-  (remhash row (screen-line-sizes screen)))
+(defun %clear-row (screen row &optional (left 0) (right (1- (screen-width screen))))
+  "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
+   (BCE).  A whole row becomes single width."
+  (loop for col from left to right
+        do (setf (screen-cell screen col row) (%erase-cell screen)))
+  (when (%whole-row-p screen left right)
+    (remhash row (screen-line-sizes screen))))
+
+(defun %scroll-rows (screen top bottom count)
+  "Move what lies between the left and right margins on the rows TOP to BOTTOM up
+   by COUNT rows, or down by a negative COUNT, and blank the rows left behind.  A
+   wide character cut by a margin is blanked."
+  (let ((left (screen-left-margin screen))
+        (right (screen-right-margin screen))
+        (distance (min (abs count) (- bottom top -1))))
+    (cond ((plusp count)
+           (loop for row from top to (- bottom distance)
+                 do (%copy-row screen row (+ row distance) left right))
+           (loop for row from (- bottom distance -1) to bottom
+                 do (%clear-row screen row left right)))
+          (t
+           (loop for row from bottom downto (+ top distance)
+                 do (%copy-row screen row (- row distance) left right))
+           (loop for row from top to (+ top distance -1)
+                 do (%clear-row screen row left right))))
+    (unless (full-width-margins-p screen)
+      (loop for row from top to bottom
+            do (repair-row screen row)))
+    (setf (screen-dirty-p screen) t)))
 
 (defconstant +max-scrollback-lines+
   10000
@@ -84,7 +116,8 @@
 (defun scroll-up-one (screen)
   "Scroll the scroll region up one line; the displaced top row is pushed onto
    the scrollback buffer ONLY when the scroll region starts at the top of the
-   screen (scroll-top = 0) and we are on the primary screen (not alt-screen).
+   screen (scroll-top = 0), spans the full width, and we are on the primary
+   screen (not alt-screen).
    This is the correct scrollback rule: partial-region scrolling and
    alt-screen scrolling never add to the scrollback history.
 
@@ -93,14 +126,12 @@
    The list is maintained newest-first so the tail is always the oldest entry."
   (let* ((top    (screen-scroll-top    screen))
          (bottom (screen-scroll-bottom screen)))
-    (when (and (zerop top) (null (screen-alt-cells screen)))
+    (when (and (zerop top) (null (screen-alt-cells screen))
+               (full-width-margins-p screen))
       (%push-row-to-scrollback screen top))
-    (loop for row from top below bottom
-          do (%copy-row screen row (1+ row)))
-    (%clear-row screen bottom)
+    (%scroll-rows screen top bottom 1)
     (%shift-line-wrapped-up screen top bottom)
-    (clamp-row-cursor screen)
-    (setf (screen-dirty-p screen) t)))
+    (clamp-row-cursor screen)))
 
 (defun clear-scrollback (screen)
   "Clear SCREEN's scrollback history; the visible grid is left intact.
@@ -147,22 +178,17 @@
   "Scroll the scroll region down one line; the new top line is cleared to blanks."
   (let ((top    (screen-scroll-top    screen))
         (bottom (screen-scroll-bottom screen)))
-    (loop for row from bottom above top
-          do (%copy-row screen row (1- row)))
-    (%clear-row screen top)
+    (%scroll-rows screen top bottom -1)
     (%clear-all-line-wrapped screen)
-    (clamp-row-cursor screen)
-    (setf (screen-dirty-p screen) t)))
+    (clamp-row-cursor screen)))
 
 (defun decstbm (screen top bottom)
   "DECSTBM, set the vertical scroll region.
    TOP and BOTTOM are 0-based inclusive row indices.  After a valid set,
-   home to column 0 and the top margin in origin mode, otherwise row 0."
+   home to the top left of the margins in origin mode, otherwise of the page."
   (let ((clamped-top (max 0 top))
         (clamped-bottom (min (1- (screen-height screen)) bottom)))
     (when (< clamped-top clamped-bottom)
       (setf (screen-scroll-top screen) clamped-top
             (screen-scroll-bottom screen) clamped-bottom)
-      (set-cursor screen 0 (if (screen-origin-mode screen)
-                               (screen-scroll-top screen)
-                               0)))))
+      (home-cursor screen))))

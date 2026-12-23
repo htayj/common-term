@@ -341,6 +341,7 @@ charsets_native_main() {
         engine/nerimux/src/screen-metadata.lisp \
         engine/nerimux/src/screen-resize.lisp \
         engine/nerimux/src/screen-logic.lisp \
+        engine/nerimux/src/margins.lisp \
         engine/nerimux/src/scroll.lisp \
         engine/nerimux/src/erase.lisp \
         engine/nerimux/src/edit.lisp \
@@ -349,6 +350,11 @@ charsets_native_main() {
         engine/nerimux/src/char-write-cells.lisp \
         engine/nerimux/src/char-write.lisp \
         engine/nerimux/src/area.lisp \
+        engine/nerimux/src/graphics-command.lisp \
+        engine/nerimux/src/graphics-store.lisp \
+        engine/nerimux/src/graphics-placement.lisp \
+        engine/nerimux/src/graphics-files.lisp \
+        engine/nerimux/src/graphics.lisp \
         engine/nerimux/src/modes-alt-screen.lisp \
         engine/nerimux/src/modes-registry.lisp \
         engine/nerimux/src/modes-dec-pm-definitions.lisp \
@@ -375,6 +381,7 @@ charsets_native_main() {
         engine/nerimux/src/csi-extended-rules.lisp \
         engine/nerimux/src/csi-compose.lisp \
         engine/nerimux/src/parser-dcs.lisp \
+        engine/nerimux/src/parser-apc.lisp \
         engine/nerimux/src/parser-core.lisp \
         engine/nerimux/src/parser-csi.lisp \
         engine/nerimux/src/parser-utf8.lisp \

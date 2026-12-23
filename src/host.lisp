@@ -113,7 +113,7 @@ PROFILE is a terminal profile, the name of one, or NIL for the default."
               (setf cancelled (+ (session-input-pending session)
                                 (loop for reply in (nerimux/terminal:screen-response-queue
                                                     (session-screen session))
-                                      sum (length (utf8 reply))))
+                                      sum (length (lispterm.engine:reply-octets reply))))
                     (session-input-head session) nil (session-input-tail session) nil
                     (session-input-offset session) 0 (session-input-pending session) 0
                     (nerimux/terminal:screen-response-queue (session-screen session)) nil))))
