@@ -84,4 +84,8 @@
   (osc-default-bg +osc-default-bg+ :type (unsigned-byte 24))
   (current-hyperlink nil :type (or null string))
   (palette-overrides nil :type (or null simple-vector))
-  (wrapped-rows nil :type (or null hash-table)))
+  (wrapped-rows nil :type (or null hash-table))
+  (profile (make-profile) :type terminal-profile)
+  (operating-level +maximum-operating-level+
+   :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
+  (c1-transmission :7bit :type (member :7bit :8bit)))

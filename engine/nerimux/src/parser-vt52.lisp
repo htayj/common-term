@@ -76,8 +76,7 @@ the shared physical positioning helper, independent of DECOM."
          (#x4a (erase-display screen 0))
          (#x4b (erase-line screen 0))
          (#x59 (return-from vt52-escape-state (make-vt52-address-k)))
-         (#x5a (push (format nil "~C/Z" #\Escape)
-                     (screen-response-queue screen)))
+         (#x5a (screen-enqueue-reply screen (format nil "~C/Z" #\Escape)))
          (#x3d (setf (screen-app-keypad screen) t))
          (#x3e (setf (screen-app-keypad screen) nil))
          (#x3c (setf (screen-vt52-mode screen) nil

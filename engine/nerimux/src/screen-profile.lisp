@@ -1,0 +1,87 @@
+(in-package #:nerimux/terminal/types)
+
+;;; The screen's side of the terminal profile: the state the profile seeds, and
+;;; the questions the rest of the engine asks about it.
+
+(defun reset-profile-state (screen)
+  "Return the state the profile seeds, the operating level and the C1
+   transmission, to its configured start.  A hard reset calls this."
+  (let ((profile (screen-profile screen)))
+    (setf (screen-operating-level screen) (profile-initial-level profile)
+          (screen-c1-transmission screen) (profile-c1-transmission profile)))
+  screen)
+
+(defun screen-setting (screen setting)
+  "The value of the profile setting named by the keyword SETTING for SCREEN."
+  (profile-setting (screen-profile screen) setting))
+
+(defun screen-maximum-level (screen)
+  "The highest operating level SCREEN's terminal-id supports."
+  (profile-maximum-level (screen-profile screen)))
+
+(defun set-operating-level (screen level)
+  "Select operating LEVEL (1 to 5) as DECSCL does.  Returns true when the level
+   was selected and NIL, changing nothing, when LEVEL is not a level or is above
+   what the terminal-id supports."
+  (when (and (integerp level)
+             (<= +minimum-operating-level+ level (screen-maximum-level screen)))
+    (setf (screen-operating-level screen) level)
+    t))
+
+(defun level-at-least-p (screen level)
+  "True when SCREEN's current operating level is LEVEL or higher."
+  (>= (screen-operating-level screen) level))
+
+(defun sequence-honoured-p (screen name)
+  "True when the level-gated sequence NAME is honoured at SCREEN's current
+   operating level.  NAME must have a DEFINE-LEVEL-GATES entry."
+  (level-at-least-p screen (sequence-minimum-level name)))
+
+(defun window-op-allowed-p (screen op)
+  "True when XTWINOPS number OP may be carried out or answered: window ops are
+   allowed and OP is not among the disallowed ones."
+  (let ((profile (screen-profile screen)))
+    (and (profile-allow-window-ops profile)
+         (not (member op (profile-disallowed-window-ops profile))))))
+
+(defun reported-cursor-style (screen)
+  "The cursor style DECRQSS reports: the DECSCUSR parameter in force, with 0
+   reported as the profile's DECSCUSR-DEFAULT-REPORT."
+  (let ((shape (screen-cursor-shape screen)))
+    (if (zerop shape)
+        (profile-decscusr-default-report (screen-profile screen))
+        shape)))
+
+(defun decrqss-validity-digit (screen valid-p)
+  "The digit a DECRQSS reply carries for a valid (VALID-P true) or invalid
+   request under SCREEN's profile."
+  (let ((valid (profile-decrqss-valid-flag (screen-profile screen))))
+    (if valid-p valid (- 1 valid))))
+
+(defun %reply-with-c1-controls (reply)
+  "REPLY with its 7-bit introducer (ESC then a byte from @ to _) and its closing
+   ESC \\ each replaced by the single C1 control they stand for."
+  (let* ((length (length reply))
+         (introducer-p (and (>= length 2)
+                            (char= (char reply 0) #\Escape)
+                            (<= #x40 (char-code (char reply 1)) #x5F)))
+         (start (if introducer-p 2 0))
+         (terminator-p (and (>= (- length start) 2)
+                            (char= (char reply (- length 2)) #\Escape)
+                            (char= (char reply (- length 1)) #\\)))
+         (end (if terminator-p (- length 2) length)))
+    (with-output-to-string (out)
+      (when introducer-p
+        (write-char (code-char (+ #x40 (char-code (char reply 1)))) out))
+      (write-string reply out :start start :end end)
+      (when terminator-p
+        (write-char (code-char #x9C) out)))))
+
+(defun screen-enqueue-reply (screen reply)
+  "Queue REPLY, a report written with 7-bit introducers, for the application.
+   Every report goes through here so that the C1 transmission in force decides
+   how its introducer and string terminator are sent."
+  (push (if (eq (screen-c1-transmission screen) :8bit)
+            (%reply-with-c1-controls reply)
+            reply)
+        (screen-response-queue screen)))

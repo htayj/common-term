@@ -3,12 +3,28 @@
   (make-array 256 :initial-contents
               (loop for i below 256 collect (lispterm.colors:palette-color i))))
 
-(defun make-screen (&key (columns 80) (rows 24))
+(defun make-profile (&optional (base :default) &rest overrides)
+  "Build a terminal profile: BASE names one (keyword or string) or is one to
+copy, and OVERRIDES is a plist of setting keywords and values."
+  (apply #'nerimux/terminal:make-profile base overrides))
+(defun profile-names () (nerimux/terminal:terminal-profile-names))
+(defun profile-setting-names () (nerimux/terminal:profile-setting-names))
+(defun profile-setting (profile setting) (nerimux/terminal:profile-setting profile setting))
+(defun parse-profile-setting (name text)
+  "Read the launcher text NAME and TEXT into a setting keyword and its value."
+  (nerimux/terminal:parse-profile-setting name text))
+(defun describe-profile-settings (&optional (stream *standard-output*))
+  (nerimux/terminal:describe-profile-settings stream))
+
+(defun make-screen (&key (columns 80) (rows 24) profile)
+  "PROFILE is a terminal profile, the name of one, or NIL for the default."
   (check-type columns (integer 1)) (check-type rows (integer 1))
   (nerimux/terminal/types::%make-screen-with-colors columns rows
     :foreground lispterm.colors:+default-foreground+
     :background lispterm.colors:+default-background+
-    :palette *stock-palette*))
+    :palette *stock-palette*
+    :profile profile))
+(defun profile (screen) (nerimux/terminal:screen-profile screen))
 (defun feed (screen octets &key (start 0) defer-geometry)
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
 (defun resize (screen rows columns)

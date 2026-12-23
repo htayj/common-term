@@ -13,35 +13,6 @@
                (%enqueue-reply screen (load-time-value ,reply t)))))
         specs)))
 
-(defmacro define-decrqm-mode-table (&rest specs)
-  "Generate %DECRQM-MODE-STATE from a declarative (mode-number accessor-fn) table.
-   SPECS forms:
-     (mode-num accessor-fn)        means call (accessor-fn screen) and encode as flag
-     (mode-num :alt-screen)        means flag code for (and (screen-alt-cells screen) t)
-     (mode-num :fixed code)        means always return CODE (for modes not tracked dynamically)"
-  `(defun %decrqm-mode-state (screen mode)
-     "DECRQM reply value for DEC private MODE: 1 = set, 2 = reset, 0 = not recognised.
-      Reports from the screen's tracked mode flags so an application querying support
-      gets an accurate answer; an unknown mode reports 0 (so the app falls back)."
-     (case mode
-       ,@(mapcar
-          (lambda (spec)
-            (destructuring-bind (mode-number &rest rest) spec
-              (cond
-                ((and (= (length rest) 1) (eq (first rest) :alt-screen))
-                 `(,mode-number
-                   (%decrqm-flag-code (and (screen-alt-cells screen) t))))
-                ((and (= (length rest) 2) (eq (first rest) :fixed))
-                 `(,mode-number ,(second rest)))
-                ((and (= (length rest) 1)
-                      (symbolp (first rest))
-                      (not (keywordp (first rest))))
-                 `(,mode-number (%decrqm-flag-code (,(first rest) screen))))
-                (t
-                 (error "Unrecognised define-decrqm-mode-table spec: ~S" spec)))))
-          specs)
-       (t 0))))
-
 (defconstant +xtwinops-text-area-query+
   18
   "XTWINOPS op 18: query text-area size in characters; reply uses code 8.")

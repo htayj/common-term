@@ -114,34 +114,40 @@
    SCREEN's response-queue (drained to the PTY like DA1/DSR)."
   (dolist (hex-name (%dcs-split-fields request))
     (when (plusp (length hex-name))
-      (push (%xtgettcap-reply-1 hex-name) (screen-response-queue screen)))))
+      (screen-enqueue-reply screen (%xtgettcap-reply-1 hex-name)))))
+
+(defun %decrqss-status-reply (screen valid-p body)
+  "Build a DECRPSS reply, ESC P digit $ r BODY ST, whose digit says whether the
+   request was valid in the convention SCREEN's profile selects."
+  (format nil "~CP~D$r~A~C\\" #\Escape (decrqss-validity-digit screen valid-p) body #\Escape))
 
 (defun %decrqss-reply (screen request)
   "Build the DECRQSS reply for REQUEST (the setting queried, after \"$q\").
-   Valid → ESC P 1 $ r <value><request> ST; unsupported → ESC P 0 $ r ST.
+   Valid: ESC P 1 $ r <value><request> ST; unsupported: ESC P 0 $ r ST, with
+   the digits exchanged when the profile's DECRQSS-VALID-FLAG is 0.
    Supported settings:
-     m    → current SGR pen        (ESC P 1 $ r <params> m ST)
-     r    → DECSTBM scroll region  (1-based top;bottom)
-     SP q → DECSCUSR cursor style  (the shape number)"
+     m    current SGR pen        (ESC P 1 $ r <params> m ST)
+     r    DECSTBM scroll region  (1-based top;bottom)
+     SP q DECSCUSR cursor style  (the shape number)"
   (cond
     ((string= request "m")
-     (%dcs-reply t
-                 (format nil
-                         "$r~Am"
-                         (nerimux/terminal/sgr:%pen-to-sgr-params
-                          (screen-cur-fg screen)
-                          (screen-cur-bg screen)
-                          (screen-cur-attrs screen)
-                          (screen-cur-attrs2 screen)))))
+     (%decrqss-status-reply screen t
+                            (format nil
+                                    "~Am"
+                                    (nerimux/terminal/sgr:%pen-to-sgr-params
+                                     (screen-cur-fg screen)
+                                     (screen-cur-bg screen)
+                                     (screen-cur-attrs screen)
+                                     (screen-cur-attrs2 screen)))))
     ((string= request "r")
-     (%dcs-reply t
-                 (format nil
-                         "$r~D;~Dr"
-                         (1+ (screen-scroll-top screen))
-                         (1+ (screen-scroll-bottom screen)))))
+     (%decrqss-status-reply screen t
+                            (format nil
+                                    "~D;~Dr"
+                                    (1+ (screen-scroll-top screen))
+                                    (1+ (screen-scroll-bottom screen)))))
     ((string= request " q")
-     (%dcs-reply t (format nil "$r~D q" (screen-cursor-shape screen))))
-    (t (%dcs-reply nil "$r"))))
+     (%decrqss-status-reply screen t (format nil "~D q" (reported-cursor-style screen))))
+    (t (%decrqss-status-reply screen nil ""))))
 
 (defun %finish-dcs (screen buffer)
   "Process a completed DCS payload in BUFFER (ESCs already un-doubled).
@@ -156,8 +162,8 @@
     ((%dcs-xtgettcap-prefix-p buffer)
      (%handle-xtgettcap screen (map 'string #'code-char (subseq buffer 2))))
     ((%dcs-decrqss-prefix-p buffer)
-     (push (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))
-           (screen-response-queue screen)))))
+     (screen-enqueue-reply
+      screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))))))
 
 (defun %dcs-accumulate (buffer byte)
   "Append BYTE to BUFFER unless the payload cap is reached (truncate silently)."

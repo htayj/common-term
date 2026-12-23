@@ -20,7 +20,9 @@
   (:nicknames #:common-term.engine)
   (:use #:cl)
   (:shadow #:make-screen #:resize #:rows #:columns)
-  (:export #:make-screen #:feed #:resize #:rows #:columns #:cursor-row
+  (:export #:make-profile #:profile #:profile-names #:profile-setting #:profile-setting-names
+           #:parse-profile-setting #:describe-profile-settings
+           #:make-screen #:feed #:resize #:rows #:columns #:cursor-row
            #:cursor-column #:cell-at #:cell-character #:cell-width
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
            #:cell-underline-p #:cell-blink-p #:line-size #:logical-columns #:reverse-screen-p

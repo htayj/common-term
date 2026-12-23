@@ -1,5 +1,5 @@
 (defpackage #:nerimux/terminal/actions
-  (:use #:cl #:nerimux/terminal/types)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/types)
   (:documentation
    "DOMAIN layer, the BEHAVIOUR half of the terminal emulator.  Every mutation of a
     SCREEN lands here: cursor motion and tab stops, character writing, scrolling and
@@ -49,6 +49,23 @@
    #:decstbm
    #:dec-pm-set
    #:dec-pm-reset
+   #:define-terminal-mode
+   #:define-fixed-terminal-mode
+   #:terminal-mode
+   #:terminal-mode-name
+   #:terminal-mode-space
+   #:terminal-mode-number
+   #:terminal-mode-documentation
+   #:terminal-mode-level
+   #:terminal-mode-fixed
+   #:register-terminal-mode
+   #:find-terminal-mode
+   #:list-terminal-modes
+   #:mode-honoured-p
+   #:mode-report-code
+   #:mode-set-p
+   #:change-mode
+   #:change-modes
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -108,6 +125,7 @@
 
 (defpackage #:nerimux/terminal/csi
             (:use #:cl
+                  #:nerimux/terminal/profile
                   #:nerimux/terminal/types
                   #:nerimux/terminal/actions
                   #:nerimux/terminal/sgr)
@@ -121,6 +139,7 @@
 
 (defpackage #:nerimux/terminal/parser
   (:use #:cl
+        #:nerimux/terminal/profile
         #:nerimux/terminal/types
         #:nerimux/terminal/actions
         #:nerimux/terminal/csi)
@@ -154,6 +173,7 @@
 
 (defpackage #:nerimux/terminal
   (:use #:cl
+        #:nerimux/terminal/profile
         #:nerimux/terminal/types
         #:nerimux/terminal/actions
         #:nerimux/terminal/sgr
@@ -241,4 +261,28 @@
    #:screen-copy-search-direction
    #:screen-copy-line-selection-p
    #:screen-copy-rect-select-p
-   #:+max-scrollback-lines+))
+   #:+max-scrollback-lines+
+   #:terminal-profile
+   #:make-profile
+   #:profile-name
+   #:profile-setting
+   #:profile-setting-names
+   #:describe-profile-settings
+   #:parse-profile-setting
+   #:invalid-profile-setting
+   #:terminal-profile-names
+   #:screen-profile
+   #:screen-setting
+   #:screen-operating-level
+   #:screen-maximum-level
+   #:set-operating-level
+   #:screen-c1-transmission
+   #:level-at-least-p
+   #:sequence-honoured-p
+   #:window-op-allowed-p
+   #:screen-enqueue-reply
+   #:mode-report-code
+   #:mode-set-p
+   #:change-mode
+   #:find-terminal-mode
+   #:list-terminal-modes))

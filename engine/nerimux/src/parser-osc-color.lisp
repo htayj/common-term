@@ -93,8 +93,7 @@
 (defun %osc-color-command (screen command body current-rgb set-fn)
   "Handle an OSC 10/11 colour command."
   (if (string= body "?")
-      (push (%osc-color-reply command current-rgb)
-            (screen-response-queue screen))
+      (screen-enqueue-reply screen (%osc-color-reply command current-rgb))
       (let ((rgb (%parse-osc-color body)))
         (when rgb
           (funcall set-fn rgb)))))
@@ -123,8 +122,7 @@
             do (if (string= spec "?")
                    (let ((rgb (screen-palette-color screen index)))
                      (when rgb
-                       (push (%osc4-reply index rgb)
-                             (screen-response-queue screen))))
+                       (screen-enqueue-reply screen (%osc4-reply index rgb))))
                    (let ((rgb (%parse-osc-color spec)))
                      (when rgb
                        (%palette-override-set screen index rgb)))))))
