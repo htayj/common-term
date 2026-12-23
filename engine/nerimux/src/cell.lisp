@@ -76,6 +76,9 @@
      2, lead cell of a double-width character
      0, continuation placeholder occupied by the wide char to its left
 
+   CHAR and COMBINING together hold one cluster: its first character, then every
+   character that joined it, in order.
+
    Color encoding (fg, bg, ul-color):
      0-255           means palette index (0-7 standard, 8-15 bright, 16-255 extended)
      >= +true-color-flag+, true-colour RGB: bits 23-16 R, 15-8 G, 7-0 B"
@@ -142,17 +145,6 @@
    characters (CJK, kana, hangul, fullwidth forms, most emoji), 1 otherwise.
    Ambiguous-width ranges (box drawing) are treated as 1.
 
-   Delegates to CL-TTY-KIT:CHAR-WIDTH, whose Unicode width data and general
-   category handling keep column counts aligned with terminal rendering. Three
-   representative cases are:
-
-     * U+0301 COMBINING ACUTE ACCENT (Mn), table said 1, true width is 0.
-     * U+309A COMBINING KATAKANA-HIRAGANA SEMI-VOICED SOUND MARK, the table's
-       blanket #x3041-#x33FF \"Hiragana, Katakana\" range said 2 for a mark that
-       occupies no columns at all, so one mark desynchronised a line by two.
-     * U+231A WATCH, East Asian Wide, but outside the table's emoji range
-       (#x1F300-#x1FAFF), so it was counted 1 and drawn 2.
-
-   nshell already delegates the same way; keeping a second table here meant two
-   answers to one Unicode question."
+   This is the width of CH alone.  What CH adds after other characters depends
+   on the cluster it joins; see nerimux/terminal/cluster."
   (lispterm.engine.compat:char-width ch))

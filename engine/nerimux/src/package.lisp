@@ -1,5 +1,5 @@
 (defpackage #:nerimux/terminal/actions
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/types)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster #:nerimux/terminal/types)
   (:documentation
    "DOMAIN layer, the BEHAVIOUR half of the terminal emulator.  Every mutation of a
     SCREEN lands here: cursor motion and tab stops, character writing, scrolling and

@@ -10,6 +10,11 @@
   (setf (screen-cursor-x screen)
         (min (screen-cursor-x screen) (1- (row-columns screen)))))
 
+(defun repair-row (screen row)
+  "Blank the wide characters an edit of ROW cut in half."
+  (let ((start (* row (screen-width screen))))
+    (repair-wide-cells (screen-cells screen) start (+ start (screen-width screen)))))
+
 (defun designate-line-size (screen size)
   "Designate the current row, retaining physical cells hidden by double width."
   (let* ((row (screen-cursor-y screen)) (sizes (screen-line-sizes screen)))

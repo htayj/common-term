@@ -4,7 +4,8 @@
 
   (it "place-wide-char-writes-lead-and-continuation"
     (with-screen (s 10 5)
-      (nerimux/terminal/actions::%place-wide-char s 0 0 #\中 7 0 0 0 0 nil)
+      (nerimux/terminal/actions::%place-cell
+       s 0 0 (nerimux/terminal/types:make-cell :char #\中 :fg 7 :width 2))
       (let ((lead (screen-cell s 0 0))
             (cont (screen-cell s 1 0)))
         (expect (char= #\中 (cell-char lead)))
@@ -13,7 +14,8 @@
 
   (it "place-wide-char-at-last-column-no-continuation"
     (with-screen (s 5 5)
-      (nerimux/terminal/actions::%place-wide-char s 4 0 #\中 7 0 0 0 0 nil)
+      (nerimux/terminal/actions::%place-cell
+       s 4 0 (nerimux/terminal/types:make-cell :char #\中 :fg 7 :width 2))
       (let ((lead (screen-cell s 4 0)))
         (expect (char= #\中 (cell-char lead)))
         (expect (= 2 (cell-width lead)))))))

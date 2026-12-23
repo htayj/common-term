@@ -55,6 +55,8 @@
   (autowrap t :type boolean)
   (pending-wrap nil :type boolean)
   (origin-mode nil :type boolean)
+  (grapheme-clusters nil :type boolean)
+  (cluster (make-cluster) :type cluster :read-only t)
   (focus-events nil :type boolean)
   (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
   (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))

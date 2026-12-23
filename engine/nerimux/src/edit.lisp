@@ -17,6 +17,7 @@
                  (declare (ignorable cx cy w))
                  ,shift-loop
                  ,blank-loop
+                 (repair-row screen cy)
                  (setf (screen-dirty-p screen) t)))))
         specs)))
 

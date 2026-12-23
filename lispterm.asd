@@ -5,9 +5,11 @@
  :description "Native Lisp VT engine with a backend-neutral adapter"
  :license "MIT" :depends-on ("lispterm/base" "babel") :serial t
  :components (
- (:file "src/engine/compat")
+ (:file "src/engine/unicode-layout") (:file "src/engine/unicode-data")
+ (:file "src/engine/unicode") (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
+               (:file "cluster")
                (:file "package-types")
                (:file "package")
                (:file "cell")
@@ -107,6 +109,7 @@
 (:file "cursor-tests-d")
 (:file "cursor-tests-e")
 (:file "char-write-tests")
+(:file "cluster-tests")
 (:file "scroll-tests")
 (:file "scroll-erase-tests")
 (:file "scroll-region-tests")

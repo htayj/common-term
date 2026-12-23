@@ -9,7 +9,8 @@
                  (ex (min (1- (row-columns screen y))
                           (if (= y y1) x1 (1- (screen-width screen))))))
              (loop for x from bx to ex
-                   do (setf (screen-cell screen x y) (%erase-cell screen)))))
+                   do (setf (screen-cell screen x y) (%erase-cell screen)))
+             (repair-row screen y)))
   (setf (screen-dirty-p screen) t))
 
 (defun erase-display-region (screen x0 y0 x1 y1)
@@ -115,7 +116,8 @@
     (when (and (<= t0 b0) (<= l0 r0))
       (loop for y from t0 to b0
             do (loop for x from l0 to r0
-                     do (setf (screen-cell screen x y) (%erase-cell screen))))
+                     do (setf (screen-cell screen x y) (%erase-cell screen)))
+               (repair-row screen y))
       (setf (screen-dirty-p screen) t))))
 
 (defun decfra (screen char-code top1 left1 bottom1 right1)
@@ -145,7 +147,8 @@
                          (screen-cur-ul-color screen))))
         (loop for y from t0 to b0
               do (loop for x from l0 to r0
-                       do (setf (screen-cell screen x y) cell))))
+                       do (setf (screen-cell screen x y) cell))
+                 (repair-row screen y)))
       (setf (screen-dirty-p screen) t))))
 
 (defun %copy-rect-buffered (screen src-top src-left rows cols tgt-top tgt-left)
@@ -168,7 +171,8 @@
       (loop for tx from tgt-left to tr0
             for ci from 0 do
         (setf (screen-cell screen tx ty)
-              (aref buffer (+ (* ri cols) ci)))))
+              (aref buffer (+ (* ri cols) ci))))
+      (repair-row screen ty))
     (setf (screen-dirty-p screen) t)))
 
 (defun deccra (screen src-top1
