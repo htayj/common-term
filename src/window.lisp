@@ -57,6 +57,11 @@
     (lispterm.engine:set-cell-pixels (session-screen session) (session-cell-width session)
                                      (session-cell-height session))))
 
+(defun window-publish-state (session display)
+  "Call under SESSION-LOCK."
+  (lispterm.engine:set-window-state (session-screen session)
+                                    (if (ltd:display-iconified-p display) :iconified :open)))
+
 (defun window-serve-selections (host display)
   "Carry out the selection claims and reads the application asked for."
   (let* ((session (host-session host))
@@ -84,7 +89,8 @@
       (sb-thread:with-mutex ((session-lock session))
         (session-forget-selections session)
         (setf (session-cell-width session) nil (session-cell-height session) nil)
-        (lispterm.engine:set-cell-pixels (session-screen session) nil nil)))
+        (lispterm.engine:set-cell-pixels (session-screen session) nil nil)
+        (lispterm.engine:set-window-state (session-screen session) nil)))
     (handler-case (ltd:close-display (host-display host))
       (error (condition)
         (set-host-state host :detached)
@@ -95,6 +101,24 @@
               (ltd:geometry-status (host-display host)))))
     (setf (host-display host) nil (host-geometry-sent-generation host) nil))
   (set-host-state host :detached))
+
+(defun window-open-names (session display)
+  "Carry the names the application chose over to a new window, and give the screen
+the window's own title for those it did not choose, so that reporting or saving
+them finds the real ones. Call under SESSION-LOCK."
+  (let ((screen (session-screen session))
+        (own-name (or (ltd:display-title display) "")))
+    (flet ((carry-over (name set-name)
+             (cond ((string= name "") own-name)
+                   (t (unless (string= name own-name)
+                        (funcall set-name display (window-name name)))
+                      name))))
+      (lispterm.engine:name-window
+       screen
+       (carry-over (lispterm.engine:title screen) #'ltd:set-title)
+       (carry-over (lispterm.engine:icon-label screen) #'ltd:set-icon-name)))
+    (setf (session-last-title session) (copy-seq (lispterm.engine:title screen))
+          (session-last-icon-label session) (copy-seq (lispterm.engine:icon-label screen)))))
 
 (defun window-open (host)
   (window-close host)
@@ -113,17 +137,15 @@
     (let* ((display (host-display host))
            (x11-p (ltd:configure-authoritative-p display)))
       (sb-thread:with-mutex ((session-lock session))
-        (window-set-cell-metrics session display))
+        (window-set-cell-metrics session display)
+        (window-publish-state session display))
       ;; Install the text-area size before STARTUP can exec the child.
       (session-resize session (ltd:display-rows display) (ltd:display-columns display)
                       :x11-configure-p x11-p))
     (sb-thread:with-mutex ((session-lock session))
-      (let ((title (nerimux/terminal:screen-title screen)))
-        (when (and title (plusp (length title)))
-          (ltd:set-title (host-display host) (subseq title 0 (min 1024 (length title)))))
-        (lispterm.engine:discard-selection-reads screen)
-        (setf (session-force-frame session) t
-              (session-last-title session) (and title (copy-seq title)))))
+      (window-open-names session (host-display host))
+      (lispterm.engine:discard-selection-reads screen)
+      (setf (session-force-frame session) t))
     (sb-thread:with-mutex ((host-lock host))
       (setf (host-effective-backend host) (ltd:display-backend (host-display host))
             (host-state host) :attached))))
@@ -142,7 +164,8 @@
                 ;; Poll already applied native geometry. Read metrics before
                 ;; publishing a grid so all four fields change together.
                 (sb-thread:with-mutex ((session-lock session))
-                  (window-set-cell-metrics session display))
+                  (window-set-cell-metrics session display)
+                  (window-publish-state session display))
                 (dolist (event events)
                   (lispterm.trace:trace-event :event-dequeue :kind (type-of event))
                   (cond ((typep event 'ltd:close-event) (window-close host))

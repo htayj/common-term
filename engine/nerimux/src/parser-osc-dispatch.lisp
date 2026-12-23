@@ -45,6 +45,20 @@
                     (when screen (%osc52-inbound-passthrough screen decoded-text selectors))
                     (funcall *osc52-handler* decoded-text)))))))))
 
+(defun %hex-title-text (hex)
+  "The title HEX encodes in UTF-8, or NIL when it is not hexadecimal."
+  (if (string= hex "")
+      ""
+      (let ((octets (%hex-decode-string hex)))
+        (and octets
+             (lispterm.engine.compat:octets-to-string
+              (map '(simple-array (unsigned-byte 8) (*)) #'char-code octets)
+              :encoding :utf-8 :errorp nil :replacement #\REPLACEMENT_CHARACTER)))))
+
+(defun %handle-osc-title (screen command body)
+  (let ((text (if (screen-title-hex-input screen) (%hex-title-text body) body)))
+    (when text (change-titles screen command text))))
+
 (defun %handle-osc-133 (screen body)
   "OSC 133 (shell integration / semantic prompts)."
   (when (and (plusp (length body)) (char-equal (char body 0) #\A))
@@ -74,7 +88,7 @@
                                  ,@body-forms)))))
          (t nil)))))
 
-(define-osc-rules ((0 1 2) (set-screen-title screen body))
+(define-osc-rules ((0 1 2) (%handle-osc-title screen command body))
                   (8 (%handle-osc-8 screen body))
                   (7 (set-screen-cwd screen (%osc7-path body)))
                   (10

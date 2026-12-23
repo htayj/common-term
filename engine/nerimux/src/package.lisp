@@ -22,6 +22,7 @@
    #:clear-tab-stops
    #:reset-tab-stops
    #:cursor-bs
+   #:cursor-back
    #:cursor-ri
    #:cursor-cr
    #:cursor-nel
@@ -67,6 +68,8 @@
    #:mode-set-p
    #:change-mode
    #:change-modes
+   #:save-private-modes
+   #:restore-private-modes
    #:report-mouse-event
    #:encode-mouse-report
    #:highlight-tracking-reply
@@ -91,6 +94,9 @@
    #:invoke-charset
    #:screen-invoked-charset
    #:set-screen-title
+   #:set-screen-icon-label
+   #:change-titles
+   #:change-title-modes
    #:push-title-stack
    #:pop-title-stack
    #:reset-osc-default-fg
@@ -118,6 +124,8 @@
                 #:screen-cur-attrs
                 #:screen-cur-attrs2
                 #:screen-cur-ul-color
+                #:screen-sgr-stack
+                #:screen-sgr-stack-overflow
                 #:reset-sgr-pen
                 #:clamp)
   (:documentation
@@ -129,6 +137,8 @@
   (:export
    #:%dispatch-sgr-code
    #:apply-sgr
+   #:push-sgr
+   #:pop-sgr
    #:%pen-to-sgr-params))
 
 (defpackage #:nerimux/terminal/csi
@@ -223,6 +233,10 @@
    #:screen-app-keypad
    #:screen-vt52-mode
    #:screen-title
+   #:screen-icon-label
+   #:screen-window-state
+   #:set-screen-title
+   #:set-screen-icon-label
    #:screen-cwd
    #:screen-lock
    #:screen-resize

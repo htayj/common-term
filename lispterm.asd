@@ -149,6 +149,7 @@
 (:file "vt52-tests")
 (:file "profile-tests")
 (:file "page-geometry-tests")
+(:file "xterm-state-tests")
 (:file "mouse-tests")
 )) (:file "tests/engine-tests")))
 

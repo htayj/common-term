@@ -121,22 +121,56 @@
                           mode
                           (%decrqm-ansi-mode-state screen mode))))
 
+(defun %title-report (screen letter title)
+  "OSC LETTER TITLE ST, with the title in hexadecimal while XTSMTITLE 1 is set."
+  (format nil "~C]~A~A~C\\" #\Escape letter
+          (if (screen-title-hex-reports screen)
+              (format nil "~(~{~2,'0X~}~)"
+                      (coerce (lispterm.engine.compat:string-to-octets title :encoding :utf-8)
+                              'list))
+              title)
+          #\Escape))
+
+(defun %pixel-size-report (screen code rows columns)
+  "The pixel size of ROWS by COLUMNS cells, or NIL while the cell size is unknown."
+  (let ((width (screen-cell-pixel-width screen))
+        (height (screen-cell-pixel-height screen)))
+    (when (and (plusp width) (plusp height))
+      (format nil "~C[~D;~D;~Dt" #\Escape code (* rows height) (* columns width)))))
+
+(defun %window-report (screen op)
+  "What XTWINOPS OP reports, or NIL when it reports nothing or the engine does not
+   know the answer: a wrong one would mislead callers more than none."
+  (let ((rows (screen-height screen)) (columns (screen-width screen)))
+    (case op
+      (11 (case (screen-window-state screen)
+            (:open (format nil "~C[1t" #\Escape))
+            (:iconified (format nil "~C[2t" #\Escape))))
+      (14 (%pixel-size-report screen 4 rows columns))
+      (16 (%pixel-size-report screen 6 1 1))
+      (#.+xtwinops-text-area-query+
+       (format nil "~C[~D;~D;~Dt" #\Escape +xtwinops-text-area-reply+ rows columns))
+      (#.+xtwinops-screen-query+
+       (format nil "~C[~D;~D;~Dt" #\Escape +xtwinops-screen-reply+ rows columns))
+      (20 (%title-report screen "L" (screen-icon-label screen)))
+      (21 (%title-report screen "l" (screen-title screen))))))
+
 (defun enqueue-xtwinops-reply (screen op)
-  "Push the XTWINOPS size REPORT for operation OP onto SCREEN's response queue:
-     +xtwinops-text-area-query+ (18) → ESC [ 8 ; rows ; cols t
-     +xtwinops-screen-query+    (19) → ESC [ 9 ; rows ; cols t
-   Only ops 18/19 (grid-size queries) produce a reply; other XTWINOPS operations
-   (resize/move/iconify) are silently ignored, a multiplexer cannot resize the
-   outer window and a wrong pixel size would mislead callers more than no reply."
-  (let ((code
-         (case op
-           (#.+xtwinops-text-area-query+ +xtwinops-text-area-reply+)
-           (#.+xtwinops-screen-query+ +xtwinops-screen-reply+))))
-    (when (and code (window-op-allowed-p screen op))
-      (%enqueue-reply screen
-                      (format nil
-                              "~C[~D;~D;~Dt"
-                              #\Escape
-                              code
-                              (screen-height screen)
-                              (screen-width screen))))))
+  "Push the report XTWINOPS OP asks for, if the profile allows it, onto SCREEN's
+   response queue."
+  (let ((report (and (window-op-allowed-p screen op) (%window-report screen op))))
+    (when report
+      (%enqueue-reply screen report))))
+
+(defun execute-window-op (screen op argument)
+  "XTWINOPS (CSI OP ; ARGUMENT t).  Reports and the title stack are honoured;
+   moving, resizing and iconifying the window are ignored."
+  (case op
+    ((22 23)
+     (when (window-op-allowed-p screen op)
+       (if (= op 22)
+           (push-title-stack screen argument)
+           (pop-title-stack screen argument))))
+    ;; 14 ; 2 asks for the whole window, which the engine does not know.
+    (14 (when (/= argument 2) (enqueue-xtwinops-reply screen op)))
+    (t (enqueue-xtwinops-reply screen op))))

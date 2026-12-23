@@ -155,10 +155,52 @@
                                                    (screen-cursor-x screen)))))
 
 (defun cursor-bs (screen)
-  "Backspace: move cursor left one column if not already at column 0."
-  (%cancel-wrap screen)
-  (when (> (screen-cursor-x screen) 0)
-    (decf (screen-cursor-x screen))))
+  "Backspace: move cursor left one column if not already at column 0, or onto the
+   line above when a reverse-wraparound mode allows it."
+  (let ((scope (%reverse-wrap-scope screen)))
+    (cond (scope (%cursor-back-across-lines screen 1 scope))
+          (t (%cancel-wrap screen)
+             (when (> (screen-cursor-x screen) 0)
+               (decf (screen-cursor-x screen)))))))
+
+(defun %reverse-wrap-scope (screen)
+  "Which lines a backward movement may continue onto: :WRAPPED ones (mode 45),
+   :ANY (mode 1045), or NIL for none."
+  (when (screen-autowrap screen)
+    (cond ((screen-extended-reverse-wrap screen) :any)
+          ((screen-reverse-wrap screen) :wrapped))))
+
+(defun %cursor-back-across-lines (screen n scope)
+  "Move back N columns, continuing onto the lines above that SCOPE admits.  As in
+   xterm, a pending wrap uses up one of them."
+  (let* ((start (screen-cursor-y screen))
+         (top (if (< start (screen-scroll-top screen)) 0 (screen-scroll-top screen)))
+         (bottom (if (> start (screen-scroll-bottom screen))
+                     (1- (screen-height screen))
+                     (screen-scroll-bottom screen)))
+         (x (screen-cursor-x screen))
+         (y start)
+         (count (- (min n (* (screen-width screen) (screen-height screen)))
+                   (if (screen-pending-wrap screen) 1 0))))
+    (%cancel-wrap screen)
+    (loop while (> count x)
+          do (let ((above (if (= y top) bottom (1- y))))
+               (unless (or (eq scope :any)
+                           (and (/= y top) (%line-wrapped-p screen above)))
+                 (setf count x)
+                 (return))
+               (decf count (1+ x))
+               (setf y above
+                     x (1- (row-columns screen above)))))
+    (setf (screen-cursor-x screen) (- x count)
+          (screen-cursor-y screen) y)))
+
+(defun cursor-back (screen n)
+  "CUB (CSI N D): move the cursor left N columns."
+  (let ((scope (%reverse-wrap-scope screen)))
+    (if scope
+        (%cursor-back-across-lines screen n scope)
+        (set-cursor screen (- (screen-cursor-x screen) n) (screen-cursor-y screen)))))
 
 (defun cursor-ri (screen)
   "Reverse index (ESC M): move cursor up one line, scrolling down if at top."

@@ -27,6 +27,8 @@
   renderer-fallback-reason (renderer-pending-p nil) (readback-pending-p nil)
   (process-id (sb-unix:unix-getpid))
   (columns 80) (rows 24) (width 0) (height 0) (open-p nil)
+  ;; Kept by backends that are told when the window is minimised.
+  (iconified-p nil)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (reverse-screen nil) (blink-phase t))
@@ -36,6 +38,11 @@
 (defgeneric backend-poll (backend display timeout))
 (defgeneric backend-blit (backend display framebuffer rectangles))
 (defgeneric backend-set-title (backend display title))
+(defgeneric backend-set-icon-name (backend display name)
+  (:documentation "Name the minimised window NAME, where the window system has such a name."))
+(defmethod backend-set-icon-name (backend display name)
+  (declare (ignore backend display name))
+  nil)
 (defgeneric backend-metrics (backend display))
 (defmethod backend-metrics (backend display)
   (declare (ignore backend display))
@@ -286,6 +293,11 @@ SELECTION has none."
     (error 'display-error :detail "Display cleanup is pending"))
   (setf (display-title display) title)
   (backend-set-title (display-backend display) display title))
+
+(defun set-icon-name (display name)
+  (assert-owner display)
+  (when (display-open-p display)
+    (backend-set-icon-name (display-backend display) display name)))
 
 (defun display-metrics (display)
   (when (display-cleanup-pending-p display)

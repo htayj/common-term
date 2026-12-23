@@ -31,15 +31,16 @@
       (lispterm.engine.compat:string-to-octets (format nil "~C]~A~C\\" #\Escape payload #\Escape)
                               :encoding :utf-8)))
 
-  (it "osc-0-1-2-set-screen-title"
-    (dolist (row '((0 "my-window"  "OSC 0 sets the window title")
-                   (1 "icon-name"  "OSC 1 (icon name) also sets screen-title")
-                   (2 "xterm-title" "OSC 2 also sets the window title")))
-      (destructuring-bind (cmd title desc) row
+  (it "osc-0-1-2-name-the-window-and-the-icon"
+    (dolist (row '((0 "name" "name" "OSC 0 names both")
+                   (1 "" "name" "OSC 1 names the icon only")
+                   (2 "name" "" "OSC 2 names the window only")))
+      (destructuring-bind (cmd title icon-label desc) row
         (declare (ignore desc))
         (with-screen (s 20 5)
-          (%feed-osc s (format nil "~D;~A" cmd title))
-          (expect (string= title (nerimux/terminal/types:screen-title s)))))))
+          (%feed-osc s (format nil "~D;name" cmd))
+          (expect (string= title (nerimux/terminal/types:screen-title s)))
+          (expect (string= icon-label (nerimux/terminal/types:screen-icon-label s)))))))
 
   (it "parse-osc-color-forms"
     (dolist (row '((#xFF8000 "#ff8000"              "#RRGGBB")

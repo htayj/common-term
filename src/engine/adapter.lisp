@@ -95,6 +95,15 @@ event is the application's. MODIFIERS is a list as in a key event."
   "Record the cell size in pixels, or NIL for an unknown one."
   (setf (nerimux/terminal:screen-cell-pixel-width screen) (or width 0)
         (nerimux/terminal:screen-cell-pixel-height screen) (or height 0)))
+(defun set-window-state (screen state)
+  "Record whether the window showing SCREEN is :OPEN or :ICONIFIED, or NIL without one."
+  (setf (nerimux/terminal:screen-window-state screen) state))
+(defun title (screen) (nerimux/terminal:screen-title screen))
+(defun icon-label (screen) (nerimux/terminal:screen-icon-label screen))
+(defun name-window (screen title icon-label)
+  "Give SCREEN the names its window already has."
+  (nerimux/terminal:set-screen-title screen title)
+  (nerimux/terminal:set-screen-icon-label screen icon-label))
 (defun report-size-change (screen) (nerimux/terminal:report-screen-size-change screen))
 
 (defun release-selection (screen selection)

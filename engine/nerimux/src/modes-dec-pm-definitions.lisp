@@ -91,6 +91,11 @@
   "Autowrap."
   :flag screen-autowrap)
 
+(define-terminal-mode reverse-wrap (:dec 45)
+  "Reverse wraparound: with autowrap on, BS and CUB continue from column one onto
+   the end of the line above when that line wrapped onto this one."
+  :flag screen-reverse-wrap)
+
 (define-terminal-mode dectcem (:dec 25)
   "Text cursor visible."
   :flag screen-cursor-visible)
@@ -130,6 +135,11 @@
   :state (and (screen-alt-cells screen) t)
   :set ((enter-alt-screen screen :save-cursor-p t))
   :reset ((exit-alt-screen screen :restore-cursor-p t)))
+
+(define-terminal-mode extended-reverse-wrap (:dec 1045)
+  "Extended reverse wraparound: as mode 45, but onto any line above, and from the
+   top margin to the bottom one."
+  :flag screen-extended-reverse-wrap)
 
 (define-terminal-mode bracketed-paste (:dec 2004)
   "Bracket pasted text with CSI 200 ~ and CSI 201 ~."
