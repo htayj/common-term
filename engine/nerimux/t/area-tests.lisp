@@ -292,3 +292,63 @@
                             (reply-to screen (csi "1;0;1;1;1;1" "*y"))))
              (expect (equal (mapcar (lambda (value) (checksum-reply 2 value)) impossible)
                             (reply-to screen (csi "2;1;3;1;2;1" "*y")))))))
+
+(defun reported-cell (screen row column)
+  "The value DECRQCRA reports for the cell at the 1-based ROW and COLUMN, made
+   positive: its code, plus 4 when it is protected."
+  (let ((reply (first (reply-to screen (csi (format nil "1;1;~D;~D;~D;~D" row column row column)
+                                            "*y")))))
+    (ldb (byte 16 0) (- (parse-integer reply :start 5 :end 9 :radix 16)))))
+
+(defun expected-cell-value (text)
+  (if (consp text) (+ 4 (char-code (first text))) (char-code text)))
+
+(defun replay (sequences expected)
+  "Feed SEQUENCES to an 80 by 24 screen and check each (ROW COLUMN TEXT) of
+   EXPECTED, where TEXT is a character, a list of one protected character, or NIL
+   for a position left empty."
+  (let ((screen (make-screen 80 24)))
+    (dolist (sequence sequences)
+      (feed screen (substitute #\Escape #\^ sequence)))
+    (loop for (row column text) in expected
+          do (expect (= (if text (expected-cell-value text) 0)
+                        (reported-cell screen row column))))
+    screen))
+
+(describe "terminal-suite/protection-conformance"
+
+  (it "replays dec-vt220/erase/decsed-skips-protected-cells"
+    (let ((form '("^[2;1Hzz" "^[3;1Hab" "^[1\"q" "CD" "^[0\"q" "ef" "^[4;1Hgh")))
+      (replay (append form '("^[3;2H" "^[?J"))
+              '((2 1 #\z) (2 2 #\z) (3 1 #\a) (3 2 nil) (3 3 (#\C)) (3 4 (#\D))
+                (3 5 nil) (3 6 nil) (4 1 nil) (4 2 nil)))
+      (replay (append form '("^[3;5H" "^[?1J"))
+              '((2 1 nil) (2 2 nil) (3 1 nil) (3 2 nil) (3 3 (#\C)) (3 4 (#\D))
+                (3 5 nil) (3 6 #\f) (4 1 #\g) (4 2 #\h)))
+      (replay '("^[2;1Hzz" "^[3;1Hab" "^[2\"q" "cd" "^[1\"q" "EF" "^[0\"q" "^[4;1Hgh" "^[?2J")
+              '((2 1 nil) (3 1 nil) (3 4 nil) (3 5 (#\E)) (3 6 (#\F)) (4 1 nil)))))
+
+  (it "replays dec-vt220/erase/decsel-skips-protected-cells"
+    (replay '("^[3;1Hab" "^[1\"q" "CD" "^[0\"q" "ef" "^[4;1Hgh" "^[3;2H" "^[?K")
+            '((3 1 #\a) (3 2 nil) (3 3 (#\C)) (3 4 (#\D)) (3 5 nil) (3 6 nil)
+              (4 1 #\g) (4 2 #\h)))
+    (replay '("^[3;1Hab" "^[1\"q" "CD" "^[0\"q" "ef" "^[3;5H" "^[?1K")
+            '((3 1 nil) (3 2 nil) (3 3 (#\C)) (3 4 (#\D)) (3 5 nil) (3 6 #\f)))
+    (replay '("^[2;1Hzz" "^[3;1Hab" "^[1\"q" "CD" "^[2\"q" "ef" "^[3;4H" "^[?2K")
+            '((2 1 #\z) (2 2 #\z) (3 1 nil) (3 2 nil) (3 3 (#\C)) (3 4 (#\D))
+              (3 5 nil) (3 6 nil))))
+
+  (it "replays dec-vt220/erase/decsc-saves-protection-state"
+    (replay '("^[3;1H" "^[1\"q" "^7" "^[0\"q" "^[10;1H" "^8" "abc" "^[0\"q" "^[3;1H" "^[?2K")
+            '((3 1 (#\a)) (3 3 (#\c)) (3 4 nil)))
+    (replay '("^[3;1H" "^[0\"q" "^7" "^[1\"q" "^[10;1H" "^8" "abc" "^[0\"q" "^[3;1H" "^[?2K")
+            '((3 1 nil) (3 2 nil) (3 3 nil))))
+
+  (it "replays dec-vt420/rectangles/decsera-skips-protected-cells"
+    (let ((screen (replay '("^[0\"q" "^[5;10H" "AAAAA" "^[1\"q" "PPPPP" "^[0\"q" "AAAAA"
+                            "^[20;1H" "^[5;10;5;24${")
+                          (loop for column from 10 to 24
+                                collect (list 5 column (if (<= 15 column 19)
+                                                           '(#\P)
+                                                           #\Space))))))
+      (check-cursor screen 0 19))))
