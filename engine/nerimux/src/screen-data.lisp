@@ -55,6 +55,8 @@
   (autowrap t :type boolean)
   (pending-wrap nil :type boolean)
   (origin-mode nil :type boolean)
+  (grapheme-clusters nil :type boolean)
+  (cluster (make-cluster) :type cluster :read-only t)
   (focus-events nil :type boolean)
   (charset :ascii :type (member :ascii :dec-graphics :british))
   (g0-charset :ascii :type (member :ascii :dec-graphics :british))

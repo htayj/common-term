@@ -98,3 +98,9 @@
 (define-terminal-mode synchronized-output (:dec 2026)
   "Synchronized output.  Updates are never held, so it always reads as reset."
   :state nil)
+
+(define-terminal-mode grapheme-clusters (:dec 2027)
+  "Count columns per grapheme cluster rather than as wcwidth does."
+  :state (screen-grapheme-clusters screen)
+  :set ((set-grapheme-clusters screen t))
+  :reset ((set-grapheme-clusters screen nil)))

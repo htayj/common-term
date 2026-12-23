@@ -12,10 +12,16 @@ cl-concurrent-kit, cl-tty-kit, nerimux text/version packages, and the one
 cl-regex-kit split operation with lispterm.engine.compat. The terminal engine
 and its upstream assertions otherwise retain their upstream behavior.
 Compatibility implementation is in src/engine/compat.lisp. Character width
-uses SBCL's Unicode category/East Asian Width database, with standard terminal
-exceptions for Hangul Jamo U+1160..U+11FF (zero width) and soft hyphen (one).
+comes from the generated Unicode tables described below.
 The former copied cl-tty-kit width table and implementation are not compiled
 or shipped; its MIT notice is retained as engine/nerimux/LICENSE.cl-tty-kit.
+
+* Unicode Character Database
+Version: 18.0.0 (scripts/unicode/VERSION), Unicode License V3, notice in
+src/engine/LICENSE.unicode. src/engine/unicode-data.lisp is derived from the
+files listed with their hashes in scripts/unicode/SHA256SUMS. The files are not
+copied into this repository; scripts/generate-unicode-data fetches them from
+unicode.org, verifies them and regenerates the table.
 
 * cl-weave test framework
 Source: git@github.com:takeokunn/cl-weave.git (upstream now nerima-lisp/cl-weave)

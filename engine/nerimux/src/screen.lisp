@@ -69,3 +69,19 @@ wired after all packages have loaded."
 Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
   (setf (aref (screen-cells screen) (+ (* y (screen-width screen)) x)) cell))
+
+(defun repair-wide-cells (cells start end)
+  "Blank every half of a wide character in CELLS from START below END whose other
+half is gone.  START and END must fall on row boundaries."
+  (loop with lead-p = nil
+        for index from start below end
+        for cell = (aref cells index)
+        do (ecase (cell-width cell)
+             (0 (unless lead-p
+                  (setf (aref cells index) (make-cell :bg (cell-bg cell))))
+                (setf lead-p nil))
+             (1 (setf lead-p nil))
+             (2 (setf lead-p (and (< (1+ index) end)
+                                  (zerop (cell-width (aref cells (1+ index))))))
+                (unless lead-p
+                  (setf (aref cells index) (make-cell :bg (cell-bg cell))))))))

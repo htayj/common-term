@@ -17,41 +17,129 @@
       (t
        (setf (screen-cursor-x screen) (1- (row-columns screen)))))))
 
-(defun %place-wide-char (screen x y char fg bg attrs attrs2 ul-color hyperlink)
-  "Place CHAR at X,Y and create its zero-width continuation cell when possible."
-  (setf (screen-cell screen x y) (make-cell :char
-                                            char
-                                            :fg
-                                            fg
-                                            :bg
-                                            bg
-                                            :attrs
-                                            attrs
-                                            :attrs2
-                                            attrs2
-                                            :ul-color
-                                            ul-color
-                                            :hyperlink
-                                            hyperlink
-                                            :width
-                                            2))
-  (when (< (1+ x) (row-columns screen y))
-    (setf (screen-cell screen (1+ x) y) (make-cell :char
-                                                   #\Space
-                                                   :fg
-                                                   fg
-                                                   :bg
-                                                   bg
-                                                   :attrs
-                                                   attrs
-                                                   :attrs2
-                                                   attrs2
-                                                   :ul-color
-                                                   ul-color
-                                                   :hyperlink
-                                                   hyperlink
-                                                   :width
-                                                   0))))
+(defun %pen-cell (screen ch width)
+  "A cell showing CH over WIDTH columns in the current pen."
+  (make-cell :char ch
+             :fg (screen-cur-fg screen)
+             :bg (screen-cur-bg screen)
+             :attrs (screen-cur-attrs screen)
+             :attrs2 (screen-cur-attrs2 screen)
+             :ul-color (screen-cur-ul-color screen)
+             :hyperlink (screen-current-hyperlink screen)
+             :width width))
+
+(defun %blank-half (screen x y)
+  "Blank the half of a wide character at X,Y, keeping its background."
+  (setf (screen-cell screen x y)
+        (make-cell :bg (cell-bg (screen-cell screen x y)))))
+
+(defun %place-cell (screen x y cell)
+  "Store CELL and its continuation at X,Y.  A wide character that loses one half
+   to it loses the other half as well."
+  (let* ((columns (row-columns screen y))
+         (last (min (1- columns) (+ x (cell-width cell) -1))))
+    (when (and (plusp x) (zerop (cell-width (screen-cell screen x y))))
+      (%blank-half screen (1- x) y))
+    (when (and (< (1+ last) columns)
+               (zerop (cell-width (screen-cell screen (1+ last) y))))
+      (%blank-half screen (1+ last) y))
+    (setf (screen-cell screen x y) cell)
+    (when (< x last)
+      (let ((continuation (copy-cell cell)))
+        (setf (cell-char continuation) #\Space
+              (cell-combining continuation) nil
+              (cell-width continuation) 0
+              (screen-cell screen last y) continuation)))
+    (%mark-dirty screen)))
+
+(defun %note-cluster-position (screen cell x y)
+  "Remember that the cluster being written is CELL at X,Y and ends at the cursor."
+  (let ((cluster (screen-cluster screen)))
+    (setf (cluster-cell cluster) cell
+          (cluster-column cluster) x
+          (cluster-row cluster) y
+          (cluster-end-column cluster) (screen-cursor-x screen)
+          (cluster-end-pending-wrap cluster) (screen-pending-wrap screen))))
+
+(defun %write-cluster-cell (screen x cell)
+  "Place CELL at column X of the cursor row and leave the cursor after it."
+  (let ((y (screen-cursor-y screen)))
+    (%place-cell screen x y cell)
+    (setf (screen-cursor-x screen) x
+          (screen-pending-wrap screen) nil)
+    (%advance-cursor screen (cell-width cell))
+    (%note-cluster-position screen cell x y)))
+
+(defun %open-cluster-p (screen)
+  "True when the cluster last written is still in the grid with the cursor right
+   after it, so that the next character may join it."
+  (let* ((cluster (screen-cluster screen))
+         (cell (cluster-cell cluster)))
+    (and cell
+         (= (cluster-row cluster) (screen-cursor-y screen))
+         (= (cluster-end-column cluster) (screen-cursor-x screen))
+         (eq (cluster-end-pending-wrap cluster) (screen-pending-wrap screen))
+         (< (cluster-column cluster) (row-columns screen))
+         (eq cell (screen-cell screen (cluster-column cluster) (cluster-row cluster))))))
+
+(defun %wrap-wide-cell (screen)
+  "Continue on the next line because a wide character does not fit on this one."
+  (%mark-line-wrapped screen (screen-cursor-y screen))
+  (setf (screen-cursor-x screen) 0
+        (screen-pending-wrap screen) nil)
+  (cursor-down/scroll screen))
+
+(defun %widen-cluster (screen cell x)
+  "Replace the one-column cluster at X by CELL over two columns, moving it to the
+   next line when it no longer fits.  Without autowrap it stays one column wide."
+  (cond ((< (1+ x) (row-columns screen))
+         (when (screen-insert-mode screen)
+           (insert-chars screen 1))
+         (setf (cell-width cell) 2)
+         (%write-cluster-cell screen x cell))
+        ((and (screen-autowrap screen) (plusp x))
+         (%place-cell screen x (screen-cursor-y screen) (blank-cell))
+         (%wrap-wide-cell screen)
+         (when (screen-insert-mode screen)
+           (insert-chars screen 2))
+         (setf (cell-width cell) 2)
+         (%write-cluster-cell screen 0 cell))
+        (t (%replace-cluster-cell screen cell x))))
+
+(defun %narrow-cluster (screen cell x)
+  "Replace the two-column cluster at X by CELL over one column."
+  (setf (cell-width cell) 1)
+  (%write-cluster-cell screen x cell)
+  (when (and (screen-insert-mode screen) (< (1+ x) (row-columns screen)))
+    (delete-chars screen 1)))
+
+(defun %replace-cluster-cell (screen cell x)
+  (let ((y (screen-cursor-y screen)))
+    (setf (screen-cell screen x y) cell)
+    (%mark-dirty screen)
+    (%note-cluster-position screen cell x y)))
+
+(defun %cell-with-combining (cell ch)
+  (let ((copy (copy-cell cell)))
+    (setf (cell-combining copy) (append (cell-combining cell) (list ch)))
+    copy))
+
+(defun %join-open-cluster (screen ch)
+  "Add CH to the cluster being written when the width policy joins them.
+   Returns true when it did."
+  (when (and (%open-cluster-p screen) (not (%control-char-p ch)))
+    (let* ((cluster (screen-cluster screen))
+           (old-width (cell-width (cluster-cell cluster)))
+           (new-width (joined-width cluster ch old-width
+                                    (screen-grapheme-clusters screen))))
+      (when new-width
+        (let ((cell (%cell-with-combining (cluster-cell cluster) ch))
+              (x (cluster-column cluster)))
+          (cond ((< old-width new-width) (%widen-cluster screen cell x))
+                ((> old-width new-width) (%narrow-cluster screen cell x))
+                (t (%replace-cluster-cell screen cell x))))
+        (join-cluster cluster ch)
+        t))))
 
 (defun %combining-target-x (screen)
   "Return the lead-cell column to which a combining mark belongs."
@@ -69,74 +157,30 @@
       (t (1- x)))))
 
 (defun %append-combining-char (screen ch)
-  "Append CH to the grapheme at the cursor without advancing the cursor."
-  (let* ((x (%combining-target-x screen))
-         (y (screen-cursor-y screen))
-         (cell (screen-cell screen x y)))
-    (setf (screen-cell screen x y) (make-cell :char
-                                              (cell-char cell)
-                                              :fg
-                                              (cell-fg cell)
-                                              :bg
-                                              (cell-bg cell)
-                                              :attrs
-                                              (cell-attrs cell)
-                                              :attrs2
-                                              (cell-attrs2 cell)
-                                              :ul-color
-                                              (cell-ul-color cell)
-                                              :combining
-                                              (append (cell-combining cell)
-                                                      (list ch))
-                                              :width
-                                              (cell-width cell)))
+  "Append CH, which joins no cluster being written, to the cell before the cursor
+   without advancing the cursor."
+  (let ((x (%combining-target-x screen))
+        (y (screen-cursor-y screen)))
+    (setf (screen-cell screen x y) (%cell-with-combining (screen-cell screen x y) ch))
+    (end-cluster (screen-cluster screen))
     (%mark-dirty screen)))
 
-(defun %write-wide-cell (screen ch)
-  "Write double-width CH at the cursor and advance by two columns."
-  (let ((fg (screen-cur-fg screen))
-        (bg (screen-cur-bg screen))
-        (attrs (screen-cur-attrs screen))
-        (attrs2 (screen-cur-attrs2 screen))
-        (ul-color (screen-cur-ul-color screen)))
-    (when (>= (1+ (screen-cursor-x screen)) (row-columns screen))
-      (setf (screen-cell screen
-                         (screen-cursor-x screen)
-                         (screen-cursor-y screen)) (blank-cell)
-            (screen-cursor-x screen) 0)
-      (cursor-down/scroll screen))
-    (%place-wide-char screen
-                      (screen-cursor-x screen)
-                      (screen-cursor-y screen)
-                      ch
-                      fg
-                      bg
-                      attrs
-                      attrs2
-                      ul-color
-                      (screen-current-hyperlink screen))
-    (%mark-dirty screen)
-    (%advance-cursor screen 2)))
+(defun %make-room-for-wide-cell (screen)
+  "Bring the cursor to a column where two columns fit: the next line with
+   autowrap, and otherwise the last two columns of this one."
+  (when (>= (1+ (screen-cursor-x screen)) (row-columns screen))
+    (cond ((screen-autowrap screen)
+           (%place-cell screen (screen-cursor-x screen) (screen-cursor-y screen)
+                        (blank-cell))
+           (%wrap-wide-cell screen))
+          (t (setf (screen-cursor-x screen) (max 0 (- (row-columns screen) 2)))))))
 
-(defun %write-normal-cell (screen ch)
-  "Write single-width CH at the cursor and advance by one column."
-  (let ((x (screen-cursor-x screen))
-        (y (screen-cursor-y screen)))
-    (setf (screen-cell screen x y) (make-cell :char
-                                              ch
-                                              :fg
-                                              (screen-cur-fg screen)
-                                              :bg
-                                              (screen-cur-bg screen)
-                                              :attrs
-                                              (screen-cur-attrs screen)
-                                              :attrs2
-                                              (screen-cur-attrs2 screen)
-                                              :ul-color
-                                              (screen-cur-ul-color screen)
-                                              :hyperlink
-                                              (screen-current-hyperlink screen)
-                                              :width
-                                              1))
-    (%mark-dirty screen)
-    (%advance-cursor screen 1)))
+(defun %write-new-cluster (screen ch)
+  "Write CH at the cursor as the start of a cluster and advance past it."
+  (let ((width (if (= (char-width ch) 2) 2 1)))
+    (when (= width 2)
+      (%make-room-for-wide-cell screen))
+    (when (screen-insert-mode screen)
+      (insert-chars screen width))
+    (begin-cluster (screen-cluster screen) ch)
+    (%write-cluster-cell screen (screen-cursor-x screen) (%pen-cell screen ch width))))
