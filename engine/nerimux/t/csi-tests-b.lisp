@@ -175,14 +175,15 @@
       (check-row s 0 "row0")
       (check-row s 1 "row2")))
 
-  (it "decstbm-csi-invalid-top-greater-than-bottom-resets-to-full-screen"
-    (with-screen (s 10 10)
-      (feed s (esc "[3;8r"))
-      (expect (= 2 (nerimux/terminal/types:screen-scroll-top s)))
-      (expect (= 7 (nerimux/terminal/types:screen-scroll-bottom s)))
-      (feed s (esc "[8;3r"))
-      (expect (= 0 (nerimux/terminal/types:screen-scroll-top s)))
-      (expect (= 9 (nerimux/terminal/types:screen-scroll-bottom s))))))
+  (it "decstbm-csi-invalid-margins-keep-region-and-cursor"
+    (dolist (request '("[8;3r" "[8;8r" "[10r" "[12;20r"))
+      (with-screen (s 10 10)
+        (feed s (esc "[3;8r"))
+        (feed s (esc "[5;4H"))
+        (feed s (esc request))
+        (expect (= 2 (nerimux/terminal/types:screen-scroll-top s)))
+        (expect (= 7 (nerimux/terminal/types:screen-scroll-bottom s)))
+        (check-cursor s 3 4)))))
 
 (describe "terminal-suite/execute-csi-direct"
 
