@@ -5,7 +5,7 @@
 (defstruct cell (char #\ ) (width 1) fg bg bold inverse underline blink
   (line-size :single))
 
-(defstruct key-event key text modifiers)
+(defstruct key-event key text modifiers shifted-key base-key (action :press))
 
 (defstruct text-event text)
 

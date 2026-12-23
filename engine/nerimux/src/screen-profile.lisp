@@ -13,14 +13,41 @@
   (set-grapheme-clusters screen (eq (profile-width-policy (screen-profile screen))
                                     :grapheme)))
 
+(defun initial-kitty-keyboard-flags (screen)
+  (let ((profile (screen-profile screen)))
+    (if (eq (profile-keyboard-encoding profile) :kitty)
+        (profile-kitty-keyboard-flags profile)
+        0)))
+
+(defun initial-modify-other-keys (screen)
+  (let ((profile (screen-profile screen)))
+    (if (eq (profile-keyboard-encoding profile) :xterm)
+        (profile-modify-other-keys profile)
+        0)))
+
+(defun reset-keyboard-state (screen)
+  "Return every keyboard setting, on both screens, to the start the profile
+   configures."
+  (setf (screen-kitty-keyboard-flags screen) (initial-kitty-keyboard-flags screen)
+        (screen-kitty-keyboard-stack screen) nil
+        (screen-other-kitty-keyboard screen) (list (initial-kitty-keyboard-flags screen))
+        (screen-modify-other-keys screen) (initial-modify-other-keys screen)
+        (screen-format-other-keys screen) (profile-format-other-keys (screen-profile screen))
+        (screen-backarrow-sends-backspace screen)
+        (profile-backarrow-sends-backspace (screen-profile screen))
+        (screen-user-defined-keys screen) nil
+        (screen-user-defined-keys-locked screen) nil)
+  screen)
+
 (defun reset-profile-state (screen)
-  "Return the state the profile seeds, the operating level, the C1 transmission
-   and the width policy, to its configured start.  A hard reset calls this."
+  "Return the state the profile seeds, the operating level, the C1 transmission,
+   the width policy and the keyboard settings, to its configured start.  A hard
+   reset calls this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)))
   (reset-width-policy screen)
-  screen)
+  (reset-keyboard-state screen))
 
 (defun screen-setting (screen setting)
   "The value of the profile setting named by the keyword SETTING for SCREEN."

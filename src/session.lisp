@@ -284,12 +284,14 @@ window size already updated."
      (session-resize session (ltd:resize-event-rows event) (ltd:resize-event-columns event)))
     (ltd:key-event
      (sb-thread:with-mutex ((session-lock session))
-       (let ((screen (session-screen session)))
-         (session-write session
-           (ltd:key-event-bytes event
-             :application-cursor (nerimux/terminal:screen-app-cursor-keys screen)
-             :application-keypad (nerimux/terminal:screen-app-keypad screen)
-             :vt52 (nerimux/terminal:screen-vt52-mode screen))))))
+       (let ((bytes (lispterm.engine:encode-key-event (session-screen session)
+                      (ltd:key-event-key event)
+                      :modifiers (ltd:key-event-modifiers event)
+                      :text (ltd:key-event-text event)
+                      :shifted-key (ltd:key-event-shifted-key event)
+                      :base-key (ltd:key-event-base-key event)
+                      :action (ltd:key-event-action event))))
+         (when bytes (session-write session bytes)))))
     (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event (session-write session (utf8 (ltd:text-event-text event))))
     (ltd:paste-event

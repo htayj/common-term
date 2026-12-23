@@ -14,6 +14,7 @@
     (setf (screen-cells screen)
           (%make-blank-cells (* (screen-width screen) (screen-height screen))))
     (set-cursor screen 0 0)
+    (swap-kitty-keyboard-screens screen)
     (%clear-all-line-wrapped screen)
     (setf (screen-dirty-p screen) t)))
 
@@ -22,6 +23,8 @@
    When RESTORE-CURSOR-P is T (mode 1049), also restore the FULL cursor state
    (SGR attrs, charset, origin mode) via RESTORE-CURSOR, equivalent to ?1047l
    + ?1048l (DECRC).  Falls back to erase-display mode 2 when nothing was saved."
+  (when (screen-alt-cells screen)
+    (swap-kitty-keyboard-screens screen))
   (if (screen-alt-cells screen)
       (setf (screen-cells screen) (screen-alt-cells screen)
             (screen-cursor-x screen) (screen-alt-cursor-x screen)

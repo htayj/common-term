@@ -30,6 +30,8 @@
                (:file "modes-registry")
                (:file "modes-dec-pm-definitions")
                (:file "mouse")
+               (:file "keyboard-state")
+               (:file "keyboard-encode")
                (:file "modes-cursor-save")
                (:file "modes-reset")
                (:file "modes-charset-definitions")
@@ -150,6 +152,7 @@
 (:file "profile-tests")
 (:file "xterm-state-tests")
 (:file "mouse-tests")
+(:file "keyboard-state-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

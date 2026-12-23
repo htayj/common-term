@@ -37,6 +37,8 @@
     "engine/nerimux/src/char-write.lisp" "engine/nerimux/src/modes-alt-screen.lisp"
     "engine/nerimux/src/modes-registry.lisp"
     "engine/nerimux/src/modes-dec-pm-definitions.lisp" "engine/nerimux/src/mouse.lisp"
+    "engine/nerimux/src/keyboard-state.lisp"
+    "engine/nerimux/src/keyboard-encode.lisp"
     "engine/nerimux/src/modes-cursor-save.lisp"
     "engine/nerimux/src/modes-reset.lisp" "engine/nerimux/src/modes-charset-definitions.lisp"
     "engine/nerimux/src/modes-charset.lisp" "engine/nerimux/src/modes-ansi-sm-rm-definitions.lisp"
