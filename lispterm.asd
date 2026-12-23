@@ -168,6 +168,7 @@
 (:file "margins-tests")
 (:file "presentation-state-tests")
 (:file "state-report-tests")
+(:file "control-string-tests")
 (:file "xterm-state-tests")
 (:file "mouse-tests")
 (:file "keyboard-state-tests")

@@ -86,12 +86,12 @@
            (result (funcall k2 s #x5C)))
       (expect (eq #'nerimux/terminal/parser:ground-state result))))
 
-  (it "make-dcs-k-non-backslash-after-esc-continues"
+  (it "make-dcs-k-non-backslash-after-esc-ends-the-string"
     (let* ((s   (make-screen 10 5))
            (k0  (nerimux/terminal/parser::make-dcs-k))
            (k1  (funcall k0 s #x1B))
            (k2  (funcall k1 s (char-code #\A))))
-      (expect (functionp k2))))
+      (expect (eq #'nerimux/terminal/parser:ground-state k2))))
 
 
   (it "g2-g3-designation-and-locking-shifts"

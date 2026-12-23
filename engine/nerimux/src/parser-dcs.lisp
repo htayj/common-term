@@ -283,38 +283,42 @@
   (when (< (fill-pointer buffer) +dcs-max-payload+)
     (vector-push-extend byte buffer)))
 
+(defun control-string-cancel-p (byte)
+  "T when BYTE is CAN or SUB, which abort a control string."
+  (or (= byte #x18) (= byte #x1A)))
+
 (defun make-dcs-st-k (buffer)
   "Bridge state after an ESC inside a DCS payload (BUFFER accumulated so far).
    On backslash: ST confirmed, finish the DCS and return to ground.
-   On ESC: a doubled ESC (\\e\\e), append ONE literal ESC and keep accumulating.
-   On any other byte: lenient, append ESC then re-dispatch the byte."
+   On ESC in a tmux passthrough, which doubles every ESC it carries: append one
+   literal ESC and keep accumulating.
+   On any other byte: discard the DCS; the ESC began a new escape sequence."
   (lambda (screen byte)
     (declare (type screen screen) (type (unsigned-byte 8) byte))
     (cond
       ((= byte #x5C)
        (%finish-dcs screen buffer)
        #'ground-state)
-      ((= byte #x1B)
+      ((and (= byte #x1B) (%dcs-tmux-prefix-p buffer))
        (%dcs-accumulate buffer #x1B)
        (make-dcs-k buffer))
-      (t
-       (%dcs-accumulate buffer #x1B)
-       (funcall (make-dcs-k buffer) screen byte)))))
+      (t (escape-state screen byte)))))
 
 (defun make-dcs-k (&optional buffer)
   "Return a continuation that accumulates DCS payload bytes into BUFFER until
    ST (ESC \\).  Allocates a fresh adjustable buffer when none is supplied.
    On ESC (#x1B): transition to make-dcs-st-k to await the backslash.
+   On CAN or SUB: discard the DCS and return to ground.
    On all other bytes: accumulate (capped) and continue."
   (let ((buf (or buffer (make-array 64 :element-type '(unsigned-byte 8)
                                        :fill-pointer 0 :adjustable t))))
     (lambda (screen byte)
       (declare (type screen screen) (type (unsigned-byte 8) byte)
                (ignorable screen))
-      (if (= byte #x1B)
-          (make-dcs-st-k buf)
-          (progn (%dcs-accumulate buf byte)
-                 (make-dcs-k buf))))))
+      (cond ((= byte #x1B) (make-dcs-st-k buf))
+            ((control-string-cancel-p byte) #'ground-state)
+            (t (%dcs-accumulate buf byte)
+               (make-dcs-k buf))))))
 
 (defun make-charset-designator-k (g &optional (size 94) (intermediates ""))
   "Return a CPS state that collects the designator of a character set of SIZE

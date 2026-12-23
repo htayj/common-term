@@ -99,6 +99,8 @@
       (expect (eq #'nerimux/terminal/parser:ground-state
               (nerimux/terminal/parser::osc-st-state s #x5C)))
       (expect (eq #'nerimux/terminal/parser:osc-state
+              (nerimux/terminal/parser::osc-st-state s #x5D)))
+      (expect (eq #'nerimux/terminal/parser:ground-state
               (nerimux/terminal/parser::osc-st-state s 65)))))
 
 
