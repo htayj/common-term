@@ -177,7 +177,8 @@
 
 (defun %finish-highlight (screen highlight release)
   "The report for a selection from the application's start position to RELEASE.
-   The short form means the selection runs exactly from the one to the other."
+   The short form means the selection runs exactly from the one to the other.
+   An empty selection has no report."
   (let* ((start (highlight-start highlight))
          (mouse (cons (car release)
                       (clamp (cdr release)
@@ -187,9 +188,10 @@
          (from (%selectable-position screen (if backwards-p mouse start)))
          (to (%selectable-position screen (if backwards-p start mouse))))
     (setf (screen-mouse-highlight screen) nil)
-    (if (and (equal from start) (equal to mouse))
-        (%encode-highlight-report screen #\t (list to))
-        (%encode-highlight-report screen #\T (list from to mouse)))))
+    (cond ((equal from to) nil)
+          ((and (equal from start) (equal to mouse))
+           (%encode-highlight-report screen #\t (list to)))
+          (t (%encode-highlight-report screen #\T (list from to mouse))))))
 
 (defun highlight-tracking-reply (screen function start-column start-row first-row last-row)
   "CSI Ps ; Ps ; Ps ; Ps ; Ps T, the application's half of the mode 1001
@@ -213,9 +215,9 @@
                              (clamp (1- start-row) 0 bottom))
                        (highlight-first-row highlight) first
                        (highlight-last-row highlight) (clamp (- last-row 2) first bottom)))
-               (when release
-                 (push (%finish-highlight screen highlight release)
-                       (screen-response-queue screen)))))))))
+               (let ((report (and release (%finish-highlight screen highlight release))))
+                 (when report
+                   (push report (screen-response-queue screen))))))))))
 
 (defun %mouse-press (screen button modifiers x y)
   (unless (mouse-wheel-button-p button)

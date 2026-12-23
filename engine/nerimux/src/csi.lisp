@@ -64,7 +64,9 @@
   ((and (null intermed) (char= final #\S))
    (dotimes (_ p1*) (scroll-up-one screen)))
 
-  ((and (null intermed) (null private) (char= final #\T) (rest params))
+  ((and (null intermed) (null private) (char= final #\T)
+        (or (rest params)
+            (and (equal params '(0)) (screen-mouse-highlight screen))))
    (highlight-tracking-reply screen p1 p2
                              (%csi-leading-int (third params))
                              (%csi-leading-int (fourth params))

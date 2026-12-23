@@ -256,6 +256,23 @@
         (feed s (esc "[1;4;2;1;24T"))
         (expect (equal (codes (second row)) (pointer s :release 1 6 2))))))
 
+  (it "a click without a drag ends with no report"
+    (let ((s (highlight-screen)))
+      (pointer s :press 1 4 2)
+      (feed s (esc "[1;4;2;1;24T"))
+      (expect (null (pointer s :release 1 4 2)))
+      (pointer s :press 1 4 2)
+      (pointer s :release 1 4 2)
+      (feed s (esc "[1;4;2;1;24T"))
+      (expect (null (mouse-replies s)))))
+
+  (it "CSI 0 T declines a pending selection instead of scrolling"
+    (let ((s (highlight-screen)))
+      (pointer s :press 1 4 2)
+      (feed s (esc "[0T"))
+      (expect (equal (codes "[M#&\"") (pointer s :release 1 6 2)))
+      (expect (string= "abc" (row-string s 1 :end 3)))))
+
   (it "the answer outside a handshake does nothing and one parameter still scrolls"
     (let ((s (highlight-screen)))
       (feed s (esc "[1;4;2;1;24T"))
