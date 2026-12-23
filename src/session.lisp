@@ -64,6 +64,10 @@
 (defun utf8 (text)
   (babel:string-to-octets text :encoding :utf-8))
 
+(defun reply-octets (reply)
+  "Mouse reports are queued as octets, every other engine reply as text."
+  (if (stringp reply) (utf8 reply) reply))
+
 (defvar *enqueueing-response* nil)
 (defun session-write (session bytes)
   "Accept a private copy into the bounded FIFO, not a delivery receipt."
@@ -125,12 +129,12 @@ A zero write ends this attempt immediately; a positive partial write may retry."
     (let* ((screen (session-screen session))
            (replies (reverse (nerimux/terminal:screen-response-queue screen))))
       (when replies
-        (let ((count (loop for reply in replies sum (length (utf8 reply)))))
+        (let ((count (loop for reply in replies sum (length (reply-octets reply)))))
           (sb-thread:with-mutex ((session-input-lock session))
             (when (> (+ count (session-input-pending session)) *input-queue-limit*)
               (return-from session-queue-responses nil))))
         (let ((*enqueueing-response* t))
-          (dolist (reply replies) (session-write session (utf8 reply))))
+          (dolist (reply replies) (session-write session (reply-octets reply))))
         (setf (nerimux/terminal:screen-response-queue screen) nil)))
     t))
 
@@ -256,6 +260,23 @@ window size already updated."
     (session-report-size session)
     (setf (session-force-frame session) t)))
 
+(defun session-mouse-event (session event)
+  "Send EVENT to the application if a mouse tracking mode claims it."
+  (sb-thread:with-mutex ((session-lock session))
+    (let ((screen (session-screen session))
+          (cell-width (session-cell-width session))
+          (cell-height (session-cell-height session)))
+      (when (and cell-width cell-height)
+        (flet ((inside (pixel cells cell-pixels)
+                 (max 0 (min pixel (1- (* cells cell-pixels))))))
+          (let* ((x (inside (ltd:mouse-event-x event) (lispterm.engine:columns screen) cell-width))
+                 (y (inside (ltd:mouse-event-y event) (lispterm.engine:rows screen) cell-height))
+                 (report (lispterm.engine:report-mouse-event screen
+                           (ltd:mouse-event-action event) (ltd:mouse-event-button event)
+                           (floor x cell-width) (floor y cell-height) x y
+                           (ltd:mouse-event-modifiers event))))
+            (when report (session-write session report))))))))
+
 (defun session-event (session event)
   (typecase event
     (ltd:resize-event
@@ -268,6 +289,7 @@ window size already updated."
              :application-cursor (nerimux/terminal:screen-app-cursor-keys screen)
              :application-keypad (nerimux/terminal:screen-app-keypad screen)
              :vt52 (nerimux/terminal:screen-vt52-mode screen))))))
+    (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event (session-write session (utf8 (ltd:text-event-text event))))
     (ltd:paste-event
      (let ((text (ltd:paste-event-text event)))

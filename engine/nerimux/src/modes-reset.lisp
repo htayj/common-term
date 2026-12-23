@@ -37,6 +37,7 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (reset-mouse-state screen)
   (setf (screen-resize-notifications screen) nil)
   (reset-profile-state screen))
 

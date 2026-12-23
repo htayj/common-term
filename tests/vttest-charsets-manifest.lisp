@@ -36,7 +36,8 @@
     "engine/nerimux/src/char-write-definitions.lisp" "engine/nerimux/src/char-write-cells.lisp"
     "engine/nerimux/src/char-write.lisp" "engine/nerimux/src/modes-alt-screen.lisp"
     "engine/nerimux/src/modes-registry.lisp"
-    "engine/nerimux/src/modes-dec-pm-definitions.lisp" "engine/nerimux/src/modes-cursor-save.lisp"
+    "engine/nerimux/src/modes-dec-pm-definitions.lisp" "engine/nerimux/src/mouse.lisp"
+    "engine/nerimux/src/modes-cursor-save.lisp"
     "engine/nerimux/src/modes-reset.lisp" "engine/nerimux/src/modes-charset-definitions.lisp"
     "engine/nerimux/src/modes-charset.lisp" "engine/nerimux/src/modes-ansi-sm-rm-definitions.lisp"
     "engine/nerimux/src/screen-projection.lisp" "engine/nerimux/src/screen-osc-state.lisp"
@@ -59,7 +60,7 @@
     "src/display/font.lisp" "src/display/keys.lisp" "src/display/protocol.lisp"
     "src/display/framebuffer.lisp" "src/display/x11.lisp" "src/display/wayland-wire.lisp"
     "src/display/wayland-protocol.lisp" "src/display/wayland-shm.lisp"
-    "src/display/xkb.lisp" "src/display/wayland.lisp"))
+    "src/display/xkb.lisp" "src/display/wayland-pointer.lisp" "src/display/wayland.lisp"))
 
 (defun charsets-digest (path)
   (vttest-area::sha256 (vttest-cursor-driver::bytes path)))

@@ -109,14 +109,14 @@
       (expect (some (lambda (r) (search (format nil "~C[?7;2$y" #\Escape) r))
                     (nerimux/terminal/types:screen-response-queue s)))))
 
-  (it "mouse-reporting-modes-accepted-and-decrqm-reports-unrecognised"
+  (it "mouse-reporting-modes-accepted-and-decrqm-reports-reset"
     (with-screen (s 20 5)
       (dolist (mode '(1000 1002 1003 1006))
         (finishes (feed s (esc "[?~Dh" mode)))
         (finishes (feed s (esc "[?~Dl" mode)))
         (setf (nerimux/terminal/types:screen-response-queue s) nil)
         (feed s (esc "[?~D$p" mode))
-        (expect (some (lambda (r) (search (format nil "~C[?~D;0$y" #\Escape mode) r))
+        (expect (some (lambda (r) (search (format nil "~C[?~D;2$y" #\Escape mode) r))
                       (nerimux/terminal/types:screen-response-queue s))))))
 
   (it "decrqm-ansi-reports-irm-mode-4"

@@ -30,7 +30,7 @@
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
            #:set-cell-pixels #:report-size-change
            #:release-selection #:take-selection-requests #:discard-selection-reads
-           #:answer-selection-read))
+           #:answer-selection-read #:report-mouse-event))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.

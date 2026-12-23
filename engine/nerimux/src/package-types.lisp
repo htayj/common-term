@@ -116,6 +116,11 @@
    #:repair-wide-cells
    #:screen-origin-mode
    #:screen-focus-events
+   #:screen-mouse-tracking
+   #:screen-mouse-encoding
+   #:screen-mouse-buttons
+   #:screen-mouse-position
+   #:screen-mouse-highlight
    #:screen-synchronized-output
    #:screen-synchronize-hook
    #:screen-resize-notifications

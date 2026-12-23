@@ -5,7 +5,8 @@
  #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline
  #:palette-color #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-bytes
  #:text-event #:make-text-event #:text-event-text #:resize-event #:make-resize-event #:resize-event-columns #:resize-event-rows #:resize-event-width #:resize-event-height
- #:close-event #:make-close-event #:focus-event #:make-focus-event #:focus-event-focused-p #:paste-event #:make-paste-event #:paste-event-text
+ #:close-event #:make-close-event #:focus-event #:make-focus-event #:focus-event-focused-p #:mouse-event #:make-mouse-event #:mouse-event-p #:mouse-event-action #:mouse-event-button #:mouse-event-x #:mouse-event-y #:mouse-event-modifiers
+ #:paste-event #:make-paste-event #:paste-event-text
  #:selection-event #:make-selection-event #:selection-event-token #:selection-event-text
  #:selection-lost-event #:make-selection-lost-event #:selection-lost-event-selection
  #:set-selection #:request-selection #:backend-set-selection #:backend-request-selection

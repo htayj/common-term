@@ -13,6 +13,10 @@
   (configured-p nil) (closed-p nil) (frame-pending-p nil)
   (buffers nil) (generation 0) (event-sink (constantly nil))
   (resize-sink (constantly nil)) (redraw-p t) xkb
+  (seat-version 0) pointer (pointer-x 0) (pointer-y 0)
+  (axis-steps (make-array 2 :initial-element 0))
+  (axis-distance (make-array 2 :initial-element 0))
+  cursor-shape-manager cursor-shape-device
   input-serial (focused-p nil) clipboard-device primary-device (transfers nil)
   (repeat-rate 25) (repeat-delay 600) repeat-key repeat-at
   (title "common-term") (app-id "org.autolith.common-term"))
@@ -61,9 +65,17 @@
                (lambda (id opcode payload)
                  (when (= opcode 0) (wire-send wire id 3 (bytes-u32 payload 0)))))))
       ((and (string= interface "wl_seat") (not (wayland-state-seat state)))
-       (setf (wayland-state-seat state)
+       (setf (wayland-state-seat-version state) (min 5 version)
+             (wayland-state-seat state)
              (registry-bind state name interface (min 5 version)
                (lambda (id opcode payload)
+                 (when (and (= opcode 0) (logbitp 0 (bytes-u32 payload 0))
+                            (not (wayland-state-pointer state)))
+                   (let ((pointer (wire-id wire :pointer
+                                           (lambda (id opcode payload)
+                                             (pointer-event state id opcode payload)))))
+                     (setf (wayland-state-pointer state) pointer)
+                     (wire-send wire id 0 pointer)))
                  (when (and (= opcode 0) (logbitp 1 (bytes-u32 payload 0))
                             (not (wayland-state-keyboard state)))
                    (let ((keyboard (wire-id wire :keyboard
@@ -72,6 +84,10 @@
                                               (keyboard-event state opcode payload)))))
                      (setf (wayland-state-keyboard state) keyboard)
                      (wire-send wire id 1 keyboard)))))))
+      ((and (string= interface "wp_cursor_shape_manager_v1")
+            (not (wayland-state-cursor-shape-manager state)))
+       (setf (wayland-state-cursor-shape-manager state)
+             (registry-bind state name interface 1 (constantly nil))))
       ((string= interface "wl_output")
        (let ((id (registry-bind state name interface (min 2 version)
                    (lambda (id opcode payload)
