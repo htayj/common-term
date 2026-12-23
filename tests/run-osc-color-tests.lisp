@@ -17,7 +17,11 @@
                (feed (if bel (format nil "~C]~A~C" #\Esc body (code-char 7))
                          (format nil "~C]~A~C\\" #\Esc body #\Esc))))
              (replies (&rest expected)
-               (assert (equal (mapcar (lambda (payload) (format nil "~C]~A~C\\" #\Esc payload #\Esc))
+               (assert (equal (mapcar (lambda (reply)
+                                        (destructuring-bind (payload &optional bel)
+                                            (if (listp reply) reply (list reply))
+                                          (format nil "~C]~A~:[~C\\~;~C~]" #\Esc payload bel
+                                                  (if bel (code-char 7) #\Esc))))
                                       expected)
                               (reverse (nerimux/terminal:screen-response-queue screen))))
                (setf (nerimux/terminal:screen-response-queue screen) nil))
@@ -36,9 +40,9 @@
       (osc "11;?")
       (if palette
           (replies "4;1;rgb:1212/3434/5656" "4;232;rgb:0808/0808/0808"
-                   "10;rgb:2222/3333/4444" "11;rgb:1111/2222/3333")
+                   '("10;rgb:2222/3333/4444" t) "11;rgb:1111/2222/3333")
           (replies "4;1;rgb:aaaa/0000/0000" "4;232;rgb:0808/0808/0808"
-                   "10;rgb:aaaa/aaaa/aaaa" "11;rgb:0000/0000/0000"))
+                   '("10;rgb:aaaa/aaaa/aaaa" t) "11;rgb:0000/0000/0000"))
       (osc "4;1;#-00001;1;rgb:-1/0/0")
       (osc "10;#-00001")
       (assert (not (lispterm.engine:dirty-p screen)))
