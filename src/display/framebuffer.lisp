@@ -128,7 +128,8 @@ A block cursor is the inversion of its cell instead."
        (eql (cell-bold a) (cell-bold b)) (eql (cell-inverse a) (cell-inverse b))
        (eql (cell-underline a) (cell-underline b))
        (eql (cell-blink a) (cell-blink b)) (eql (cell-line-size a) (cell-line-size b))
-       (equal (cell-combining a) (cell-combining b)) (eq (cell-glyph a) (cell-glyph b))))
+       (equal (cell-combining a) (cell-combining b)) (eq (cell-glyph a) (cell-glyph b))
+       (same-cell-image-p (cell-image a) (cell-image b))))
 
 (defun draw-cells (d row column cells)
   (assert-owner d)

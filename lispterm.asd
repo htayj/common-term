@@ -13,6 +13,7 @@
                (:file "soft-charset")
                (:file "package-types")
                (:file "package")
+               (:file "graphics-types")
                (:file "cell")
                (:file "screen-data")
                (:file "screen")

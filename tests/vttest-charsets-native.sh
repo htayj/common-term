@@ -333,6 +333,7 @@ charsets_native_main() {
         engine/nerimux/src/soft-charset.lisp \
         engine/nerimux/src/package-types.lisp \
         engine/nerimux/src/package.lisp \
+        engine/nerimux/src/graphics-types.lisp \
         engine/nerimux/src/cell.lisp \
         engine/nerimux/src/screen-data.lisp \
         engine/nerimux/src/screen.lisp \

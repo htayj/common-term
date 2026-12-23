@@ -6,7 +6,27 @@
   "COMBINING lists the characters that joined CHAR in one cluster.  GLYPH, when set,
 is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR."
   (char #\ ) (width 1) fg bg bold inverse underline blink
-  (line-size :single) combining glyph)
+  (line-size :single) combining glyph image)
+
+(defstruct cell-image
+  "The part of a picture that one cell shows.  PIXELS is the whole picture: WIDTH
+by HEIGHT pixels of four octets each, red, green, blue and alpha, rows from the
+top, alpha not premultiplied.  It is shared and never modified, so two slices
+show the same picture exactly when their PIXELS are EQ.  The picture's pixel at
+X, Y lies at the top left corner of the cell; a pixel of the cell that falls
+outside the picture is drawn as if the cell had no image.  The picture covers
+the background of the cell, and its character as well unless BELOW-TEXT."
+  pixels (width 0) (height 0) (x 0) (y 0) below-text)
+
+(defun same-cell-image-p (a b)
+  (or (eq a b)
+      (and a b
+           (eq (cell-image-pixels a) (cell-image-pixels b))
+           (eql (cell-image-width a) (cell-image-width b))
+           (eql (cell-image-height a) (cell-image-height b))
+           (eql (cell-image-x a) (cell-image-x b))
+           (eql (cell-image-y a) (cell-image-y b))
+           (eq (not (cell-image-below-text a)) (not (cell-image-below-text b))))))
 
 (defstruct key-event key text modifiers shifted-key base-key (action :press))
 

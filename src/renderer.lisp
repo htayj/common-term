@@ -1,6 +1,12 @@
 ;;;; The renderer is an ordinary function, called afresh each frame.
 (in-package #:lispterm)
 
+(defun screen-cell-image (cell)
+  (multiple-value-bind (pixels width height x y below-text) (lispterm.engine:cell-image cell)
+    (when pixels
+      (ltd:make-cell-image :pixels pixels :width width :height height :x x :y y
+                           :below-text below-text))))
+
 (defun screen-grid (screen)
   (let ((grid (make-array (list (lispterm.engine:rows screen)
                                (lispterm.engine:columns screen)))))
@@ -11,6 +17,7 @@
                 (ltd:make-cell :char (lispterm.engine:cell-character cell)
                   :combining (lispterm.engine:cell-combining cell)
                   :glyph (lispterm.engine:cell-glyph cell)
+                  :image (screen-cell-image cell)
                   :width (lispterm.engine:cell-width cell)
                   :fg (lispterm.engine:cell-foreground cell screen)
                   :bg (lispterm.engine:cell-background cell screen)

@@ -28,6 +28,7 @@
     "engine/nerimux/src/profile.lisp" "engine/nerimux/src/cluster.lisp"
     "engine/nerimux/src/soft-charset.lisp"
     "engine/nerimux/src/package-types.lisp" "engine/nerimux/src/package.lisp"
+    "engine/nerimux/src/graphics-types.lisp"
     "engine/nerimux/src/cell.lisp" "engine/nerimux/src/screen-data.lisp"
     "engine/nerimux/src/screen.lisp" "engine/nerimux/src/screen-profile.lisp"
     "engine/nerimux/src/screen-metadata.lisp"
