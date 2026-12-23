@@ -10,7 +10,7 @@
 (defpackage #:lispterm.pty (:use #:cl)
   (:export #:process-poll #:pty-process #:pty-read #:pty-resize #:pty-window-size #:pty-write))
 (defpackage #:nerimux/terminal/types (:use #:cl)
-  (:export #:screen-focus-events #:screen-geometry-generation))
+  (:export #:screen-focus-events #:screen-geometry-columns #:screen-geometry-generation))
 (defpackage #:nerimux/terminal (:use #:cl)
   (:export #:screen-app-cursor-keys #:screen-app-keypad #:screen-bracketed-paste
            #:screen-clipboard-queue #:screen-notification-queue #:screen-passthrough-queue
