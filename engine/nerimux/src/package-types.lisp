@@ -110,6 +110,11 @@
    #:screen-pending-wrap
    #:screen-origin-mode
    #:screen-focus-events
+   #:screen-mouse-tracking
+   #:screen-mouse-encoding
+   #:screen-mouse-buttons
+   #:screen-mouse-position
+   #:screen-mouse-highlight
    #:screen-charset
    #:screen-g0-charset
    #:screen-g1-charset

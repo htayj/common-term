@@ -64,6 +64,12 @@
   ((and (null intermed) (char= final #\S))
    (dotimes (_ p1*) (scroll-up-one screen)))
 
+  ((and (null intermed) (null private) (char= final #\T) (rest params))
+   (highlight-tracking-reply screen p1 p2
+                             (%csi-leading-int (third params))
+                             (%csi-leading-int (fourth params))
+                             (%csi-leading-int (fifth params))))
+
   ((and (null intermed) (char= final #\T))
    (dotimes (_ p1*) (scroll-down-one screen)))
 

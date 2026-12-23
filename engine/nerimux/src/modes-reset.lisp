@@ -36,6 +36,7 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (reset-mouse-state screen)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)

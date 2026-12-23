@@ -75,3 +75,11 @@ copy, and OVERRIDES is a plist of setting keywords and values."
 (defun reverse-screen-p (screen) (nerimux/terminal:screen-reverse-screen screen))
 (defun cell-blink-p (cell)
   (logtest nerimux/terminal/types:+attr-blink+ (nerimux/terminal:cell-attrs cell)))
+
+(defun report-mouse-event (screen action button column row pixel-x pixel-y modifiers)
+  "Octets to send the application for a pointer event, or NIL, and whether the
+event is the application's. MODIFIERS is a list as in a key event."
+  (nerimux/terminal:report-mouse-event screen action button column row pixel-x pixel-y
+    :shift (and (member :shift modifiers) t)
+    :alt (and (member :alt modifiers) t)
+    :control (and (member :control modifiers) t)))

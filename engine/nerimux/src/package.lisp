@@ -66,6 +66,10 @@
    #:mode-set-p
    #:change-mode
    #:change-modes
+   #:report-mouse-event
+   #:encode-mouse-report
+   #:highlight-tracking-reply
+   #:reset-mouse-state
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -285,4 +289,7 @@
    #:mode-set-p
    #:change-mode
    #:find-terminal-mode
-   #:list-terminal-modes))
+   #:list-terminal-modes
+   #:screen-mouse-tracking
+   #:screen-mouse-encoding
+   #:report-mouse-event))

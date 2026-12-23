@@ -26,7 +26,7 @@
            #:cursor-column #:cell-at #:cell-character #:cell-width
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
            #:cell-underline-p #:cell-blink-p #:line-size #:logical-columns #:reverse-screen-p
-           #:dirty-p #:clear-damage #:palette-color))
+           #:dirty-p #:clear-damage #:palette-color #:report-mouse-event))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.
