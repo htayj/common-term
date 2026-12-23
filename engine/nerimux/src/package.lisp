@@ -53,6 +53,8 @@
    #:decsace
    #:xtchecksum
    #:area-checksum
+   #:execute-graphics-command
+   #:reset-graphics
    #:delete-chars
    #:insert-chars
    #:insert-lines

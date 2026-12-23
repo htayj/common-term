@@ -58,6 +58,14 @@
    #:graphics-placement-pixels #:graphics-placement-below-text-p
    #:image-slice #:make-image-slice #:image-slice-p
    #:image-slice-placement #:image-slice-x #:image-slice-y
+   #:graphics-placement-z
+   #:graphics-upload #:make-graphics-upload #:graphics-upload-keys
+   #:graphics-upload-chunks #:graphics-upload-size #:graphics-upload-failure
+   #:graphics-store #:make-graphics-store
+   #:graphics-store-images #:graphics-store-placements #:graphics-store-upload
+   #:graphics-store-next-id #:graphics-store-prune-at
+   #:+first-allocated-image-id+ #:+graphics-prune-threshold+
+   #:screen-graphics
    #:copy-cell
    #:cell-width
    #:cell-hyperlink

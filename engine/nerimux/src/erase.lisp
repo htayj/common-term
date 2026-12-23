@@ -15,12 +15,13 @@
 (defun %wiped-cell (cell)
   "CELL with its character replaced by a Space and all else kept.  An unoccupied
    position stays one."
-  (if (logtest +mark-occupied+ (cell-marks cell))
+  (if (or (logtest +mark-occupied+ (cell-marks cell)) (cell-image cell))
       (let ((wiped (copy-cell cell)))
         (setf (cell-char wiped) #\Space
               (cell-combining wiped) nil
               (cell-glyph wiped) nil
               (cell-hyperlink wiped) nil
+              (cell-image wiped) nil
               (cell-width wiped) 1)
         wiped)
       cell))
