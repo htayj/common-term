@@ -23,6 +23,7 @@
   green-mask
   blue-mask
   events
+  keyboard held-keys stale-keymap-p
   refreshing
   pending-keys geometry-next geometry-query-p geometry-sent-size configure-sequence
   paste-property utf8-string conversion queued-conversions
@@ -35,25 +36,6 @@
   (let* ((bytes (babel:string-to-octets name :encoding :utf-8))
          (reply (xclhb:intern-atom-sync c 0 (length bytes) bytes)))
     (xclhb:intern-atom-reply-atom reply)))
-
-(defun translate-keysyms (symbols modifiers)
-  "Translate a core mapping while retaining keypad identity in either level."
-  (let* ((base (first symbols))
-         (shift (logbitp 0 modifiers)))
-    (when base
-      (when (and (logbitp 1 modifiers) (< base 256) (alpha-char-p (code-char base)))
-        (setf shift (not shift)))
-      (let ((keysym
-             (or (and shift (second symbols) (not (zerop (second symbols))) (second symbols))
-                 base)))
-        (or (lispterm.display::keysym-keypad-key keysym)
-            (cond ((< keysym 256) (code-char keysym))
-                  ((<= 16777472 keysym 17891327) (code-char (- keysym 16777216)))
-                  (t (cdr (assoc keysym xclhb::+keycode-keysym-table-non-character+)))))))))
-
-(defun translate-key (client keycode modifiers)
-  (translate-keysyms (cdr (assoc keycode (xclhb:client-keycode-keysym-table client)))
-                    modifiers))
 
 (defun deliver-conversion (display conversion text)
   (let ((token (conversion-token conversion)))
@@ -261,39 +243,58 @@ SEQUENCE say nothing about this display."
             (t (send-selection-notify state event 0))))
     (xclhb:flush client)))
 
-(defun semantic-modifiers (state)
-  (loop for (bit name) in '((0 :shift) (2 :control) (3 :alt) (6 :super))
-        when (logbitp bit state)
-          collect name))
-
 (defun queue-mouse-event (display action button x y state)
-  (queue-event display (make-mouse-event :action action :button button :x x :y y
-                                         :modifiers (semantic-modifiers state))))
+  (queue-event display
+    (make-mouse-event :action action :button button :x x :y y
+      :modifiers (state-modifiers (x-state-keyboard (display-backend-state display)) state))))
 
-(defun dispatch-key (display event)
-  (let* ((state (display-backend-state display)) (client (x-state-client state)))
+(defun primary-paste-p (key modifiers)
+  (and (eq key :insert) (equal '(:shift) (set-difference modifiers '(:caps-lock :num-lock)))))
+
+(defun dispatch-key-press (display state code time description modifiers)
+  (let ((key (getf description :key)))
+    (multiple-value-bind (action modifiers held)
+        (ltd::press-key (x-state-held-keys state) code key modifiers)
+      (setf (x-state-held-keys state) held)
+      (let ((entry (find code held :key #'ltd::held-key-code)))
+        (when (and (eq action :press) (primary-paste-p key modifiers))
+          (setf (ltd::held-key-claimed-p entry) t)
+          (request-primary-paste state time))
+        (unless (ltd::held-key-claimed-p entry)
+          (queue-event display (apply #'make-key-event :action action :modifiers modifiers
+                                      description)))))))
+
+(defun dispatch-key-release (display state code description modifiers)
+  (multiple-value-bind (entry modifiers held)
+      (ltd::release-key (x-state-held-keys state) code modifiers)
+    (setf (x-state-held-keys state) held)
+    (when (and entry (not (ltd::held-key-claimed-p entry)))
+      (queue-event display (apply #'make-key-event :action :release :modifiers modifiers
+                                  :key (ltd::held-key-key entry) :text nil description)))))
+
+(defun dispatch-key (display down-p code state-field time)
+  (let ((state (display-backend-state display)))
     (if (x-state-refreshing state)
-        (push event (x-state-pending-keys state))
-        (let* ((modifiers (xclhb:key-press-event-state event))
-               (key (translate-key client (xclhb:key-press-event-detail event) modifiers)))
-          (when key
-            (let ((semantic-modifiers (semantic-modifiers modifiers)))
-              (if (and (eq key :insert) (equal semantic-modifiers '(:shift)))
-                  (request-primary-paste state (xclhb:key-press-event-time event))
-                  (queue-event display
-                   (make-key-event :key key
-                    :text (or (lispterm.display::keypad-text key) (when (characterp key) (string key)))
-                    :modifiers semantic-modifiers)))))))))
+        (push (list down-p code state-field time) (x-state-pending-keys state))
+        (let* ((keyboard (x-state-keyboard state))
+               (description (translate-key keyboard code state-field))
+               (modifiers (state-modifiers keyboard state-field)))
+          (cond ((not down-p) (dispatch-key-release display state code description modifiers))
+                (description
+                 (dispatch-key-press display state code time description modifiers)))))))
 
 (defun refresh-keymap (display)
   (let ((state (display-backend-state display)))
+    (setf (x-state-stale-keymap-p state) t)
     (unless (x-state-refreshing state)
       (setf (x-state-refreshing state) t)
-      (unwind-protect (xclhb:set-keycode-keysym-table (x-state-client state))
+      (unwind-protect
+           ;; The keymap can change again while a reply is on its way.
+           (loop while (shiftf (x-state-stale-keymap-p state) nil)
+                 do (setf (x-state-keyboard state) (read-keyboard (x-state-client state))))
         (setf (x-state-refreshing state) nil))
-      (let ((pending (nreverse (x-state-pending-keys state))))
-        (setf (x-state-pending-keys state) nil)
-        (dolist (event pending) (dispatch-key display event))))))
+      (dolist (event (nreverse (shiftf (x-state-pending-keys state) nil)))
+        (apply #'dispatch-key display event)))))
 
 (defun set-window-identity (display client window)
   (let* ((name (display-window-class display))
@@ -342,13 +343,17 @@ SEQUENCE say nothing about this display."
     (apply #'xclhb:create-window c depth win (xclhb:screen-root screen) 0 0 (display-width d)
            (display-height d) 0 1 (xclhb:screen-root-visual screen) (ash 1 11)
            (append (make-list 11 :initial-element 0)
-                   (list (logior 1 (ash 1 xclhb:+event-mask--button-press+)
+                   (list (logior 1 (ash 1 xclhb:+event-mask--key-release+)
+                                 (ash 1 xclhb:+event-mask--button-press+)
                                  (ash 1 xclhb:+event-mask--button-release+)
                                  (ash 1 xclhb:+event-mask--pointer-motion+)
                                  (ash 1 15) (ash 1 17) (ash 1 21) (ash 1 22)))
                    (make-list 3 :initial-element 0)))
     (apply #'xclhb:create-gc c gc win 0 (make-list 23 :initial-element 0))
-    (xclhb:set-keycode-keysym-table c)
+    (start-xkb c)
+    (xclhb:set-extension-event-handler c "XKEYBOARD" 0
+      (lambda (kind) (when (<= kind 1) (refresh-keymap d)))) ; new keyboard, new map
+    (refresh-keymap d)
     (setf (x-state-paste-property state) (atom-id c "_COMMON_TERM_PRIMARY")
           (x-state-utf8-string state) (atom-id c "UTF8_STRING")
           (x-state-clipboard state) (atom-id c "CLIPBOARD")
@@ -360,7 +365,14 @@ SEQUENCE say nothing about this display."
     (xclhb:set-event-handler c 29 (lambda (e) (selection-clear d e)))
     (xclhb:set-event-handler c 30 (lambda (e) (selection-request d e)))
     (xclhb:set-event-handler c 31 (lambda (e) (selection-notify d e)))
-    (xclhb:set-event-handler c 2 (lambda (e) (dispatch-key d e)))
+    (xclhb:set-event-handler c 2
+      (lambda (e)
+        (dispatch-key d t (xclhb:key-press-event-detail e) (xclhb:key-press-event-state e)
+                      (xclhb:key-press-event-time e))))
+    (xclhb:set-event-handler c 3
+      (lambda (e)
+        (dispatch-key d nil (xclhb:key-release-event-detail e) (xclhb:key-release-event-state e)
+                      (xclhb:key-release-event-time e))))
     (xclhb:set-event-handler c 4
       (lambda (e)
         (queue-mouse-event d :press (xclhb:button-press-event-detail e)
@@ -393,10 +405,13 @@ SEQUENCE say nothing about this display."
     (xclhb:set-event-handler c 9
                              (lambda (e)
                                (declare (ignore e))
+                               (setf (x-state-held-keys state) nil)
                                (queue-event d (make-focus-event :focused-p t))))
     (xclhb:set-event-handler c 10
                              (lambda (e)
                                (declare (ignore e))
+                               ;; A key released from here on is another window's.
+                               (setf (x-state-held-keys state) nil)
                                (queue-event d (make-focus-event :focused-p nil))))
     ;; An unmapped window counts as iconified, as in xterm.
     (xclhb:set-event-handler c 18 (lambda (e) (declare (ignore e)) (setf (display-iconified-p d) t)))

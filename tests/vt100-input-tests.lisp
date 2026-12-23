@@ -20,9 +20,9 @@
     (:kp9 #xffb9 "9" #\y) (:kp-minus #xffad "-" #\m) (:kp-comma #xffac "," #\l)
     (:kp-period #xffae "." #\n) (:kp-enter #xff8d #.(string #\Return) #\M)))
 (defparameter *aliases*
-  '((#xff95 :kp7) (#xff96 :kp4) (#xff97 :kp8) (#xff98 :kp6)
-    (#xff99 :kp2) (#xff9a :kp9) (#xff9b :kp3) (#xff9c :kp1)
-    (#xff9d :kp5) (#xff9e :kp0) (#xff9f :kp-period)
+  '((#xff95 :kp-home :kp7) (#xff96 :kp-left :kp4) (#xff97 :kp-up :kp8) (#xff98 :kp-right :kp6)
+    (#xff99 :kp-down :kp2) (#xff9a :kp-prior :kp9) (#xff9b :kp-next :kp3) (#xff9c :kp-end :kp1)
+    (#xff9d :kp-begin :kp5) (#xff9e :kp-insert :kp0) (#xff9f :kp-delete :kp-period)
     (#xff91 :pf1) (#xff92 :pf2) (#xff93 :pf3) (#xff94 :pf4)))
 
 (defun encoding-tests ()
@@ -66,25 +66,65 @@
                  (ltd:key-event-bytes (ltd:make-key-event :key :kp1 :modifiers '(:alt))
                                      :application-keypad t))))
 
+(defun engine-bytes (description &key modifiers application vt52)
+  "What the application is sent for a press the way a window describes it."
+  (let ((screen (lispterm.engine:make-screen :rows 24 :columns 80)))
+    (lispterm.engine:feed screen
+      (babel:string-to-octets (format nil "~@[~c=~]~@[~c[?2l~]" (and application #\Esc) (and vt52 #\Esc))))
+    (apply #'lispterm.engine:encode-key-event screen (getf description :key) :modifiers modifiers
+           (loop for (name value) on description by #'cddr
+                 unless (eq name :key) append (list name value)))))
+
+(defun check-keypad-bytes (label description key)
+  "DESCRIPTION sends the bytes vttest expects of KEY in every keypad mode."
+  (let ((case (assoc key *keypad-cases*)))
+    (when case
+      (destructuring-bind (numeric suffix) (cddr case)
+        (dolist (vt52 '(nil t))
+          (check (list label key :numeric-bytes vt52)
+                 (equalp (babel:string-to-octets numeric) (engine-bytes description :vt52 vt52)))
+          (check (list label key :application-bytes vt52)
+                 (equalp (babel:string-to-octets
+                          (format nil "~c~a~c" #\Esc (if vt52 "?" "O") suffix))
+                         (engine-bytes description :application t :vt52 vt52))))))))
+
+(defun x11-keyboard (keysyms mask &rest entries)
+  "A keymap with KEYSYMS on key 10, whose level follows the modifiers in MASK."
+  (let ((keys (make-array 256 :initial-element nil)))
+    (setf (aref keys 10)
+          (lispterm.display.x11::make-layout-key
+           :types (list (lispterm.display.x11::make-key-type :mask mask :entries entries) nil nil nil)
+           :group-info 1 :width (length keysyms) :keysyms (coerce keysyms 'vector)))
+    (lispterm.display.x11::make-keyboard
+     :keys keys :modifiers (lispterm.display::modifier-names '((:num-lock . 16))))))
+
+(defun x11-key (keyboard mask) (lispterm.display.x11::translate-key keyboard 10 mask))
+
 (defun x11-normalization-tests ()
   (dolist (case (append (mapcar (lambda (c) (list (second c) (first c))) *keypad-cases*)
                        *aliases*))
-    (destructuring-bind (sym key) case
-      (check (list :x11 sym) (eq key (lispterm.display.x11::translate-keysyms (list sym) 0)))
-      (with-open-stream (stream (make-string-input-stream ""))
-        (let ((client (xclhb:make-client :stream stream :keycode-keysym-table (list (list 10 sym)))))
-          (check (list :x11-client-mapping sym)
-                 (eq key (lispterm.display.x11::translate-key client 10 0)))))))
+    (destructuring-bind (sym key &optional (position key)) case
+      (let ((description (x11-key (x11-keyboard (list sym) 0) 0)))
+        (check (list :x11 sym) (eq key (getf description :key)))
+        (check-keypad-bytes :x11 description position))))
   ;; Real X keymaps commonly pair navigation and numeric keypad symbols.
-  (dolist (pair '((#xff9c #xffb1 :kp1) (#xff99 #xffb2 :kp2) (#xff9f #xffae :kp-period)))
-    (destructuring-bind (normal shifted key) pair
+  (dolist (pair '((#xff9c #xffb1 :kp-end :kp1) (#xff99 #xffb2 :kp-down :kp2)
+                  (#xff9f #xffae :kp-delete :kp-period)))
+    (destructuring-bind (normal shifted off on) pair
       (dolist (mask '(0 1 16 17))
-        (check (list :x11-levels pair mask)
-               (eq key (lispterm.display.x11::translate-keysyms (list normal shifted) mask))))))
-  (dolist (case '(((97 65) 0 #\a) ((97 65) 1 #\A) ((97 65) 2 #\A)
-                  ((97 65) 3 #\a) ((#x10003bb) 0 #\λ) ((#xff52) 0 :up)))
-    (destructuring-bind (symbols mask expected) case
-      (check case (eql expected (lispterm.display.x11::translate-keysyms symbols mask))))))
+        (let ((description (x11-key (x11-keyboard (list normal shifted) 17 '(1 . 1) '(16 . 1)) mask)))
+          (check (list :x11-levels pair mask) (eq (if (logtest 16 mask) on off) (getf description :key)))
+          (check-keypad-bytes (list :x11-levels mask) description on)))))
+  (dolist (case '(((97 65) 0 #\a "a") ((97 65) 1 #\a "A") ((97 65) 2 #\a "A")
+                  ((97 65) 3 #\a "a") ((#x10003bb) 0 #\λ "λ") ((#xff52) 0 :up nil)))
+    (destructuring-bind (symbols mask key text) case
+      (let* ((keyboard (x11-keyboard symbols (if (rest symbols) 3 0) '(1 . 1) '(2 . 1)))
+             (description (x11-key keyboard mask)))
+        (check case (and (eql key (getf description :key)) (equal text (getf description :text))))
+        (check (list case :bytes)
+               (equalp (babel:string-to-octets (or text (format nil "~c[A" #\Esc)))
+                       (engine-bytes description
+                         :modifiers (lispterm.display.x11::state-modifiers keyboard mask))))))))
 
 (defun xkb-normalization-tests ()
   "Use a real libxkbcommon keymap with every received keysym, not FFI stubs."
@@ -108,16 +148,18 @@
              (setf (wl::xkb-keymap xkb)
                    (wl::%xkb-keymap-new (wl::xkb-context xkb) buffer (length text) 1 0)))
            (check :xkb-keymap (not (cffi:null-pointer-p (wl::xkb-keymap xkb))))
-           (setf (wl::xkb-state xkb) (wl::%xkb-state-new (wl::xkb-keymap xkb)))
+           (wl::xkb-start-state xkb)
            (check :xkb-state (not (cffi:null-pointer-p (wl::xkb-state xkb))))
-           (loop for (sym key) in cases for i from 0
+           (loop for (sym key position) in cases for i from 0
                  for event = (wl::xkb-normalized-key xkb i)
                  do (check (list :xkb-actual-keysym sym)
                            (= sym (wl::%xkb-key-sym (wl::xkb-state xkb) (+ i 8))))
                     (check (list :xkb-key sym) (eq key (getf event :key)))
+                    (check-keypad-bytes :xkb event (or position key))
                     (when (assoc key *keypad-cases*)
                       (check (list :xkb-numeric-text sym)
-                             (equal (third (assoc key *keypad-cases*)) (getf event :text))))))
+                             (equal (unless (eq key :kp-enter) (third (assoc key *keypad-cases*)))
+                                    (getf event :text))))))
       (wl::xkb-close xkb))))
 
 (defun run-tests ()

@@ -1,6 +1,7 @@
 (load (merge-pathnames "run-display-tests.lisp" *load-truename*))
 (require :sb-bsd-sockets)
 (asdf:load-system "xclhb")
+(load (merge-pathnames "../src/display/x11-keyboard.lisp" *load-truename*))
 (load (merge-pathnames "../src/display/x11.lisp" *load-truename*))
 (in-package #:lispterm.display)
 (let* ((name (or (uiop:getenv "LISPTERM_TEST_DISPLAY") ":100"))
@@ -34,7 +35,9 @@
         (let ((ev (until-event (lambda (e) (and (key-event-p e) (eql #\a (key-event-key e)))))))
          (assert (equalp #(97) (key-event-bytes ev))))
         (xd "key" "Caps_Lock" "a" "Caps_Lock")
-        (until-event (lambda (e) (and (key-event-p e) (eql #\A (key-event-key e)))))
+        (let ((ev (until-event (lambda (e) (and (key-event-p e) (eql #\a (key-event-key e)) (key-event-text e)
+                                                (member :caps-lock (key-event-modifiers e)))))))
+         (assert (equalp #(65) (key-event-bytes ev))))
         (let ((injector (uiop:launch-program (list "env" (format nil "DISPLAY=~a" name) xdotool "key" "--delay" "100" "U03bb") :output nil)))
           (unwind-protect
               (until-event (lambda (e) (and (key-event-p e) (eql #\λ (key-event-key e)))))

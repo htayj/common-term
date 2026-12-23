@@ -21,15 +21,21 @@
   (state :pointer) (depressed :uint32) (latched :uint32) (locked :uint32)
   (depressed-layout :uint32) (latched-layout :uint32) (locked-layout :uint32))
 (cffi:defcfun ("xkb_state_key_get_one_sym" %xkb-key-sym) :uint32 (state :pointer) (key :uint32))
-(cffi:defcfun ("xkb_state_key_get_utf8" %xkb-key-utf8) :int
-  (state :pointer) (key :uint32) (buffer :pointer) (size :unsigned-long))
 (cffi:defcfun ("xkb_keysym_to_utf32" %xkb-sym-utf32) :uint32 (symbol :uint32))
-(cffi:defcfun ("xkb_state_mod_name_is_active" %xkb-mod-active) :int
-  (state :pointer) (name :string) (type :int))
+(cffi:defcfun ("xkb_state_update_key" %xkb-update-key) :int
+  (state :pointer) (key :uint32) (direction :int))
+(cffi:defcfun ("xkb_state_serialize_mods" %xkb-serialize-mods) :uint32
+  (state :pointer) (components :int))
+(cffi:defcfun ("xkb_state_serialize_layout" %xkb-serialize-layout) :uint32
+  (state :pointer) (components :int))
+(cffi:defcfun ("xkb_keymap_min_keycode" %xkb-min-keycode) :uint32 (keymap :pointer))
+(cffi:defcfun ("xkb_keymap_max_keycode" %xkb-max-keycode) :uint32 (keymap :pointer))
 (cffi:defcfun ("xkb_keymap_key_repeats" %xkb-key-repeats) :int (keymap :pointer) (key :uint32))
-(defstruct xkb context keymap state)
+;; STATE follows the compositor. SCRATCH answers what a key would give in another one.
+(defstruct xkb context keymap state scratch modifier-names)
 (defun xkb-close (xkb)
   (when xkb
+    (when (xkb-scratch xkb) (%xkb-state-unref (xkb-scratch xkb)) (setf (xkb-scratch xkb) nil))
     (when (xkb-state xkb) (%xkb-state-unref (xkb-state xkb)) (setf (xkb-state xkb) nil))
     (when (xkb-keymap xkb) (%xkb-keymap-unref (xkb-keymap xkb)) (setf (xkb-keymap xkb) nil))
     (when (xkb-context xkb) (%xkb-context-unref (xkb-context xkb)) (setf (xkb-context xkb) nil))))
@@ -75,44 +81,78 @@
                         (%xkb-keymap-new (xkb-context xkb) buffer (1- size) 1 0))
                   (when (cffi:null-pointer-p (xkb-keymap xkb))
                     (setf (xkb-keymap xkb) nil) (wire-error "xkb keymap" nil))
-                  (setf (xkb-state xkb) (%xkb-state-new (xkb-keymap xkb)))
-                  (when (cffi:null-pointer-p (xkb-state xkb))
-                    (setf (xkb-state xkb) nil) (wire-error "xkb state" nil))
+                  (xkb-start-state xkb)
                   (setf complete t)
                   xkb)
               (unless complete (xkb-close xkb))))))
     (%close fd)))
+;; libxkbcommon numbers the eight X modifiers first, in the X order.
+(defconstant +xkb-effective-modifiers+ 8)
+(defconstant +xkb-effective-layout+ 128)
+(defun xkb-real-modifiers (state)
+  (ldb (byte 8 0) (%xkb-serialize-mods state +xkb-effective-modifiers+)))
+(defun xkb-keysym (xkb code group mask)
+  (let ((scratch (xkb-scratch xkb)))
+    (%xkb-update-mask scratch mask 0 0 0 0 group)
+    (%xkb-key-sym scratch code)))
+(defun xkb-new-state (xkb)
+  (let ((state (%xkb-state-new (xkb-keymap xkb))))
+    (when (cffi:null-pointer-p state) (wire-error "xkb state" nil))
+    state))
+(defun xkb-key-modifiers (xkb code)
+  "The modifiers key CODE sets when it goes down alone."
+  (let ((state (xkb-new-state xkb)))
+    (unwind-protect (progn (%xkb-update-key state code 1) (xkb-real-modifiers state))
+      (%xkb-state-unref state))))
+(defun xkb-read-modifier-names (xkb)
+  "The API does not give the modifier map, so press every modifier key to see it."
+  (lispterm.display::modifier-names
+   (loop for code from (%xkb-min-keycode (xkb-keymap xkb)) to (%xkb-max-keycode (xkb-keymap xkb))
+         for key = (lispterm.display::keysym-key (xkb-keysym xkb code 0 0))
+         when (lispterm.display::key-modifier key)
+           collect (cons key (xkb-key-modifiers xkb code)))))
+(defun xkb-start-state (xkb)
+  (setf (xkb-state xkb) (xkb-new-state xkb)
+        (xkb-scratch xkb) (xkb-new-state xkb)
+        (xkb-modifier-names xkb) (xkb-read-modifier-names xkb)))
 (defun xkb-modifiers (xkb)
-  (loop for (name . keyword) in '(("Shift" . :shift) ("Control" . :control)
-                                  ("Mod1" . :alt) ("Mod4" . :super))
-        when (= 1 (%xkb-mod-active (xkb-state xkb) name 8)) collect keyword))
+  (lispterm.display::mask-modifiers (xkb-real-modifiers (xkb-state xkb)) (xkb-modifier-names xkb)))
 (defun xkb-normalized-key (xkb keycode)
-  (let* ((state (xkb-state xkb)) (code (+ keycode 8))
-         (sym (%xkb-key-sym state code))
-         (special (cdr (assoc sym '((#xff08 . :backspace) (#xff09 . :tab)
-                                   (#xff0d . :return) (#xff1b . :escape)
-                                   (#xff50 . :home) (#xff51 . :left) (#xff52 . :up)
-                                   (#xff53 . :right) (#xff54 . :down) (#xff55 . :prior)
-                                   (#xff56 . :next) (#xff57 . :end)
-                                   (#xff63 . :insert) (#xffff . :delete)))))
-         (unicode (%xkb-sym-utf32 sym))
-         (key (or (lispterm.display::keysym-keypad-key sym) special
-                  (when (<= #xffbe sym #xffc9)
-                    (intern (format nil "F~D" (1+ (- sym #xffbe))) :keyword))
-                  (and (plusp unicode) (code-char unicode))))
-         (mods (xkb-modifiers xkb))
-         (text (cffi:with-foreign-object (buffer :uint8 128)
-                 (let ((n (%xkb-key-utf8 state code buffer 128)))
-                   (when (and (> n 0) (< n 128))
-                     (cffi:foreign-string-to-lisp buffer :count n :encoding :utf-8))))))
-    (when key (list :key key :text (or (lispterm.display::keypad-text key) text)
-                    :modifiers mods))))
-(defun emit-key (state keycode)
-  (when (wayland-state-xkb state)
-    (let ((key (xkb-normalized-key (wayland-state-xkb state) keycode)))
-      (when key
-        (lispterm.trace:trace-event :key-emit)
-        (apply #'protocol-emit state :key key)))))
+  "Describe the key, as key-event initargs, or return NIL for one without a name."
+  (let* ((state (xkb-state xkb)) (code (+ keycode 8)) (names (xkb-modifier-names xkb))
+         (mask (xkb-real-modifiers state))
+         (group (%xkb-serialize-layout state +xkb-effective-layout+)))
+    (lispterm.display::key-description
+     code (logtest mask (lispterm.display::chord-mask names))
+     (lambda (level)
+       (ecase level
+         (:plain (xkb-keysym xkb code group 0))
+         (:locked (xkb-keysym xkb code group
+                    (logand mask (lispterm.display::modifiers-mask '(:num-lock) names))))
+         (:shifted (xkb-keysym xkb code group 1))
+         (:typed (xkb-keysym xkb code group
+                   (logandc2 mask (lispterm.display::chord-mask names))))
+         (:base (xkb-keysym xkb code 0 0)))))))
+(defun key-pressed (state keycode)
+  "Send a press, or a repeat for a key that is already down."
+  (let* ((xkb (wayland-state-xkb state)) (description (and xkb (xkb-normalized-key xkb keycode))))
+    (when description
+      (lispterm.trace:trace-event :key-emit)
+      (multiple-value-bind (action modifiers held)
+          (lispterm.display::press-key (wayland-state-held-keys state) keycode
+                                       (getf description :key) (xkb-modifiers xkb))
+        (setf (wayland-state-held-keys state) held)
+        (apply #'protocol-emit state :key :action action :modifiers modifiers description)))))
+(defun key-released (state keycode)
+  (let ((xkb (wayland-state-xkb state)))
+    (when xkb
+      (multiple-value-bind (entry modifiers held)
+          (lispterm.display::release-key (wayland-state-held-keys state) keycode (xkb-modifiers xkb))
+        (setf (wayland-state-held-keys state) held)
+        (when entry
+          (apply #'protocol-emit state :key :action :release :modifiers modifiers
+                 :key (lispterm.display::held-key-key entry) :text nil
+                 (xkb-normalized-key xkb keycode)))))))
 (defun keyboard-event (state opcode payload)
   (when (member opcode '(1 3))
     (setf (wayland-state-input-serial state) (bytes-u32 payload 0)))
@@ -129,7 +169,8 @@
                (setf (wayland-state-xkb state) new))
              (%close fd))))
     (1 (protocol-emit state :focus :focused-p t))
-    (2 (setf (wayland-state-repeat-key state) nil)
+    (2 (setf (wayland-state-repeat-key state) nil
+             (wayland-state-held-keys state) nil)
        (protocol-emit state :focus :focused-p nil))
     (3 (let ((key (bytes-u32 payload 8)) (pressed (bytes-u32 payload 12)))
          ;; Metadata only: the compositor's event time and the state, never the key.
@@ -137,7 +178,7 @@
            :pressed (= pressed 1))
          (if (= pressed 1)
              (progn
-               (emit-key state key)
+               (key-pressed state key)
                (when (and (wayland-state-xkb state) (> (wayland-state-repeat-rate state) 0)
                           (= 1 (%xkb-key-repeats (xkb-keymap (wayland-state-xkb state)) (+ key 8))))
                  (setf (wayland-state-repeat-key state) key
@@ -145,8 +186,10 @@
                        (+ (get-internal-real-time)
                           (round (* (/ (wayland-state-repeat-delay state) 1000)
                                     internal-time-units-per-second))))))
-             (when (eql key (wayland-state-repeat-key state))
-               (setf (wayland-state-repeat-key state) nil)))))
+             (progn
+               (when (eql key (wayland-state-repeat-key state))
+                 (setf (wayland-state-repeat-key state) nil))
+               (key-released state key)))))
     (4 (when (wayland-state-xkb state)
          (%xkb-update-mask (xkb-state (wayland-state-xkb state))
                            (bytes-u32 payload 4) (bytes-u32 payload 8) (bytes-u32 payload 12)
@@ -157,7 +200,7 @@
   ;; At most one repeat per poll, avoiding unbounded catch-up after a stalled host.
   (when (and (wayland-state-repeat-key state) (> (wayland-state-repeat-rate state) 0)
              (>= (get-internal-real-time) (wayland-state-repeat-at state)))
-    (emit-key state (wayland-state-repeat-key state))
+    (key-pressed state (wayland-state-repeat-key state))
     (setf (wayland-state-repeat-at state)
           (+ (get-internal-real-time)
              (round (/ internal-time-units-per-second (wayland-state-repeat-rate state)))))))
