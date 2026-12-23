@@ -114,6 +114,7 @@
   (active-g :g0 :type (member :g0 :g1 :g2 :g3))
   (national-charsets nil :type boolean)
   (soft-charsets (make-hash-table :test 'equal) :type hash-table)
+  (graphics (make-graphics-store) :type graphics-store)
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
   (cur-ul-color 0 :type (unsigned-byte 25))

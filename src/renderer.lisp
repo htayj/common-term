@@ -1,6 +1,12 @@
 ;;;; The renderer is an ordinary function, called afresh each frame.
 (in-package #:lispterm)
 
+(defun screen-cell-image (cell)
+  (multiple-value-bind (pixels width height x y below-text) (lispterm.engine:cell-image cell)
+    (when pixels
+      (ltd:make-cell-image :pixels pixels :width width :height height :x x :y y
+                           :below-text below-text))))
+
 (defun shown-line (screen offset row)
   "The line in ROW of a view scrolled back by OFFSET, or NIL for the live row."
   (when (plusp offset)
@@ -26,16 +32,19 @@
             (highlighted-columns (+ top row) highlight-start highlight-end)
           (dotimes (column (array-dimension grid 1))
             (let ((cell (if line (lispterm.engine:text-line-cell line column)
-                            (lispterm.engine:cell-at screen row column))))
+                            (lispterm.engine:cell-at screen row column)))
+                  (highlighted (and (<= from column) (< column to))))
               (setf (aref grid row column)
                     (ltd:make-cell :char (lispterm.engine:cell-character cell)
                       :combining (lispterm.engine:cell-combining cell)
                       :glyph (lispterm.engine:cell-glyph cell)
+                      ;; A picture would hide the inversion, so highlighted cells show none.
+                      :image (unless highlighted (screen-cell-image cell))
                       :width (lispterm.engine:cell-width cell)
                       :fg (lispterm.engine:cell-foreground cell screen)
                       :bg (lispterm.engine:cell-background cell screen)
                       :bold (lispterm.engine:cell-bold-p cell)
-                      :inverse (not (eq (and (<= from column) (< column to))
+                      :inverse (not (eq highlighted
                                         (and (lispterm.engine:cell-inverse-p cell) t)))
                       :underline (lispterm.engine:cell-underline-p cell)
                       :blink (lispterm.engine:cell-blink-p cell)

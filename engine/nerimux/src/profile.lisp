@@ -73,6 +73,8 @@
    #:profile-british-set-needs-national-mode
    #:profile-national-mode-resets-charsets
    #:profile-norwegian-danish-set
+   #:profile-kitty-graphics
+   #:profile-allow-graphics-file-transmission
    #:profile-erase-display-saves-screen
    #:profile-scrollback-keys
    #:profile-scroll-on-key
@@ -295,6 +297,13 @@
   (norwegian-danish-set (:member :vt220 :vt320) :vt220
    "Which Norwegian/Danish set to use: that of the VT220 and xterm, or the later one
     that keeps the ASCII @ ^ ` and ~.")
+  (kitty-graphics :boolean t
+   "Whether the kitty graphics protocol is honoured.  When it is not, its
+    commands are consumed without effect or answer.")
+  (allow-graphics-file-transmission :boolean nil
+   "Whether a graphics command may name a local file to read the picture from.
+    Any program or remote host whose output reaches the terminal could then have
+    files read, so it is off.")
   (erase-display-saves-screen :boolean nil
    "Whether ED 2 adds the screen it erases to the scrollback (xterm cdXtraScroll).")
   (scrollback-keys :boolean t
@@ -436,7 +445,7 @@
   :decscusr-default-report 1
   :soft-reset-autowrap t
   :british-set-needs-national-mode t
-  :legacy-text-chords :xterm
+  :legacy-text-chords :xterm :kitty-graphics nil
   :scroll-on-key nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
@@ -444,43 +453,43 @@
 (define-terminal-profile :vt100
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm)
+  :legacy-text-chords :xterm :kitty-graphics nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")
