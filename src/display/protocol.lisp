@@ -28,7 +28,7 @@
   (process-id (sb-unix:unix-getpid))
   (columns 80) (rows 24) (width 0) (height 0) (open-p nil)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
-  (cleanup-pending-p nil)
+  (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (reverse-screen nil) (blink-phase t))
 
 (defgeneric backend-open (backend display))
@@ -231,7 +231,40 @@ Backend cleanup must be retryable and retain unfinished resource ownership."
   (when (display-open-p display)
     ;; The backend owns its readiness timeout and reports transport failures.
     ;; Do not interrupt a healthy read because the owner was descheduled.
-    (backend-poll (display-backend display) display timeout)))
+    (append (shiftf (display-unavailable-reads display) nil)
+            (backend-poll (display-backend display) display timeout))))
+
+(defconstant +selection-limit+ 240000
+  "Most octets of text moved in or out of a desktop selection. It fits one X11
+property without the BIG-REQUESTS extension.")
+
+(defgeneric backend-set-selection (backend display selection text)
+  (:documentation "Claim SELECTION, :clipboard or :primary, with the contents TEXT.
+A SELECTION-LOST-EVENT follows when another client takes it over."))
+(defmethod backend-set-selection (backend display selection text)
+  (declare (ignore backend display selection text))
+  nil)
+(defgeneric backend-request-selection (backend display selection token)
+  (:documentation "Start reading SELECTION. Return true if a SELECTION-EVENT with
+TOKEN will follow, or NIL when the selection cannot be read."))
+(defmethod backend-request-selection (backend display selection token)
+  (declare (ignore backend display selection token))
+  nil)
+
+(defun set-selection (display selection text)
+  (assert-owner display)
+  (when (display-open-p display)
+    (backend-set-selection (display-backend display) display selection text)))
+
+(defun request-selection (display selection token)
+  "Every request is answered by one SELECTION-EVENT, whose text is NIL when
+SELECTION has none."
+  (assert-owner display)
+  (unless (and (display-open-p display)
+               (backend-request-selection (display-backend display) display selection token))
+    (setf (display-unavailable-reads display)
+          (append (display-unavailable-reads display)
+                  (list (make-selection-event :token token))))))
 
 (defun present (display)
   (assert-owner display)
