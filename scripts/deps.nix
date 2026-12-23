@@ -11,7 +11,7 @@ in pkgs.symlinkJoin {
   name = if verification then "lispterm-test-tools" else "lispterm-runtime";
   paths = [ lisp pkgs.terminus_font pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
     ++ pkgs.lib.optionals verification (with pkgs; [
-      xorg.xorgserver xorg.xdpyinfo xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
+      xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
       bash coreutils git util-linux procps jq
     ]);
   # Stable runtime paths consumed by scripts/sbcl, independent of store hashes.
