@@ -94,9 +94,9 @@
   (sb-sys:without-interrupts
     (unless (renderer-closed r)
       (renderer-owner r)
+      (picture-layer-release (renderer-pictures r) :program-too t)
       ;; Check and release each owned name atomically with respect to Lisp
       ;; interruption. Failed deletions retain their handle for a cleanup retry.
-      (picture-layer-release (renderer-pictures r) :program-too t)
       (macrolet ((release (accessor function)
                    `(progn (renderer-delete-name #',function (,accessor r))
                            (setf (,accessor r) 0))))
