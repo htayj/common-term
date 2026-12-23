@@ -13,25 +13,37 @@
   (when (and raw-sequence (%notification-command-p command))
     (screen-record-notification screen raw-sequence body)))
 
+(defun %osc52-text (data)
+  "The text DATA encodes, with or without its padding.  Data that is not Base64
+   clears the selection, so it is the empty text; Base64 that is not UTF-8 is
+   NIL."
+  (let* ((digits (string-right-trim "=" data))
+         (excess (mod (length digits) 4)))
+    (if (and (/= excess 1)
+             (every (lambda (char) (%alphabet-index +base64-alphabet+ char)) digits))
+        (handler-case (lispterm.engine.compat:octets-to-string
+                       (%base64-decode
+                        (format nil "~A~[~;~;==~;=~]" digits excess))
+                       :encoding :utf-8)
+          (lispterm.engine.compat:decode-error ()
+            nil))
+        "")))
+
 (defun %handle-osc-52 (text &optional screen)
-  "Handle OSC 52 clipboard write: decode Base64 payload and call *osc52-handler*
-   with the decoded text.  The built-in pass-through also needs SCREEN, whose
-   clipboard queue it fills."
-  (let* ((inner-semi (position #\; text))
-         (payload-data (and inner-semi (subseq text (1+ inner-semi)))))
-    (when (and payload-data (string/= payload-data "?"))
-      (let* ((decoded-bytes (and payload-data (%base64-decode payload-data)))
-             (decoded-text
-              (and decoded-bytes
-                   (handler-case (lispterm.engine.compat:octets-to-string decoded-bytes
-                                                                :encoding
-                                                                :utf-8)
-                     (lispterm.engine.compat:decode-error ()
-                       nil)))))
-        (when (and decoded-text *osc52-handler*)
-          (if (eq *osc52-handler* #'%osc52-inbound-passthrough)
-              (when screen (%osc52-inbound-passthrough screen decoded-text))
-              (funcall *osc52-handler* decoded-text)))))))
+  "Handle OSC 52, Pc ; Pd: read the selection when Pd is ?, and otherwise call
+   *osc52-handler* with the decoded text.  The built-in pass-through also needs
+   SCREEN and the selectors."
+  (let ((inner-semi (position #\; text)))
+    (when inner-semi
+      (let ((selectors (%osc52-selectors (subseq text 0 inner-semi)))
+            (data (subseq text (1+ inner-semi))))
+        (if (string= data "?")
+            (when screen (%osc52-read screen selectors))
+            (let ((decoded-text (%osc52-text data)))
+              (when (and decoded-text *osc52-handler*)
+                (if (eq *osc52-handler* #'%osc52-inbound-passthrough)
+                    (when screen (%osc52-inbound-passthrough screen decoded-text selectors))
+                    (funcall *osc52-handler* decoded-text)))))))))
 
 (defun %handle-osc-133 (screen body)
   "OSC 133 (shell integration / semantic prompts)."

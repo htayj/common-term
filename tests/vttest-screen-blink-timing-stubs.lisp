@@ -4,11 +4,13 @@
   (:export #:display-geometry-request #:geometry-current-p #:draw-frame #:present
            #:set-cursor #:set-title #:make-cell #:focus-event #:focus-event-focused-p
            #:key-event #:key-event-bytes #:paste-event #:paste-event-text #:resize-event
+           #:selection-event #:selection-event-token #:selection-event-text
+           #:selection-lost-event #:selection-lost-event-selection
            #:resize-event-columns #:resize-event-rows #:text-event #:text-event-text))
 (defpackage #:lispterm.pty (:use #:cl)
   (:export #:process-poll #:pty-process #:pty-read #:pty-resize #:pty-window-size #:pty-write))
 (defpackage #:nerimux/terminal/types (:use #:cl)
-  (:export #:screen-focus-events #:screen-geometry-generation))
+  (:export #:screen-focus-events #:screen-geometry-columns #:screen-geometry-generation))
 (defpackage #:nerimux/terminal (:use #:cl)
   (:export #:screen-app-cursor-keys #:screen-app-keypad #:screen-bracketed-paste
            #:screen-clipboard-queue #:screen-notification-queue #:screen-passthrough-queue
@@ -36,6 +38,7 @@
          (lispterm.engine:cursor-row (s) 0) (lispterm.engine:cursor-column (s) (fake-cursor s))
          (lispterm.engine:reverse-screen-p (s) nil) (lispterm.engine:dirty-p (s) (fake-dirty s))
          (lispterm.engine:clear-damage (s) (setf (fake-dirty s) nil))
+         (lispterm.engine:synchronized-output-p (s) nil)
          (nerimux/terminal:screen-cursor-visible (s) t) (nerimux/terminal:screen-title (s) nil)
          (ltd:display-geometry-request (d) nil) (ltd:set-title (d title) nil)
          (ltd:make-cell (&rest r) r) (ltd:present (d) nil) (ltd:set-cursor (d r c &key visible) nil)

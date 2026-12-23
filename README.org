@@ -60,6 +60,8 @@ tests/verify.sh deps
 tests/verify.sh unit
 tests/verify.sh x11
 tests/verify.sh wayland
+tests/verify.sh modern-modes x11
+tests/verify.sh modern-modes wayland
 tests/verify.sh same-heap wayland
 tests/verify.sh active-image x11
 tests/verify.sh recovery

@@ -112,6 +112,10 @@
         (lispterm.trace:trace-event :key-emit)
         (apply #'protocol-emit state :key key)))))
 (defun keyboard-event (state opcode payload)
+  (when (member opcode '(1 3))
+    (setf (wayland-state-input-serial state) (bytes-u32 payload 0)))
+  (when (member opcode '(1 2))
+    (setf (wayland-state-focused-p state) (= opcode 1)))
   (case opcode
     ;; Keep ancillary ownership in the wire queue until the payload is valid.
     (0 (unless (= (length payload) 8) (wire-error "invalid keymap payload" nil))

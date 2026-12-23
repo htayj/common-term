@@ -13,6 +13,7 @@
   (configured-p nil) (closed-p nil) (frame-pending-p nil)
   (buffers nil) (generation 0) (event-sink (constantly nil))
   (resize-sink (constantly nil)) (redraw-p t) xkb
+  input-serial (focused-p nil) clipboard-device primary-device (transfers nil)
   (repeat-rate 25) (repeat-delay 600) repeat-key repeat-at
   (title "common-term") (app-id "org.autolith.common-term"))
 (defun protocol-pump (state &optional (timeout 0))

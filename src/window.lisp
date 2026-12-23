@@ -53,7 +53,27 @@
                       (getf (ltd:backend-metrics backend display) :buffer-scale))
                     1)))
     (setf (session-cell-width session) (and font (* (ltd:font-width font) scale))
-          (session-cell-height session) (and font (* (ltd:font-height font) scale)))))
+          (session-cell-height session) (and font (* (ltd:font-height font) scale)))
+    (lispterm.engine:set-cell-pixels (session-screen session) (session-cell-width session)
+                                     (session-cell-height session))))
+
+(defun window-serve-selections (host display)
+  "Carry out the selection claims and reads the application asked for."
+  (let* ((session (host-session host))
+         (requests (sb-thread:with-mutex ((session-lock session))
+                     (lispterm.engine:take-selection-requests (session-screen session)))))
+    (dolist (request requests)
+      (destructuring-bind (operation selection argument) request
+        (ecase operation
+          (:write (ltd:set-selection display selection argument))
+          (:read (ltd:request-selection display selection argument)))))))
+
+(defun session-forget-selections (session)
+  "Closing the window gives up its selections. Call under SESSION-LOCK."
+  (let ((screen (session-screen session)))
+    (dolist (selection '(:clipboard :primary))
+      (lispterm.engine:release-selection screen selection))
+    (lispterm.engine:discard-selection-reads screen)))
 
 (defun window-close (host)
   ;; Retain the handle on close failure, so checkpoint quiesce cannot silently
@@ -62,7 +82,9 @@
     (window-release-x11-grid (host-session host))
     (let ((session (host-session host)))
       (sb-thread:with-mutex ((session-lock session))
-        (setf (session-cell-width session) nil (session-cell-height session) nil)))
+        (session-forget-selections session)
+        (setf (session-cell-width session) nil (session-cell-height session) nil)
+        (lispterm.engine:set-cell-pixels (session-screen session) nil nil)))
     (handler-case (ltd:close-display (host-display host))
       (error (condition)
         (set-host-state host :detached)
@@ -99,6 +121,7 @@
       (let ((title (nerimux/terminal:screen-title screen)))
         (when (and title (plusp (length title)))
           (ltd:set-title (host-display host) (subseq title 0 (min 1024 (length title)))))
+        (lispterm.engine:discard-selection-reads screen)
         (setf (session-force-frame session) t
               (session-last-title session) (and title (copy-seq title)))))
     (sb-thread:with-mutex ((host-lock host))
@@ -114,6 +137,7 @@
             (when poll-p
               (lispterm.trace:trace-event :display-step)
               (window-geometry-intent host display)
+              (window-serve-selections host display)
               (let ((events (ltd:poll-events display :timeout 0)))
                 ;; Poll already applied native geometry. Read metrics before
                 ;; publishing a grid so all four fields change together.
@@ -135,7 +159,8 @@
               (when poll-p
                 ;; Font or output scale can change without a resize event.
                 (sb-thread:with-mutex ((session-lock session))
-                  (session-update-current-winsize session)))
+                  (session-update-current-winsize session)
+                  (session-report-size session)))
               (if (session-x11-grid session)
                   (progn
                     (when poll-p

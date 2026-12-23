@@ -116,6 +116,15 @@
    #:repair-wide-cells
    #:screen-origin-mode
    #:screen-focus-events
+   #:screen-synchronized-output
+   #:screen-synchronize-hook
+   #:screen-resize-notifications
+   #:screen-cell-pixel-width
+   #:screen-cell-pixel-height
+   #:report-screen-size
+   #:report-screen-size-change
+   #:screen-selections
+   #:screen-selection-requests
    #:screen-charset
    #:screen-g0-charset
    #:screen-g1-charset

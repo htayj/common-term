@@ -57,3 +57,25 @@
           (screen-dirty-p       screen) t)
     (%clear-all-line-wrapped screen)
     screen))
+
+(defun %screen-size-parameters (screen)
+  "Rows, columns, and the text area's pixel height and width, which are 0 while
+   the cell size is unknown."
+  (list (screen-height screen)
+        (screen-width screen)
+        (* (screen-height screen) (screen-cell-pixel-height screen))
+        (* (screen-width screen) (screen-cell-pixel-width screen))))
+
+(defun report-screen-size (screen)
+  "Queue the in-band size report of mode 2048."
+  (let ((size (%screen-size-parameters screen)))
+    (setf (screen-reported-size screen) size)
+    (screen-enqueue-reply screen (format nil "~C[48~{;~D~}t" #\Escape size))))
+
+(defun report-screen-size-change (screen)
+  "Queue a size report when mode 2048 is set and the size differs from the one
+   last reported.  The host calls this once a resize is complete, after the PTY
+   has its new window size."
+  (when (and (screen-resize-notifications screen)
+             (not (equal (screen-reported-size screen) (%screen-size-parameters screen))))
+    (report-screen-size screen)))
