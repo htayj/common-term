@@ -21,6 +21,10 @@
 
 (defstruct paste-event text)
 
+(defstruct selection-event token text)
+
+(defstruct selection-lost-event selection)
+
 (defun char-cell-width (char)
   (let ((c (char-code char)))
     (cond ((or (< c 32) (<= 768 c 879) (<= 65024 c 65039)) 0)

@@ -6,6 +6,10 @@
  #:palette-color #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-bytes
  #:text-event #:make-text-event #:text-event-text #:resize-event #:make-resize-event #:resize-event-columns #:resize-event-rows #:resize-event-width #:resize-event-height
  #:close-event #:make-close-event #:focus-event #:make-focus-event #:focus-event-focused-p #:paste-event #:make-paste-event #:paste-event-text
+ #:selection-event #:make-selection-event #:selection-event-token #:selection-event-text
+ #:selection-lost-event #:make-selection-lost-event #:selection-lost-event-selection
+ #:set-selection #:request-selection #:backend-set-selection #:backend-request-selection
+ #:+selection-limit+
  #:backend-open #:backend-close #:backend-poll #:backend-blit #:backend-set-title #:backend-metrics
   #:configure-authoritative-p
  #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
