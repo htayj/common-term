@@ -179,7 +179,7 @@
     (:file "egl") (:file "gles") (:file "gbm") (:file "context")
     (:file "shader-dsl") (:file "shaders")
     (:file "atlas") (:file "instances")
-    (:file "renderer") (:file "readback")))))
+    (:file "pictures") (:file "renderer") (:file "readback")))))
 
 (defsystem "lispterm/gpu-tests"
   :license "MIT" :depends-on ("lispterm/gpu" "lispterm") :serial t
@@ -187,7 +187,7 @@
     ((:file "registry") (:file "language-tests") (:file "delivery-tests")
      (:file "foundation-tests") (:file "fixture-tests")
      (:file "shader-tests") (:file "probe-tests") (:file "software-control-tests")
-     (:file "atlas-tests") (:file "offscreen-tests") (:file "evidence-tests")
+     (:file "atlas-tests") (:file "offscreen-tests") (:file "picture-tests") (:file "evidence-tests")
      (:file "native-tests") (:file "lifecycle-tests")
      (:file "direct-compositor") (:file "dmabuf-tests")
      (:file "dma-release-tests") (:file "first-resize-tests")))))

@@ -281,7 +281,7 @@ No driver operations are performed. Malformed programs signal SHADER-ERROR."
              (format stream "~A ~A ~A;~%" (ecase kind (:input "in") (:output "out") (:uniform "uniform"))
                      (shader-type-name type) (shader-name name)))))
       (with-output-to-string (stream)
-        (format stream "#version 300 es~%precision highp float;~%precision highp int;~%")
+        (format stream "#version 300 es~%precision highp float;~%precision highp int;~%precision highp sampler2D;~%")
         (proper form)
         (let* ((body (cddr form)) (main (car (last body))))
           (unless (and (consp main) (eq (car main) :main)) (shader-invalid main "Missing final main block"))

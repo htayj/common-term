@@ -39,6 +39,7 @@
    (pack-changed :initform (make-hash-table) :reader renderer-pack-changed)
    ;; Record indices whose staged bytes await an acknowledged upload.
    (pack-dirty :initform (make-hash-table) :reader renderer-pack-dirty)
+   (pictures :initform (make-instance 'picture-layer) :reader renderer-pictures)
    (metrics :initform (make-hash-table) :reader renderer-counters)))
 
 (defun renderer-owner (r)
@@ -95,6 +96,7 @@
       (renderer-owner r)
       ;; Check and release each owned name atomically with respect to Lisp
       ;; interruption. Failed deletions retain their handle for a cleanup retry.
+      (picture-layer-release (renderer-pictures r) :program-too t)
       (macrolet ((release (accessor function)
                    `(progn (renderer-delete-name #',function (,accessor r))
                            (setf (,accessor r) 0))))
@@ -177,6 +179,7 @@
               (renderer-octets r) nil (renderer-octets-unknown r) nil (renderer-dirty r) t)
         (clrhash (renderer-cells r)) (clrhash (renderer-cell-index r))
         (clrhash (renderer-remainders r))
+        (picture-layer-reset (renderer-pictures r))
         (renderer-reset-pack r)
         (renderer-count r :generations))))
   r)
@@ -283,9 +286,11 @@ Return the removed position keys and the clipped (key . cell) pieces created."
      candidates)
     (dolist (position remove)
       (renderer-index-cell r position (gethash position (renderer-cells r)) t)
-      (remhash position (renderer-cells r)))
+      (remhash position (renderer-cells r))
+      (picture-layer-forget-cell (renderer-pictures r) position))
     (dolist (piece pieces)
       (setf (gethash (car piece) (renderer-cells r)) (cdr piece))
+      (picture-layer-note-cell (renderer-pictures r) (car piece) (cdr piece))
       (renderer-index-cell r (car piece) (cdr piece)))
     (values remove pieces)))
 
@@ -310,10 +315,10 @@ Return the removed position keys and the clipped (key . cell) pieces created."
           (renderer-invalidate-pack r)))))
 
 (defgeneric renderer-write-cell (renderer column row &key glyph-key mask foreground background
-                                                         bold underline hidden span line-size cursor))
+                                                         bold underline hidden span line-size cursor picture))
 (defmethod renderer-write-cell ((r gpu-renderer) column row
                                 &key glyph-key mask (foreground 0) (background 0)
-                                  bold underline hidden (span 1) (line-size :single) cursor)
+                                  bold underline hidden (span 1) (line-size :single) cursor picture)
   (renderer-owner r)
   (let* ((scale (if (eq line-size :single) 1 2))
          (columns (max 1 (floor (renderer-width r) (renderer-cw r))))
@@ -327,6 +332,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
                            :bold bold :underline underline :hidden hidden :span span :line-size line-size
                            :cursor cursor)
     (checked-mask (renderer-atlas r) mask)
+    (checked-picture picture line-size)
     (unless (and (eql (second key) bold) (= (third key) span))
       (error "Glyph key bold/span disagree with instance"))
     ;; Subtract new cell coverage from retained background strips. Pixels outside
@@ -346,7 +352,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
            (old (gethash position (renderer-cells r)))
            (cell (list :key key :mask (copy-seq mask) :foreground foreground :background background
                        :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                       :cursor cursor :rectangle (list left top right bottom)))
+                       :cursor cursor :picture picture :rectangle (list left top right bottom)))
            (preserved nil))
       ;; The packed layout survives only a write replacing exactly one whole cell
       ;; at its own position. A clipped fragment can share that key, so the old
@@ -355,6 +361,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
       (unwind-protect
            (multiple-value-bind (removed pieces) (renderer-subtract-cells r left top right bottom)
              (setf (gethash position (renderer-cells r)) cell)
+             (picture-layer-note-cell (renderer-pictures r) position cell)
              (renderer-index-cell r position cell)
              (setf preserved (and old (not (getf old :clipped)) (null pieces)
                                   (equal removed (list position)))))
@@ -632,6 +639,7 @@ acknowledge."
                                                     (cffi:make-pointer (+ (* index 32) (* attribute 16)))))
                        (draw n))
               (when (plusp count) (draw count)))))
+      (picture-layer-draw r (renderer-pictures r))
       (gl-enable #x0C11)
       (maphash (lambda (rectangle color)
                  (destructuring-bind (x y width height) rectangle
