@@ -97,6 +97,7 @@
    #:screen-copy-offset
    #:screen-scrollback
    #:screen-scrollback-wrapped
+   #:screen-scrollback-sizes
    #:screen-prompt-marks
    #:screen-history-trimmed
    #:screen-line-sizes

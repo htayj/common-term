@@ -39,6 +39,7 @@
   (copy-offset  0    :type fixnum)
   (scrollback   nil  :type list)
   (scrollback-wrapped nil :type list)
+  (scrollback-sizes nil :type list)
   (prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
