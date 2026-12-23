@@ -15,6 +15,7 @@
     (case kind
       (:key (apply #'lispterm.display:make-key-event args))
       (:focus (apply #'lispterm.display:make-focus-event args))
+      (:mouse (apply #'lispterm.display:make-mouse-event args))
       (:close (lispterm.display:make-close-event))
       (:resize (let ((font (lispterm.display:display-font display)))
                  (apply #'lispterm.display:make-resize-event

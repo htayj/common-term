@@ -27,6 +27,7 @@
                (:file "modes-alt-screen")
                (:file "modes-registry")
                (:file "modes-dec-pm-definitions")
+               (:file "mouse")
                (:file "modes-cursor-save")
                (:file "modes-reset")
                (:file "modes-charset-definitions")
@@ -77,7 +78,7 @@
  :components ((:file "src/display/x11")))
 (defsystem "lispterm/display-wayland" :depends-on ("lispterm/display" "cffi")
  :serial t :components ((:file "src/display/wayland-wire") (:file "src/display/wayland-protocol")
-                       (:file "src/display/wayland-shm") (:file "src/display/xkb")
+                       (:file "src/display/wayland-shm") (:file "src/display/xkb") (:file "src/display/wayland-pointer")
                         (:file "src/display/wayland") (:file "src/gpu/dmabuf")))
 
 (defsystem "lispterm/launcher" :depends-on ("lispterm")
@@ -144,6 +145,7 @@
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
 (:file "profile-tests")
+(:file "mouse-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

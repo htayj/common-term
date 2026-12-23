@@ -114,6 +114,15 @@
                  (convert-primary state paste xclhb:+atom--string+)
                  (finish-primary-paste state)))))))
 
+(defun semantic-modifiers (state)
+  (loop for (bit name) in '((0 :shift) (2 :control) (3 :alt) (6 :super))
+        when (logbitp bit state)
+          collect name))
+
+(defun queue-mouse-event (display action button x y state)
+  (queue-event display (make-mouse-event :action action :button button :x x :y y
+                                         :modifiers (semantic-modifiers state))))
+
 (defun dispatch-key (display event)
   (let* ((state (display-backend-state display)) (client (x-state-client state)))
     (if (x-state-refreshing state)
@@ -121,10 +130,7 @@
         (let* ((modifiers (xclhb:key-press-event-state event))
                (key (translate-key client (xclhb:key-press-event-detail event) modifiers)))
           (when key
-            (let ((semantic-modifiers
-                    (loop for (bit name) in '((0 :shift) (2 :control) (3 :alt) (6 :super))
-                          when (logbitp bit modifiers)
-                          collect name)))
+            (let ((semantic-modifiers (semantic-modifiers modifiers)))
               (if (and (eq key :insert) (equal semantic-modifiers '(:shift)))
                   (request-primary-paste state (xclhb:key-press-event-time event))
                   (queue-event display
@@ -189,7 +195,10 @@
     (apply #'xclhb:create-window c depth win (xclhb:screen-root screen) 0 0 (display-width d)
            (display-height d) 0 1 (xclhb:screen-root-visual screen) (ash 1 11)
            (append (make-list 11 :initial-element 0)
-                   (list (logior 1 (ash 1 15) (ash 1 17) (ash 1 21)))
+                   (list (logior 1 (ash 1 xclhb:+event-mask--button-press+)
+                                 (ash 1 xclhb:+event-mask--button-release+)
+                                 (ash 1 xclhb:+event-mask--pointer-motion+)
+                                 (ash 1 15) (ash 1 17) (ash 1 21)))
                    (make-list 3 :initial-element 0)))
     (apply #'xclhb:create-gc c gc win 0 (make-list 23 :initial-element 0))
     (xclhb:set-keycode-keysym-table c)
@@ -197,6 +206,21 @@
           (x-state-utf8-string state) (atom-id c "UTF8_STRING"))
     (xclhb:set-event-handler c 31 (lambda (e) (selection-notify d e)))
     (xclhb:set-event-handler c 2 (lambda (e) (dispatch-key d e)))
+    (xclhb:set-event-handler c 4
+      (lambda (e)
+        (queue-mouse-event d :press (xclhb:button-press-event-detail e)
+                           (xclhb:button-press-event-event-x e) (xclhb:button-press-event-event-y e)
+                           (xclhb:button-press-event-state e))))
+    (xclhb:set-event-handler c 5
+      (lambda (e)
+        (queue-mouse-event d :release (xclhb:button-release-event-detail e)
+                           (xclhb:button-release-event-event-x e) (xclhb:button-release-event-event-y e)
+                           (xclhb:button-release-event-state e))))
+    (xclhb:set-event-handler c 6
+      (lambda (e)
+        (queue-mouse-event d :motion nil
+                           (xclhb:motion-notify-event-event-x e) (xclhb:motion-notify-event-event-y e)
+                           (xclhb:motion-notify-event-state e))))
     (xclhb:set-event-handler c 12
                              (lambda (e)
                                (declare (ignore e))
