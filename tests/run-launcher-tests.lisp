@@ -62,6 +62,32 @@
            (and (eq (getf options :backend) :wayland)
                 (equal (getf options :window-class) "ct-custom")))
     (check :child-class-argument-passthrough (equal argv '("cmd" "--class" "child"))))
+  (check :no-profile-option-by-default
+         (null (getf (lispterm::launcher-options nil) :profile)))
+  (let ((profile (getf (lispterm::launcher-options
+                        (list "--profile" "vt220" "--set" "c1-transmission=8bit"
+                              "--set" "disallowed-window-ops=none"))
+                       :profile)))
+    (check :profile-option-selects-a-named-profile
+           (= 220 (lispterm.engine:profile-setting profile :terminal-id)))
+    (check :set-option-overrides-profile-settings
+           (and (eq :8bit (lispterm.engine:profile-setting profile :c1-transmission))
+                (null (lispterm.engine:profile-setting profile :disallowed-window-ops)))))
+  (check :terminal-id-option-overrides-the-default-profile
+         (= 520 (lispterm.engine:profile-setting
+                 (getf (lispterm::launcher-options (list "--terminal-id" "520")) :profile)
+                 :terminal-id)))
+  (dolist (arguments '(("--profile" "vt999") ("--set" "terminal-id") ("--set" "no-such=1")
+                       ("--set" "terminal-id=421") ("--profile")
+                       ("--profile" "vt220" "--set" "operating-level=64")))
+    (check (list :rejects arguments)
+           (handler-case (progn (lispterm::launcher-options arguments) nil)
+             (error () t))))
+  (check :help-lists-profiles-and-settings
+         (let ((text (with-output-to-string (*standard-output*)
+                       (lispterm::launcher-options (list "--help")))))
+           (and (search "--profile" text) (search "vt525" text)
+                (search "decrqss-valid-flag" text))))
   (check :missing-window-class-value
          (handler-case (progn (lispterm::launcher-options (list "--class")) nil)
            (error () t)))
