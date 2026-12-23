@@ -52,10 +52,11 @@
   (let* ((cap +max-scrollback-lines+)
          (len (length (screen-scrollback screen))))
     (when (> len cap)
-      (let ((tail (nthcdr (1- cap) (screen-scrollback screen))))
-        (when tail (setf (cdr tail) nil)))
-      (let ((wtail (nthcdr (1- cap) (screen-scrollback-wrapped screen))))
-        (when wtail (setf (cdr wtail) nil)))
+      (dolist (rows (list (screen-scrollback screen)
+                          (screen-scrollback-wrapped screen)
+                          (screen-scrollback-sizes screen)))
+        (let ((tail (nthcdr (1- cap) rows)))
+          (when tail (setf (cdr tail) nil))))
       (incf (screen-history-trimmed screen) (- len cap))
       (setf (screen-prompt-marks screen)
             (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
@@ -70,6 +71,7 @@
     (dotimes (col w) (setf (aref saved col) (screen-cell screen col row)))
     (push saved (screen-scrollback screen))
     (push (%line-wrapped-p screen row) (screen-scrollback-wrapped screen))
+    (push (gethash row (screen-line-sizes screen)) (screen-scrollback-sizes screen))
     (trim-scroll-history screen)))
 
 (defun scroll-screen-to-history (screen)
@@ -109,6 +111,7 @@
   (incf (screen-history-trimmed screen) (length (screen-scrollback screen)))
   (setf (screen-scrollback screen) nil
         (screen-scrollback-wrapped screen) nil
+        (screen-scrollback-sizes screen) nil
         (screen-prompt-marks screen) (delete-if
                                       (lambda (m)
                                         (< m (screen-history-trimmed screen)))
@@ -131,6 +134,7 @@
               do (%copy-row screen (+ y need) y))
         (loop for y from (1- need) downto 0
               do (pop (screen-scrollback-wrapped screen))
+                 (pop (screen-scrollback-sizes screen))
                  (let ((saved (pop (screen-scrollback screen))))
                    (if saved
                        (dotimes (col w)

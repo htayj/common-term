@@ -37,3 +37,50 @@
     (if (< row offset)
         (%scrollback-cell screen col (- offset row))
         (%live-grid-cell screen col (- row offset)))))
+
+;;; Numbered lines. A line keeps its number while it scrolls from the grid into
+;;; the scrollback, so a number names the same text until the line is dropped.
+
+(defstruct (text-line (:constructor %make-text-line (cells size wrapped-p)))
+  "One line of the scrollback or the grid.  SIZE is its entry in
+   SCREEN-LINE-SIZES, and WRAPPED-P says that its text continues on the next line."
+  (cells #() :type simple-vector :read-only t)
+  (size nil :read-only t)
+  (wrapped-p nil :read-only t))
+
+(defun screen-first-line (screen)
+  "The number of the oldest line kept.  The alternate screen has no scrollback."
+  (if (screen-alt-cells screen)
+      (screen-top-line screen)
+      (screen-history-trimmed screen)))
+
+(defun screen-top-line (screen)
+  "The number of the line in the top row of the grid."
+  (+ (screen-history-trimmed screen) (length (screen-scrollback screen))))
+
+(defun screen-text-line (screen line)
+  "The TEXT-LINE numbered LINE, or NIL when there is none."
+  (let* ((width (screen-width screen))
+         (row (- line (screen-top-line screen))))
+    (cond ((or (< line (screen-first-line screen)) (>= row (screen-height screen))) nil)
+          ((minusp row)
+           (let ((age (- -1 row)))
+             (%make-text-line (nth age (screen-scrollback screen))
+                              (nth age (screen-scrollback-sizes screen))
+                              (nth age (screen-scrollback-wrapped screen)))))
+          (t (%make-text-line (subseq (screen-cells screen) (* row width) (* (1+ row) width))
+                              (gethash row (screen-line-sizes screen))
+                              (%line-wrapped-p screen row))))))
+
+(defun text-line-cell (line column)
+  "The cell at COLUMN, blank beyond the width LINE was written at."
+  (if (< column (length (text-line-cells line)))
+      (aref (text-line-cells line) column)
+      *display-blank-cell*))
+
+(defun text-line-last-column (line)
+  "The last column of LINE a character was written to, or -1."
+  (or (position-if (lambda (cell)
+                     (or (logtest +mark-occupied+ (cell-marks cell)) (zerop (cell-width cell))))
+                   (text-line-cells line) :from-end t)
+      -1))
