@@ -19,6 +19,7 @@
       (let ((wiped (copy-cell cell)))
         (setf (cell-char wiped) #\Space
               (cell-combining wiped) nil
+              (cell-glyph wiped) nil
               (cell-hyperlink wiped) nil
               (cell-width wiped) 1)
         wiped)
@@ -157,9 +158,9 @@
 
 (defun %fill-character (screen code)
   "The character DECFRA fills with for CODE, read through the character set in
-   use, or NIL when CODE names no fill character."
+   use, and its downloaded glyph, or NIL when CODE names no fill character."
   (let ((ch (safe-code-char (if (zerop code) 32 code))))
-    (cond ((<= code 126) (unless (< 0 code 32) (%charset-char (screen-charset screen) ch)))
+    (cond ((<= code 126) (unless (< 0 code 32) (%charset-char screen (screen-charset screen) ch)))
           ((< code 160) nil)
           ((= (char-width ch) 1) ch))))
 
@@ -169,9 +170,9 @@
    Uses the current SGR pen for fg/bg/attrs and the current protection."
   (multiple-value-bind (t0 l0 b0 r0)
       (%rect-bounds screen top1 left1 bottom1 right1)
-    (let ((ch (%fill-character screen char-code)))
+    (multiple-value-bind (ch glyph) (%fill-character screen char-code)
       (when (and ch (<= t0 b0) (<= l0 r0))
-        (let ((cell (%pen-cell screen ch 1)))
+        (let ((cell (%pen-cell screen ch 1 glyph)))
           (setf (cell-hyperlink cell) nil)
           (loop for y from t0 to b0
                 do (loop for x from l0 to r0

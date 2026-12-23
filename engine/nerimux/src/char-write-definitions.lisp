@@ -55,6 +55,34 @@ fact at compile time and is not retained at runtime."
                            (#\h #\␤ "newline (NL)")
                            (#\i #\␋ "vertical tab (VT)"))
 
+;; VT510 "National Replacement Character Sets"; the designators are those xterm takes.
+(defparameter *national-charsets*
+  '((:british "£" "#" "A")
+    (:dutch "£¾ĳ½|¨ƒ¼´" "#@[\\]{|}~" "4")
+    (:finnish "ÄÖÅÜéäöåü" "[\\]^`{|}~" "5" "C")
+    (:french "£à°ç§éùè¨" "#@[\\]{|}~" "R" "f")
+    (:french-canadian "àâçêîôéùèû" "@[\\]^`{|}~" "Q" "9")
+    (:german "§ÄÖÜäöüß" "@[\\]{|}~" "K")
+    (:italian "£§°çéùàòèì" "#@[\\]`{|}~" "Y")
+    (:norwegian-danish "ÄÆØÅÜäæøåü" "@[\\]^`{|}~" "`" "E" "6")
+    (:portuguese "ÃÇÕãçõ" "[\\]{|}" "%6")
+    (:spanish "£§¡Ñ¿°ñç" "#@[\\]{|}" "Z")
+    (:swedish "ÉÄÖÅÜéäöåü" "@[\\]^`{|}~" "7" "H")
+    (:swiss "ùàéçêîèôäöüû" "#@[\\]^_`{|}~" "="))
+  "Each national set as (NAME REPLACEMENTS REPLACED DESIGNATOR...).")
+
+(defun national-charset (designator)
+  "The name of the national set DESIGNATOR selects, or NIL."
+  (first (find designator *national-charsets*
+               :test (lambda (wanted entry) (member wanted (cdddr entry) :test #'string=)))))
+
+(defun %national-char (charset ch)
+  (destructuring-bind (&optional name (replacements "") (replaced "") &rest designators)
+      (assoc charset *national-charsets*)
+    (declare (ignore name designators))
+    (let ((index (position ch replaced)))
+      (if index (char replacements index) ch))))
+
 (defun %control-char-p (ch)
   "Return true when CH is a C0 or C1 control code point."
   (let ((codepoint (char-code ch)))

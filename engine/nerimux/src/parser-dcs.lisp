@@ -35,6 +35,11 @@
    "T when BUFFER begins with \"$q\" (DECRQSS request status string query)."
    36 113))
 
+(defun %dcs-decdld-p (buffer)
+  "T when BUFFER is a DECDLD request: numeric parameters and then \"{\"."
+  (let ((end (position-if-not (lambda (byte) (or (<= #x30 byte #x39) (= byte #x3B))) buffer)))
+    (and end (= (aref buffer end) #x7B))))
+
 (defun %hex-digit-16 (digit)
   "Return the numeric value of an ASCII hexadecimal digit DIGIT, or NIL."
   (let ((code (char-code digit)))
@@ -169,6 +174,7 @@
    - DCS passthrough (\"tmux;<inner>\")  → push <inner> onto the passthrough-queue.
    - XTGETTCAP (\"+q<hexcaps>\")         → enqueue capability replies (Tc/RGB/colors).
    - DECRQSS (\"$q<setting>\")           → enqueue a status-string reply (SGR/region/cursor).
+   - DECDLD (parameters, \"{\", a font)     → load a soft character set.
    - anything else (e.g. Sixel)          → discard."
   (cond
     ((%dcs-tmux-prefix-p buffer)
@@ -178,7 +184,10 @@
      (%handle-xtgettcap screen (map 'string #'code-char (subseq buffer 2))))
     ((%dcs-decrqss-prefix-p buffer)
      (screen-enqueue-reply
-      screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))))))
+      screen (%decrqss-reply screen (map 'string #'code-char (subseq buffer 2)))))
+    ((%dcs-decdld-p buffer)
+     (when (sequence-honoured-p screen :decdld)
+       (download-soft-charset screen (map 'string #'code-char buffer))))))
 
 (defun %dcs-accumulate (buffer byte)
   "Append BYTE to BUFFER unless the payload cap is reached (truncate silently)."
@@ -218,25 +227,24 @@
           (progn (%dcs-accumulate buf byte)
                  (make-dcs-k buf))))))
 
-(defun make-charset-designator-k (g)
-  "Return a CPS state that consumes one charset DESIGNATOR byte and designates
-   G (:g0 for ESC (, :g1 for ESC )) to the corresponding charset, then returns to
-   ground:
-     #x30 '0' → DEC special graphics (line-drawing)
-     #x41 'A' → British (US ASCII with # replaced by £)
-     #x42 'B' → US ASCII
+(defun make-charset-designator-k (g &optional (size 94) (intermediates ""))
+  "Return a CPS state that collects the designator of a character set of SIZE
+   characters, any intermediate characters and then a final one, and designates G
+   to that set:
+     '0' → DEC special graphics (line-drawing)
+     'A' → British (US ASCII with # replaced by £)
+     'B' → US ASCII
+     a national set, while DECNRCM is set, or one DECDLD loaded
      '1'/'2' (optional alternate ROMs), and other designators → ASCII fallback.
    Designating does NOT activate G1, that requires a SO (0x0E) locking shift."
   (lambda (screen byte)
     (declare (type screen screen)
              (type (unsigned-byte 8) byte))
-    (designate-charset screen
-                       g
-                       (case byte
-                         (#x30 :dec-graphics)
-                         (#x41 :british)
-                         (t :ascii)))
-    #'ground-state))
+    (let ((designator (concatenate 'string intermediates (string (code-char byte)))))
+      (cond ((<= #x20 byte #x2F)
+             (make-charset-designator-k g size designator))
+            (t (select-charset screen g designator size)
+               #'ground-state)))))
 
 (defun make-ignore-final-byte-k ()
   "Return a CPS state that consumes one trailing byte and returns to ground with

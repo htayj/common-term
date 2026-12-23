@@ -330,6 +330,7 @@ charsets_native_main() {
     sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/unicode-layout.lisp src/engine/unicode-data.lisp src/engine/unicode.lisp src/engine/compat.lisp src/engine/adapter.lisp \
         engine/nerimux/src/profile.lisp \
         engine/nerimux/src/cluster.lisp \
+        engine/nerimux/src/soft-charset.lisp \
         engine/nerimux/src/package-types.lisp \
         engine/nerimux/src/package.lisp \
         engine/nerimux/src/cell.lisp \

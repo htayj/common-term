@@ -18,3 +18,27 @@
    invokes G0.  Sets the effective charset to G's current designation."
   (setf (screen-active-g screen) g
         (screen-charset screen) (screen-invoked-charset screen g)))
+
+(defun %find-charset (screen designator size)
+  "The character set of SIZE characters DESIGNATOR names, or NIL to keep the present
+   one.  A downloaded set comes before a built-in one of the same name."
+  (cond ((gethash (soft-font-key designator size) (screen-soft-charsets screen)))
+        ((= size 96) nil)
+        ((string= designator "0") :dec-graphics)
+        ((string= designator "A") :british)
+        ((national-charset designator)
+         (when (screen-national-charsets screen) (national-charset designator)))
+        (t :ascii)))
+
+(defun select-charset (screen g designator size)
+  "SCS: designate the set of SIZE (94 or 96) characters named DESIGNATOR, its
+   intermediate and final characters, as G."
+  (let ((charset (%find-charset screen designator size)))
+    (when charset
+      (designate-charset screen g charset))))
+
+(defun download-soft-charset (screen string)
+  "DECDLD: load the soft character set STRING describes, if it is well formed."
+  (let ((font (parse-soft-font string)))
+    (when font
+      (load-soft-font font (screen-soft-charsets screen)))))

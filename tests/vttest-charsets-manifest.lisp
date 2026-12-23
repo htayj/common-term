@@ -26,6 +26,7 @@
     "src/package.lisp" "src/conditions.lisp" "src/engine/unicode-layout.lisp"
     "src/engine/unicode-data.lisp" "src/engine/unicode.lisp" "src/engine/compat.lisp"
     "engine/nerimux/src/profile.lisp" "engine/nerimux/src/cluster.lisp"
+    "engine/nerimux/src/soft-charset.lisp"
     "engine/nerimux/src/package-types.lisp" "engine/nerimux/src/package.lisp"
     "engine/nerimux/src/cell.lisp" "engine/nerimux/src/screen-data.lisp"
     "engine/nerimux/src/screen.lisp" "engine/nerimux/src/screen-profile.lisp"

@@ -1,5 +1,9 @@
 (in-package #:nerimux/terminal/types)
 
+(deftype charset ()
+  "What G0 to G3 may hold: the name of a built-in set or a downloaded one."
+  '(or keyword soft-charset))
+
 (defstruct (screen (:constructor %make-screen))
   "Virtual terminal screen: cursor, cell grid, and CPS parser continuation."
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
@@ -84,12 +88,14 @@
   (cell-pixel-width 0 :type (integer 0))
   (cell-pixel-height 0 :type (integer 0))
   (reported-size nil :type list)
-  (charset :ascii :type (member :ascii :dec-graphics :british))
-  (g0-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g1-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g2-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g3-charset :ascii :type (member :ascii :dec-graphics :british))
+  (charset :ascii :type charset)
+  (g0-charset :ascii :type charset)
+  (g1-charset :ascii :type charset)
+  (g2-charset :ascii :type charset)
+  (g3-charset :ascii :type charset)
   (active-g :g0 :type (member :g0 :g1 :g2 :g3))
+  (national-charsets nil :type boolean)
+  (soft-charsets (make-hash-table :test 'equal) :type hash-table)
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
   (cur-ul-color 0 :type (unsigned-byte 25))

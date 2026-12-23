@@ -11,6 +11,7 @@
         (screen-g1-charset screen) :ascii
         (screen-g2-charset screen) :ascii
         (screen-g3-charset screen) :ascii
+        (screen-national-charsets screen) nil
         (screen-single-shift screen) nil
         (screen-active-g screen) :g0
         (screen-tab-stops screen) :default
@@ -47,6 +48,8 @@
         (screen-saved-modes screen) nil
         (screen-sgr-stack screen) nil
         (screen-sgr-stack-overflow screen) 0)
+  (set-cursor-shape screen 1)
+  (clrhash (screen-soft-charsets screen))
   (change-title-modes screen nil nil)
   (reset-profile-state screen))
 
