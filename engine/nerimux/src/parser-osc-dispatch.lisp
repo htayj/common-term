@@ -13,8 +13,10 @@
   (when (and raw-sequence (%notification-command-p command))
     (screen-record-notification screen raw-sequence body)))
 
-(defun %handle-osc-52 (text)
-  "Handle OSC 52 clipboard write: decode Base64 payload and call *osc52-handler*."
+(defun %handle-osc-52 (text &optional screen)
+  "Handle OSC 52 clipboard write: decode Base64 payload and call *osc52-handler*
+   with the decoded text.  The built-in pass-through also needs SCREEN, whose
+   clipboard queue it fills."
   (let* ((inner-semi (position #\; text))
          (payload-data (and inner-semi (subseq text (1+ inner-semi)))))
     (when (and payload-data (string/= payload-data "?"))
@@ -27,7 +29,9 @@
                      (lispterm.engine.compat:decode-error ()
                        nil)))))
         (when (and decoded-text *osc52-handler*)
-          (funcall *osc52-handler* decoded-text))))))
+          (if (eq *osc52-handler* #'%osc52-inbound-passthrough)
+              (when screen (%osc52-inbound-passthrough screen decoded-text))
+              (funcall *osc52-handler* decoded-text)))))))
 
 (defun %handle-osc-133 (screen body)
   "OSC 133 (shell integration / semantic prompts)."
@@ -79,7 +83,7 @@
                   (111 (reset-osc-default-bg screen))
                   (4 (%handle-osc-4 screen body))
                   (104 (%handle-osc-104 screen body))
-                  (52 (%handle-osc-52 body))
+                  (52 (%handle-osc-52 body screen))
                   ((9 99 777))
                   (133 (%handle-osc-133 screen body)))
 
