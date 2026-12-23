@@ -115,12 +115,15 @@
       (keyboard (symbol-function 'lispterm.display.wayland::keyboard-event))
       (emit (symbol-function 'lispterm.display.wayland::protocol-emit)))
   (setf (symbol-function 'lispterm.display.x11::translate-key)
-        (lambda (client keycode modifiers)
-          (let ((key (funcall translate client keycode modifiers)))
-            (trace-native (list :backend :x11 :keycode keycode :modifiers modifiers
-                                :core-mod2-mask (logand modifiers 16)
-                                :keysyms (cdr (assoc keycode (xclhb:client-keycode-keysym-table client)))
-                                :normalized key)) key))
+        (lambda (keyboard keycode state)
+          (let ((description (funcall translate keyboard keycode state))
+                (key (aref (lispterm.display.x11::keyboard-keys keyboard) keycode)))
+            (trace-native (list :backend :x11 :keycode keycode :modifiers state
+                                :core-mod2-mask (logand state 16)
+                                :keysyms (when key
+                                           (coerce (lispterm.display.x11::layout-key-keysyms key) 'list))
+                                :normalized (getf description :key)))
+            description))
         (symbol-function 'lispterm.display.wayland::keyboard-event)
         (lambda (state opcode payload)
           (trace-native (list :backend :wayland :opcode opcode :payload (coerce payload 'list)))

@@ -30,6 +30,19 @@
 (defconstant +attr2-overline+
   #b00000010)
 
+(defconstant +mark-occupied+
+  #b00000001
+  "A character was written here.  DEC calls a position without one unoccupied:
+   it shows as a blank but is not a Space.")
+
+(defconstant +mark-protected+
+  #b00000010
+  "Written while DECSCA protection was on; the selective erases spare it.")
+
+(defconstant +mark-guarded+
+  #b00000100
+  "Written between SPA and EPA; the ordinary erases spare it too.")
+
 (defconstant +true-color-flag+
   #x1000000
   "Bit 24 of a colour slot: when set, bits 23-16 are R, 15-8 are G, 7-0 are B.
@@ -47,6 +60,10 @@
   #xFFFD
   "Unicode code point U+FFFD REPLACEMENT CHARACTER.
    Used as a fallback for invalid or unrepresentable code points.")
+
+(defconstant +error-character+
+  (code-char +unicode-replacement-char+)
+  "What stands for a character that cannot be shown.")
 
 (defconstant +default-screen-width+
   80
@@ -79,6 +96,11 @@
    CHAR and COMBINING together hold one cluster: its first character, then every
    character that joined it, in order.
 
+   GLYPH, when set, is the downloaded dot matrix to draw in place of CHAR, which
+   then holds the code the program sent.
+
+   MARKS holds the +MARK-...+ bits, which concern editing and are never drawn.
+
    Color encoding (fg, bg, ul-color):
      0-255           means palette index (0-7 standard, 8-15 bright, 16-255 extended)
      >= +true-color-flag+, true-colour RGB: bits 23-16 R, 15-8 G, 7-0 B"
@@ -89,8 +111,10 @@
   (attrs2 0      :type (unsigned-byte 8))
   (ul-color 0   :type (unsigned-byte 25))
   (combining nil :type list)
+  (glyph nil :type (or null soft-glyph))
   (hyperlink nil :type (or null string))
-  (width 1       :type (integer 0 2)))
+  (width 1       :type (integer 0 2))
+  (marks 0       :type (unsigned-byte 8)))
 
 (defun blank-cell ()
   "Return a fresh default (space, default fg/bg sentinel, no attrs, single-width) cell."

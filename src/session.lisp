@@ -24,6 +24,7 @@
   (lock (sb-thread:make-mutex :name "lispterm screen"))
   (transport-state :open) process-state
   (bytes-received 0) (frames 0) (force-frame t) last-cursor last-title
+  (last-icon-label "")
   (blink-phase t) (blink-visible nil) next-blink
   ;; Blink receipts, published with their completed frame. Times are exact
   ;; rational seconds of the monotonic internal real time at toggle decisions.
@@ -192,7 +193,9 @@ window size already updated."
   (let* ((screen (session-screen session))
          (generation (nerimux/terminal/types:screen-geometry-generation screen)))
     (unless (= generation (session-geometry-generation session))
-      (let ((rows (lispterm.engine:rows screen))
+      (let ((rows (if (session-geometry-paused-p session)
+                      (nerimux/terminal/types:screen-geometry-rows screen)
+                      (lispterm.engine:rows screen)))
             (columns (if (session-geometry-paused-p session)
                          (nerimux/terminal/types:screen-geometry-columns screen)
                          (lispterm.engine:columns screen))))
@@ -279,12 +282,14 @@ window size already updated."
      (session-resize session (ltd:resize-event-rows event) (ltd:resize-event-columns event)))
     (ltd:key-event
      (sb-thread:with-mutex ((session-lock session))
-       (let ((screen (session-screen session)))
-         (session-write session
-           (ltd:key-event-bytes event
-             :application-cursor (nerimux/terminal:screen-app-cursor-keys screen)
-             :application-keypad (nerimux/terminal:screen-app-keypad screen)
-             :vt52 (nerimux/terminal:screen-vt52-mode screen))))))
+       (let ((bytes (lispterm.engine:encode-key-event (session-screen session)
+                      (ltd:key-event-key event)
+                      :modifiers (ltd:key-event-modifiers event)
+                      :text (ltd:key-event-text event)
+                      :shifted-key (ltd:key-event-shifted-key event)
+                      :base-key (ltd:key-event-base-key event)
+                      :action (ltd:key-event-action event))))
+         (when bytes (session-write session bytes)))))
     (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event (session-write session (utf8 (ltd:text-event-text event))))
     (ltd:paste-event

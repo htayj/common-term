@@ -62,17 +62,17 @@
 
 (describe "terminal-suite/erase-display-mode3-suite"
 
-  (it "erase-display-mode-3-clears-visible-grid"
+  (it "erase-display-mode-3-leaves-visible-grid"
     (with-screen (s 5 3)
       (dotimes (y 3)
         (dotimes (x 5)
           (nerimux/terminal/actions:write-char-at-cursor s #\X)
           (nerimux/terminal/actions:set-cursor s (1+ (min x 3)) y)))
-      (nerimux/terminal/actions:erase-display s 3)
-      (dotimes (y 3)
-        (expect (row-blank-p s y)))))
+      (let ((before (loop for y below 3 collect (row-string s y))))
+        (nerimux/terminal/actions:erase-display s 3)
+        (expect (equal before (loop for y below 3 collect (row-string s y)))))))
 
-  (it "erase-display-mode-3-clears-both-grid-and-scrollback"
+  (it "erase-display-mode-3-clears-scrollback-only"
     (with-screen (s 5 3)
       (feed-lines s "L0" "L1" "L2" "L3")
       (expect (plusp (length (nerimux/terminal/types:screen-scrollback s))))
@@ -80,7 +80,7 @@
       (feed s "AAAAA")
       (nerimux/terminal/actions:erase-display s 3)
       (expect (null (nerimux/terminal/types:screen-scrollback s)))
-      (expect (row-blank-p s 0))))
+      (expect (string= "AAAAA" (row-string s 0)))))
 
 
   (it "irm-insert-mode-shifts-line-right"

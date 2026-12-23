@@ -9,6 +9,8 @@
         (let ((cell (lispterm.engine:cell-at screen row column)))
           (setf (aref grid row column)
                 (ltd:make-cell :char (lispterm.engine:cell-character cell)
+                  :combining (lispterm.engine:cell-combining cell)
+                  :glyph (lispterm.engine:cell-glyph cell)
                   :width (lispterm.engine:cell-width cell)
                   :fg (lispterm.engine:cell-foreground cell screen)
                   :bg (lispterm.engine:cell-background cell screen)
@@ -34,7 +36,8 @@
 (defun screen-cursor-state (screen)
   (list (lispterm.engine:cursor-row screen)
         (lispterm.engine:cursor-column screen)
-        (nerimux/terminal:screen-cursor-visible screen)))
+        (nerimux/terminal:screen-cursor-visible screen)
+        (lispterm.engine:cursor-shape screen)))
 
 (defun capture-frame (screen)
   (make-frame :grid (screen-grid screen) :cursor (screen-cursor-state screen)
@@ -62,6 +65,10 @@ that has lasted too long, so that it cannot freeze the window."
           ((< (- now (session-hold-started session)) *synchronized-output-timeout*) t)
           (t (lispterm.engine:end-synchronized-output screen) nil))))
 
+(defun window-name (text)
+  "TEXT cut so that its UTF-8 form fits the 4096 octets of a Wayland message."
+  (subseq text 0 (min 1000 (length text))))
+
 (defun render-session (session display &key
                        (now (/ (get-internal-real-time) internal-time-units-per-second)))
   "Coalesce damage into one frame per scheduler tick; NOW permits deterministic replay."
@@ -86,6 +93,7 @@ that has lasted too long, so that it cannot freeze the window."
                           geometry-ready)))
            (cursor-changed (not (equal cursor (session-last-cursor session))))
            (title (nerimux/terminal:screen-title screen))
+           (icon-label (lispterm.engine:icon-label screen))
            (phase (session-blink-phase session))
            (visible (session-blink-visible session))
            (next-blink (session-next-blink session))
@@ -97,8 +105,11 @@ that has lasted too long, so that it cannot freeze the window."
       (when (and visible next-blink (>= now next-blink) (or held (not holding)))
         (setf phase (not phase) next-blink (+ now 1/2) dirty t toggled t))
       (when (and title (not (equal title (session-last-title session))))
-        (ltd:set-title display (subseq title 0 (min 1024 (length title))))
+        (ltd:set-title display (window-name title))
         (setf (session-last-title session) (copy-seq title)))
+      (unless (equal icon-label (session-last-icon-label session))
+        (ltd:set-icon-name display (window-name icon-label))
+        (setf (session-last-icon-label session) (copy-seq icon-label)))
       (when (or dirty cursor-changed)
         (lispterm.trace:trace-event :render-start :dirty (and dirty t))
         (if dirty
@@ -107,13 +118,14 @@ that has lasted too long, so that it cannot freeze the window."
               (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
               (ltd:draw-frame display grid
                 :cursor-row (first cursor) :cursor-col (second cursor)
-                :cursor-visible (third cursor)
+                :cursor-visible (third cursor) :cursor-shape (fourth cursor)
                 :reverse-screen (if held (frame-reverse-screen held)
                                     (lispterm.engine:reverse-screen-p screen))
                 :blink-phase phase))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)
-              (ltd:set-cursor display (first cursor) (second cursor) :visible (third cursor))))
+              (ltd:set-cursor display (first cursor) (second cursor) :visible (third cursor)
+                              :shape (fourth cursor))))
         (lispterm.trace:trace-event :draw-end)
         (ltd:present display)
         (lispterm.trace:trace-event :present-return)

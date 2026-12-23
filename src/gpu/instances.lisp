@@ -4,6 +4,12 @@
 (defconstant +instance-bold+ 1)
 (defconstant +instance-underline+ 2)
 (defconstant +instance-hidden+ 4)
+(defconstant +instance-underline-cursor+ 8)
+(defconstant +instance-bar-cursor+ 16)
+
+(defparameter *instance-cell-keys*
+  '(:foreground :background :bold :underline :hidden :span :line-size :cursor)
+  "What a record takes from a retained cell, besides its position and glyph slot.")
 
 (defclass cell-instance-buffer ()
   ((columns :initarg :columns :reader instance-buffer-columns)
@@ -43,7 +49,7 @@ SLOT-LIMIT is exclusive. OCTETS is borrowed read-only storage for GPU upload."
 
 (defun instance-record-fields (columns rows slot-limit column row
                                &key (slot 0) (foreground 0) (background 0)
-                                 bold underline hidden (span 1) (line-size :single))
+                                 bold underline hidden (span 1) (line-size :single) cursor)
   "Validate one complete record and return its eight uint32 fields in wire order:
 column,row,slot,flags,fg,bg,span,line-code. SLOT-LIMIT is exclusive."
   (instance-unsigned column (1- columns) :column)
@@ -54,9 +60,12 @@ column,row,slot,flags,fg,bg,span,line-code. SLOT-LIMIT is exclusive."
   (unless (every (lambda (v) (member v '(nil t))) (list bold underline hidden))
     (error "Instance flags must be boolean"))
   (unless (member span '(1 2)) (error "Instance span must be 1 or 2"))
+  (unless (member cursor '(nil :underline :bar)) (error "Invalid instance cursor: ~S" cursor))
   (list column row slot
         (logior (if bold +instance-bold+ 0) (if underline +instance-underline+ 0)
-                (if hidden +instance-hidden+ 0))
+                (if hidden +instance-hidden+ 0)
+                (ecase cursor ((nil) 0) (:underline +instance-underline-cursor+)
+                  (:bar +instance-bar-cursor+)))
         foreground background span (instance-line-size-code line-size)))
 
 (defun instance-store-record (octets offset fields)
@@ -80,17 +89,19 @@ OFFSET. FIELDS are the INSTANCE-BUFFER-WRITE keywords. Return true when OCTETS c
    octets offset (apply #'instance-record-fields columns rows slot-limit column row fields)))
 
 (defgeneric instance-buffer-write (buffer column row &key slot foreground background
-                                                        bold underline hidden span line-size))
+                                                        bold underline hidden span line-size
+                                                        cursor))
 (defmethod instance-buffer-write ((buffer cell-instance-buffer) column row
                                  &key (slot 0) (foreground 0) (background 0)
-                                   bold underline hidden (span 1) (line-size :single))
+                                   bold underline hidden (span 1) (line-size :single) cursor)
   "Validate the complete record before mutation; dirty only changed records.
 Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
   (let* ((fields (instance-record-fields
                   (instance-buffer-columns buffer) (instance-buffer-rows buffer)
                   (instance-buffer-slot-limit buffer) column row
                   :slot slot :foreground foreground :background background
-                  :bold bold :underline underline :hidden hidden :span span :line-size line-size))
+                  :bold bold :underline underline :hidden hidden :span span :line-size line-size
+                  :cursor cursor))
          (index (+ column (* row (instance-buffer-columns buffer)))))
     (when (instance-store-record (instance-buffer-octets buffer) (* index +instance-stride+) fields)
       (setf (sbit (instance-buffer-dirty buffer) index) 1)
@@ -120,6 +131,7 @@ Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
   buffer)
 
 (export '(+instance-stride+ +instance-bold+ +instance-underline+ +instance-hidden+
+          +instance-underline-cursor+ +instance-bar-cursor+
           instance-buffer-columns instance-buffer-rows instance-buffer-slot-limit
           instance-buffer-dirty-ranges instance-buffer-dirty-rows instance-buffer-clear-dirty
           instance-line-size-code))

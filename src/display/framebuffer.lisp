@@ -32,40 +32,53 @@
 (defun cell-x-scale (cell)
   (if (eq (cell-line-size cell) :single) 1 2))
 
+(defun cursor-at-p (d row col)
+  (and (display-cursor-visible d)
+       (eql row (display-cursor-row d)) (eql col (display-cursor-col d))))
+
+(defun line-cursor (d row col)
+  "The shape, :UNDERLINE or :BAR, of a cursor drawn over the cell at ROW and COL.
+A block cursor is the inversion of its cell instead."
+  (when (and (cursor-at-p d row col) (not (eq (display-cursor-shape d) :block)))
+    (display-cursor-shape d)))
+
+(defun bar-cursor-width (cell-width) (max 1 (floor (+ cell-width 2) 5)))
+(defun underline-cursor-height (cell-height) (max 1 (floor (+ cell-height 4) 8)))
+
 (defun cell-colors (d row col cell &key (cursor-p t))
-  "Resolve inverse, screen reverse and cursor inversion exactly once."
+  "Resolve inverse, screen reverse and block cursor inversion exactly once."
   (let ((fg (or (cell-fg cell) *default-foreground*))
         (bg (or (cell-bg cell) *default-background*)))
     (when (oddp (count-if #'identity
                          (list (cell-inverse cell) (display-reverse-screen d)
-                               (and cursor-p (display-cursor-visible d)
-                                    (eql row (display-cursor-row d))
-                                    (eql col (display-cursor-col d))))))
+                               (and cursor-p (cursor-at-p d row col)
+                                    (eq (display-cursor-shape d) :block)))))
       (rotatef fg bg))
     (values fg bg)))
 
 (defun render-gpu-cell (d row col cell)
   (assert-owner d)
   (multiple-value-bind (foreground background) (cell-colors d row col cell)
-    (let* ((font (display-font d)) (cw (font-width font)) (ch (font-height font))
-           (span (max 1 (cell-width cell))) (sx (cell-x-scale cell))
-           (x (* col cw sx)) (y (* row ch))
-           (right (min (display-width d)
-                       (* cw sx (max 1 (floor (display-columns d) sx)))))
-           ;; Only glyph coverage is built on the CPU, never frame composition.
-           (glyph (glyph-bitmap font (cell-char cell)))
-           (mask (make-array (length glyph) :element-type '(unsigned-byte 8))))
-      (dotimes (i (length glyph))
-        (setf (aref mask i) (if (zerop (aref glyph i)) 0 255)))
-      (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) col row
-                :glyph-key (list (string (cell-char cell)) (not (null (cell-bold cell))) span)
-                :mask mask :foreground foreground :background background
-                :bold (cell-bold cell) :underline (cell-underline cell)
-                :hidden (and (cell-blink cell) (not (display-blink-phase d)))
-                :span span :line-size (cell-line-size cell))
-      (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)
-      (when (< x right)
-        (push (list x y (min (* span cw sx) (- right x)) ch) (display-damage d))))))
+    (multiple-value-bind (glyph name) (cell-bitmap (display-font d) cell)
+      (let* ((font (display-font d)) (cw (font-width font)) (ch (font-height font))
+             (span (max 1 (cell-width cell))) (sx (cell-x-scale cell))
+             (x (* col cw sx)) (y (* row ch))
+             (right (min (display-width d)
+                         (* cw sx (max 1 (floor (display-columns d) sx)))))
+             ;; Only glyph coverage is built on the CPU, never frame composition.
+             (mask (make-array (length glyph) :element-type '(unsigned-byte 8))))
+        (dotimes (i (length glyph))
+          (setf (aref mask i) (if (zerop (aref glyph i)) 0 255)))
+        (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) col row
+                  :glyph-key (list name (not (null (cell-bold cell))) span)
+                  :mask mask :foreground foreground :background background
+                  :bold (cell-bold cell) :underline (cell-underline cell)
+                  :hidden (and (cell-blink cell) (not (display-blink-phase d)))
+                  :span span :line-size (cell-line-size cell)
+                  :cursor (line-cursor d row col))
+        (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)
+        (when (< x right)
+          (push (list x y (min (* span cw sx) (- right x)) ch) (display-damage d)))))))
 
 (defun render-cell (d row col cell)
   "Keep a normal function dispatch so live redefinition affects cached drawing."
@@ -81,31 +94,28 @@
          (span (max 1 (cell-width cell)))
          (right (min (display-width d)
                      (* cw sx (max 1 (floor (display-columns d) sx)))))
-         (fg (or (cell-fg cell) *default-foreground*))
-         (bg (or (cell-bg cell) *default-background*))
-         (cursor (and (display-cursor-visible d) (eql row (display-cursor-row d))
-                      (eql col (display-cursor-col d)))))
-    ;; Screen reverse, cell inverse and cursor inversion compose by parity.
-    (when (oddp (count-if #'identity
-                         (list (cell-inverse cell) (display-reverse-screen d) cursor)))
-      (rotatef fg bg))
-    (let ((glyph (glyph-bitmap f (cell-char cell)))
-          (fb (display-framebuffer d)) (stride (display-width d)))
-      (dotimes (dy ch)
-        (let ((gy (if double-height
-                      (floor (+ dy (if (eq size :double-height-bottom) ch 0)) 2)
-                      dy)))
-          (dotimes (dx (* span cw sx))
-            (let ((gx (floor dx sx)))
-              (when (and (< (+ x dx) right) (< (+ y dy) (display-height d)))
-                (setf (aref fb (+ x dx (* (+ y dy) stride)))
-                      (logior #xff000000
-                              (if (and (or (not (cell-blink cell)) (display-blink-phase d))
-                                       (or (and (< gx cw) (= 1 (aref glyph (+ gx (* gy cw)))))
-                                           (and (cell-bold cell) (> gx 0) (<= gx cw)
-                                                (= 1 (aref glyph (+ (1- gx) (* gy cw)))))
-                                           (and (cell-underline cell) (= gy (- ch 2)))))
-                                  fg bg)))))))))
+         (cursor (line-cursor d row col))
+         (cursor-left (if (eq cursor :bar) (bar-cursor-width cw) 0))
+         (cursor-top (if (eq cursor :underline) (- ch (underline-cursor-height ch)) ch)))
+    (multiple-value-bind (fg bg) (cell-colors d row col cell)
+      (let ((glyph (cell-bitmap f cell))
+            (fb (display-framebuffer d)) (stride (display-width d)))
+        (dotimes (dy ch)
+          (let ((gy (if double-height
+                        (floor (+ dy (if (eq size :double-height-bottom) ch 0)) 2)
+                        dy)))
+            (dotimes (dx (* span cw sx))
+              (let ((gx (floor dx sx)))
+                (when (and (< (+ x dx) right) (< (+ y dy) (display-height d)))
+                  (setf (aref fb (+ x dx (* (+ y dy) stride)))
+                        (logior #xff000000
+                                (if (or (< gx cursor-left) (>= gy cursor-top)
+                                        (and (or (not (cell-blink cell)) (display-blink-phase d))
+                                             (or (and (< gx cw) (= 1 (aref glyph (+ gx (* gy cw)))))
+                                                 (and (cell-bold cell) (> gx 0) (<= gx cw)
+                                                      (= 1 (aref glyph (+ (1- gx) (* gy cw)))))
+                                                 (and (cell-underline cell) (= gy (- ch 2))))))
+                                    fg bg))))))))))
     (when (< x right)
       (push (list x y (min (* span cw sx) (- right x)) ch)
             (display-damage d)))))
@@ -117,7 +127,8 @@
        (eql (cell-fg a) (cell-fg b)) (eql (cell-bg a) (cell-bg b))
        (eql (cell-bold a) (cell-bold b)) (eql (cell-inverse a) (cell-inverse b))
        (eql (cell-underline a) (cell-underline b))
-       (eql (cell-blink a) (cell-blink b)) (eql (cell-line-size a) (cell-line-size b))))
+       (eql (cell-blink a) (cell-blink b)) (eql (cell-line-size a) (cell-line-size b))
+       (equal (cell-combining a) (cell-combining b)) (eq (cell-glyph a) (cell-glyph b))))
 
 (defun draw-cells (d row column cells)
   (assert-owner d)
@@ -136,8 +147,9 @@
                    (aref (display-grid d) row col))))
     (if (and cell (zerop (cell-width cell))) (1- col) col)))
 
-(defun set-cursor (d row col &key (visible t))
-  "Show the cursor at ROW and COL.  On either half of a wide cell it covers both."
+(defun set-cursor (d row col &key (visible t) (shape :block))
+  "Show the cursor at ROW and COL as a :BLOCK, :UNDERLINE or :BAR.
+On either half of a wide cell it covers both."
   (assert-owner d)
   (setf col (cursor-cell-column d row col))
   (let* ((old-row (display-cursor-row d))
@@ -148,7 +160,7 @@
       (let ((cell (aref (display-grid d) old-row old-col)))
         (when cell (render-cell d old-row old-col cell))))
     (setf (display-cursor-row d) row (display-cursor-col d) col
-          (display-cursor-visible d) visible)
+          (display-cursor-visible d) visible (display-cursor-shape d) shape)
     (when (and visible row col (<= 0 row) (< row (display-rows d))
                (<= 0 col) (< col (display-columns d)))
       (let ((cell (aref (display-grid d) row col)))
@@ -179,7 +191,7 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
     (push (list x y width height) (display-damage d))))
 
 (defun draw-frame (d grid &key cursor-row cursor-col cursor-visible
-                            reverse-screen (blink-phase t))
+                            (cursor-shape :block) reverse-screen (blink-phase t))
   "Draw logical rows through the common X11/Wayland framebuffer interface."
   (assert-owner d)
   (let ((global-change (or (not (eql reverse-screen (display-reverse-screen d)))
@@ -204,5 +216,5 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
         (when (and (= scale 2) (< (* columns scale) (display-columns d))
                    (or row-change (not (same-cell-p last old-last))))
           (paint-row-remainder d row (* columns scale) last)))))
-  (set-cursor d cursor-row cursor-col :visible cursor-visible)
+  (set-cursor d cursor-row cursor-col :visible cursor-visible :shape cursor-shape)
   d)

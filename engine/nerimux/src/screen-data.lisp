@@ -1,11 +1,17 @@
 (in-package #:nerimux/terminal/types)
 
+(deftype charset ()
+  "What G0 to G3 may hold: the name of a built-in set or a downloaded one."
+  '(or keyword soft-charset))
+
 (defstruct (screen (:constructor %make-screen))
   "Virtual terminal screen: cursor, cell grid, and CPS parser continuation."
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
   (geometry-generation 0 :type integer)
   (geometry-columns nil :type (or null fixnum))
+  (geometry-rows nil :type (or null fixnum))
   (column-mode nil :type boolean)
+  (keep-screen-on-column-change nil :type boolean)
   (width    +default-screen-width+  :type fixnum)
   (height   +default-screen-height+ :type fixnum)
   (cells    #() :type simple-vector)
@@ -50,9 +56,22 @@
   (vt52-mode nil :type boolean)
   (vt52-graphics nil :type boolean)
   (title "" :type string)
+  (icon-label "" :type string)
+  ;; Pushed together; NIL marks the name a push left out.
   (title-stack nil :type list)
+  (icon-label-stack nil :type list)
+  (title-hex-input nil :type boolean)
+  (title-hex-reports nil :type boolean)
+  ;; NIL while no window shows the screen.
+  (window-state nil :type (member nil :open :iconified))
+  (saved-modes nil :type list)
+  (sgr-stack nil :type list)
+  ;; Pushes refused by a full stack, whose pops must restore nothing.
+  (sgr-stack-overflow 0 :type (integer 0))
   (cwd "" :type string)
   (autowrap t :type boolean)
+  (reverse-wrap nil :type boolean)
+  (extended-reverse-wrap nil :type boolean)
   (pending-wrap nil :type boolean)
   (origin-mode nil :type boolean)
   (grapheme-clusters nil :type boolean)
@@ -63,6 +82,17 @@
   (mouse-buttons nil :type list)
   (mouse-position nil :type list)
   (mouse-highlight nil)
+  ;; The kitty flags and their saved entries belong to the screen in view; the
+  ;; other screen's pair waits in OTHER-KITTY-KEYBOARD as (flags . stack).
+  (kitty-keyboard-flags 0 :type (unsigned-byte 5))
+  (kitty-keyboard-stack nil :type list)
+  (other-kitty-keyboard (list 0) :type cons)
+  (modify-other-keys 0 :type (integer 0 2))
+  (format-other-keys 0 :type (integer 0 1))
+  (backarrow-sends-backspace nil :type boolean)
+  ;; DECUDK key number to the string the shifted function key sends.
+  (user-defined-keys nil :type list)
+  (user-defined-keys-locked nil :type boolean)
   (synchronized-output nil :type boolean)
   ;; Called with the screen just before a synchronized update begins, while the
   ;; grid still holds the last complete frame.
@@ -71,16 +101,21 @@
   (cell-pixel-width 0 :type (integer 0))
   (cell-pixel-height 0 :type (integer 0))
   (reported-size nil :type list)
-  (charset :ascii :type (member :ascii :dec-graphics :british))
-  (g0-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g1-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g2-charset :ascii :type (member :ascii :dec-graphics :british))
-  (g3-charset :ascii :type (member :ascii :dec-graphics :british))
+  (charset :ascii :type charset)
+  (g0-charset :ascii :type charset)
+  (g1-charset :ascii :type charset)
+  (g2-charset :ascii :type charset)
+  (g3-charset :ascii :type charset)
   (active-g :g0 :type (member :g0 :g1 :g2 :g3))
+  (national-charsets nil :type boolean)
+  (soft-charsets (make-hash-table :test 'equal) :type hash-table)
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
   (cur-ul-color 0 :type (unsigned-byte 25))
   (cur-attrs2 0 :type (unsigned-byte 8))
+  (cur-protection 0 :type (unsigned-byte 8))
+  (attribute-extent 0 :type (integer 0 2))
+  (checksum-extension 0 :type (unsigned-byte 6))
   (response-queue nil :type list)
   (passthrough-queue nil :type list)
   (clipboard-queue nil :type list)

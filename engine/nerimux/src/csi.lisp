@@ -12,7 +12,7 @@
    (set-cursor screen (+ (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
 
   ((and (null intermed) (char= final #\D))
-   (set-cursor screen (- (screen-cursor-x screen) p1*) (screen-cursor-y screen)))
+   (cursor-back screen p1*))
 
   ((and (null intermed) (char= final #\E))
    (cursor-down screen p1*)
@@ -34,10 +34,10 @@
   ((and (null intermed) (char= final #\e))
    (cursor-down screen p1*))
 
-  ((and (null intermed) (char= final #\s))
+  ((and (null intermed) (null private) (char= final #\s))
    (save-cursor screen))
 
-  ((and (null intermed) (char= final #\u))
+  ((and (null intermed) (null private) (char= final #\u))
    (restore-cursor screen))
 
   ((and (null intermed) (char= final #\H))
@@ -46,11 +46,19 @@
   ((and (null intermed) (char= final #\@))
    (insert-chars screen p1*))
 
+  ((and (null intermed) (eql private #\?) (char= final #\J))
+   (when (and (sequence-honoured-p screen :decsca) (<= p1 2))
+     (erase-display screen p1 (logior +mark-protected+ +mark-guarded+))))
+
+  ((and (null intermed) (eql private #\?) (char= final #\K))
+   (when (sequence-honoured-p screen :decsca)
+     (erase-line screen p1 (logior +mark-protected+ +mark-guarded+))))
+
   ((and (null intermed) (char= final #\J))
-   (erase-display screen p1))
+   (erase-display screen p1 +mark-guarded+))
 
   ((and (null intermed) (char= final #\K))
-   (erase-line screen p1))
+   (erase-line screen p1 +mark-guarded+))
 
   ((and (null intermed) (char= final #\L))
    (insert-lines screen p1*))
@@ -61,7 +69,7 @@
   ((and (null intermed) (char= final #\P))
    (delete-chars screen p1*))
 
-  ((and (null intermed) (char= final #\S))
+  ((and (null intermed) (null private) (char= final #\S))
    (dotimes (_ p1*) (scroll-up-one screen)))
 
   ((and (null intermed) (null private) (char= final #\T)
@@ -72,7 +80,7 @@
                              (%csi-leading-int (fourth params))
                              (%csi-leading-int (fifth params))))
 
-  ((and (null intermed) (char= final #\T))
+  ((and (null intermed) (null private) (char= final #\T))
    (dotimes (_ p1*) (scroll-down-one screen)))
 
   ((and (null intermed) (char= final #\X))
@@ -80,7 +88,8 @@
                  (screen-cursor-x screen) (screen-cursor-y screen)
                  (min (+ (screen-cursor-x screen) p1* -1)
                       (1- (screen-width screen)))
-                 (screen-cursor-y screen)))
+                 (screen-cursor-y screen)
+                 +mark-guarded+))
 
   ((and (null intermed) (char= final #\b))
    (let ((preceding-char (screen-last-char screen))
@@ -91,8 +100,8 @@
   ((and (null intermed) (char= final #\d))
    (set-cursor screen (screen-cursor-x screen) (1- p1*)))
 
-  ((and (null intermed) (char= final #\f))
+  ((and (null intermed) (null private) (char= final #\f))
    (set-cursor screen (1- p2*) (%cup-row screen p1*)))
 
-  ((and (null intermed) (char= final #\m))
+  ((and (null intermed) (null private) (char= final #\m))
    (apply-sgr screen params)))

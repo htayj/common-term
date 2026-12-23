@@ -51,9 +51,21 @@ Mouse reports are queued as octets, every other reply as text."
 (defun columns (screen) (nerimux/terminal:screen-width screen))
 (defun cursor-row (screen) (nerimux/terminal:screen-cursor-y screen))
 (defun cursor-column (screen) (nerimux/terminal:screen-cursor-x screen))
+(defun cursor-shape (screen)
+  "How DECSCUSR has the cursor drawn: :BLOCK, :UNDERLINE or :BAR."
+  (case (nerimux/terminal:screen-cursor-shape screen)
+    ((3 4) :underline)
+    ((5 6) :bar)
+    (t :block)))
 (defun cell-at (screen row column) (nerimux/terminal:screen-cell screen column row))
 (defun cell-character (cell) (nerimux/terminal:cell-char cell))
 (defun cell-width (cell) (nerimux/terminal:cell-width cell))
+(defun cell-combining (cell)
+  "The characters that joined CELL-CHARACTER in its cluster, in order."
+  (nerimux/terminal:cell-combining cell))
+(defun cell-glyph (cell)
+  "The downloaded dot matrix that shows CELL, a bit array of rows and columns, or NIL."
+  (nerimux/terminal:cell-glyph cell))
 (defun palette-color (index)
   (check-type index (integer 0 255))
   (lispterm.colors:palette-color index))
@@ -101,6 +113,13 @@ event is the application's. MODIFIERS is a list as in a key event."
     :alt (and (member :alt modifiers) t)
     :control (and (member :control modifiers) t)))
 
+(defun encode-key-event (screen key &key modifiers text shifted-key base-key (action :press))
+  "Octets to send the application for a key event, or NIL when the keyboard
+state in force sends nothing for it. The arguments are those of
+NERIMUX/TERMINAL:ENCODE-KEY-EVENT."
+  (nerimux/terminal:encode-key-event screen key :modifiers modifiers :text text
+    :shifted-key shifted-key :base-key base-key :action action))
+
 (defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))
 (defun end-synchronized-output (screen)
   "Reset mode 2026 on the application's behalf."
@@ -112,6 +131,15 @@ event is the application's. MODIFIERS is a list as in a key event."
   "Record the cell size in pixels, or NIL for an unknown one."
   (setf (nerimux/terminal:screen-cell-pixel-width screen) (or width 0)
         (nerimux/terminal:screen-cell-pixel-height screen) (or height 0)))
+(defun set-window-state (screen state)
+  "Record whether the window showing SCREEN is :OPEN or :ICONIFIED, or NIL without one."
+  (setf (nerimux/terminal:screen-window-state screen) state))
+(defun title (screen) (nerimux/terminal:screen-title screen))
+(defun icon-label (screen) (nerimux/terminal:screen-icon-label screen))
+(defun name-window (screen title icon-label)
+  "Give SCREEN the names its window already has."
+  (nerimux/terminal:set-screen-title screen title)
+  (nerimux/terminal:set-screen-icon-label screen icon-label))
 (defun report-size-change (screen) (nerimux/terminal:report-screen-size-change screen))
 
 (defun release-selection (screen selection)

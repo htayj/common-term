@@ -50,6 +50,8 @@
    #:profile-format-other-keys
    #:profile-kitty-keyboard-flags
    #:profile-backarrow-sends-backspace
+   #:profile-num-lock-keypad
+   #:profile-legacy-text-chords
    #:profile-width-policy
    #:profile-allow-osc52-read
    #:profile-allow-osc52-write
@@ -61,7 +63,15 @@
    #:profile-decrqss-valid-flag
    #:profile-advertise-color
    #:profile-soft-reset-autowrap
-   #:profile-decscl-reset))
+   #:profile-decscl-reset
+   #:profile-guarded-areas
+   #:profile-selective-erase-rendition
+   #:profile-allow-checksum-report
+   #:profile-checksum-extension
+   #:profile-checksum-request
+   #:profile-british-set-needs-national-mode
+   #:profile-national-mode-resets-charsets
+   #:profile-norwegian-danish-set))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -208,6 +218,15 @@
    "kitty progressive-enhancement flags at start, used when KEYBOARD-ENCODING is :kitty.")
   (backarrow-sends-backspace :boolean nil
    "DECBKM at start: true makes the backarrow key send BS, false makes it send DEL.")
+  (num-lock-keypad :boolean nil
+   "Whether Num Lock chooses what the keypad sends (xterm numLock): on, its
+    digits even in application mode; off, the cursor and editing keys.  False
+    leaves the choice to DECKPAM and DECNKM alone, as on a DEC keyboard.")
+  (legacy-text-chords (:member :kitty :xterm) :kitty
+   "Control-Shift with a text key, and Control-`, while no keyboard protocol is
+    on.  :kitty sends CSI code ; 6 u and a plain `; :xterm sends the C0 code of
+    the shifted character, so Control-_ is US and Control-Shift-A is SOH, and
+    NUL for Control-`.")
   (width-policy (:member :wcwidth :grapheme) :wcwidth
    "How columns are counted at start: as the wcwidth specification measures a
     string (mode 2027 reset), or per UAX 29 grapheme cluster (mode 2027 set).
@@ -226,7 +245,7 @@
   (disallowed-window-ops (:list (:integer 1 65535)) (20 21)
    "XTWINOPS numbers refused while ALLOW-WINDOW-OPS is true (xterm
     disallowedWindowOps).  20 and 21 are the icon-label and title reports.")
-  (decscusr-default-report (:integer 0 1) 0
+  (decscusr-default-report (:integer 0 1) 1
    "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 as DEC
     documents (0 selects style 1), or 0 as sent.")
   (cursor-blink :boolean t
@@ -242,7 +261,32 @@
     is xterm, which restores its autoWrap resource.")
   (decscl-reset (:member :soft :hard) :soft
    "The reset DECSCL performs: :soft (DECSTR) as the VT220 manual, DEC STD 070
-    and xterm have it, or :hard (RIS) as the VT320 to VT520 manuals have it."))
+    and xterm have it, or :hard (RIS) as the VT320 to VT520 manuals have it.")
+  (guarded-areas :boolean t
+   "Whether SPA and EPA (ESC V, ESC W) guard text from ED, EL and ECH, as in
+    ECMA-48 and xterm.  DEC terminals have only DECSCA, which those erases ignore.")
+  (selective-erase-rendition (:member :clear :keep) :clear
+   "What DECSED and DECSEL do to the rendition of a character they erase: xterm
+    clears it, DEC STD 070 keeps it.  DECSERA keeps it in both.")
+  (allow-checksum-report :boolean t
+   "Whether DECRQCRA, which lets an application read the screen back, is answered
+    and XTCHECKSUM is honoured (xterm's GetChecksum and SetChecksum window ops).")
+  (checksum-extension (:integer 0 63) 0
+   "The XTCHECKSUM bits in force at start and after a reset (xterm
+    checksumExtension).  0 is the recipe of DEC's terminals.")
+  (checksum-request (:member :xterm :dec) :xterm
+   "How DECRQCRA reads its parameters.  xterm ignores the page number and answers
+    0 for an impossible rectangle; DEC takes page 0 as all of page memory and
+    ignores an impossible rectangle.")
+  (british-set-needs-national-mode :boolean nil
+   "Whether the British set (ESC ( A) shows a pound sign above level 1 only while
+    DECNRCM is set, as in xterm and on the VT220 and later.  The VT100 always does.")
+  (national-mode-resets-charsets :boolean nil
+   "Whether changing DECNRCM returns G0 to G3 to their power-on sets, as DEC STD 070
+    says.  xterm leaves them.")
+  (norwegian-danish-set (:member :vt220 :vt320) :vt220
+   "Which Norwegian/Danish set to use: that of the VT220 and xterm, or the later one
+    that keeps the ASCII @ ^ ` and ~."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -370,24 +414,50 @@
   "VT420 identity with xterm extensions")
 (define-terminal-profile :xterm
   "xterm's shipped behaviour: VT420 identity, DECSCUSR 0 reported as 1"
-  :decscusr-default-report 1 :soft-reset-autowrap t)
+  :decscusr-default-report 1
+  :soft-reset-autowrap t
+  :british-set-needs-national-mode t
+  :legacy-text-chords :xterm)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme)
 (define-terminal-profile :vt100
-  "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt102
-  "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt220
-  "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt320
-  "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt420
-  "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt520
-  "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320
+  :legacy-text-chords :xterm)
 (define-terminal-profile :vt525
-  "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1)
+  "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320
+  :legacy-text-chords :xterm)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")
@@ -436,8 +506,9 @@
   (:declrmm 4 "DECLRMM and DECSLRM, left and right margins")
   (:decic 4 "DECIC and DECDC, insert and delete column")
   (:decfi 4 "DECFI and DECBI, forward and back index")
-  (:decsnls 4 "DECSNLS, DECSLPP and DECSCPP, lines and columns per page")
+  (:decscpp 3 "DECSCPP, columns per page")
+  (:decsnls 4 "DECSNLS, lines per screen")
   (:pages 4 "NP, PP, PPA, PPR and PPB, page memory")
-  (:decrqde 4 "DECRQDE, request displayed extent")
-  (:decst8c 5 "DECST8C, set tab stops every eight columns")
-  (:decncsm 5 "DECNCSM, no clearing screen on column change"))
+  (:decrqde 3 "DECRQDE, request displayed extent")
+  (:decst8c 4 "DECST8C, set tab stops every eight columns")
+  (:decncsm 4 "DECNCSM, no clearing screen on column change"))

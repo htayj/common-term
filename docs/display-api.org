@@ -18,19 +18,27 @@ Backends own transport, window handles and input translation.
 - reopen-display display returns a new display with the saved configuration.
 - poll-events display &key timeout returns a list of events (timeout seconds).
 - draw-cells display row column cells; draw-frame display grid &key cursor-row
-  cursor-col cursor-visible. Grid is a rank-two array indexed [row,column].
-- set-cursor display row column &key visible; present display submits damage.
-- set-title display title; display-metrics display returns a plist including
+  cursor-col cursor-visible cursor-shape. Grid is a rank-two array indexed [row,column].
+- set-cursor display row column &key visible shape (:block, :underline or :bar); present display submits damage.
+- set-title display title; set-icon-name display name names the minimised window
+  where the window system has such a name (X11). display-iconified-p display is
+  true while an X11 window is unmapped; Wayland does not tell clients.
+- display-metrics display returns a plist including
   :columns :rows :width :height :cell-width :cell-height :backend.
 
 * Cell and event values
-make-cell &key char width fg bg bold inverse underline. Width is 2 on a wide
+make-cell &key char width fg bg bold inverse underline combining glyph. Combining
+lists the characters that joined char in one cluster. They are struck over it as
+far as the font has them. Glyph is a bit array of rows and columns, the dots of a
+whole cell, drawn scaled in place of char. Width is 2 on a wide
 leading cell, 0 on its continuation, otherwise 1. Colours are NIL (default) or
 24-bit RGB integers. palette-color index returns RGB; char-cell-width character.
 The default foreground is light gray (#xAAAAAA) on black (#x000000), with the
 sixteen CGA colors in ANSI index order at palette indices 0 through 15.
-key-event has key (character or :up/:down/:left/:right/:f1..:f12), text, modifiers
-(list of :shift :control :alt :super). text-event has text; resize-event has
+key-event has key (a character, or a name such as :up, :f1 or :kp-end), text, modifiers
+(list of :shift :control :alt :super :hyper :meta :caps-lock :num-lock),
+shifted-key, base-key, and action (:press, :repeat or :release); the key names and
+the meaning of each field are at the top of engine/nerimux/src/keyboard-encode.lisp. text-event has text; resize-event has
 columns rows width height; close-event; focus-event has focused-p; paste-event
 has text. mouse-event has action (:press, :release, :motion), button (the X11
 number, 4 to 7 for the wheel, nil for motion), x and y in text-area pixels, and

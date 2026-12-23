@@ -24,13 +24,15 @@
            #:parse-profile-setting #:describe-profile-settings
            #:make-screen #:feed #:reply-octets #:resize #:rows #:columns #:cursor-row
            #:cursor-column #:cell-at #:cell-character #:cell-width
+           #:cell-combining #:cell-glyph #:cursor-shape
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
            #:cell-underline-p #:cell-blink-p #:line-size #:logical-columns #:reverse-screen-p
            #:dirty-p #:clear-damage #:palette-color
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
-           #:set-cell-pixels #:report-size-change
+           #:set-cell-pixels #:report-size-change #:set-window-state
+           #:title #:icon-label #:name-window
            #:release-selection #:take-selection-requests #:discard-selection-reads
-           #:answer-selection-read #:report-mouse-event))
+           #:answer-selection-read #:report-mouse-event #:encode-key-event))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.

@@ -2,10 +2,13 @@
 
 (in-package #:lispterm.display)
 
-(defstruct cell (char #\ ) (width 1) fg bg bold inverse underline blink
-  (line-size :single))
+(defstruct cell
+  "COMBINING lists the characters that joined CHAR in one cluster.  GLYPH, when set,
+is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR."
+  (char #\ ) (width 1) fg bg bold inverse underline blink
+  (line-size :single) combining glyph)
 
-(defstruct key-event key text modifiers)
+(defstruct key-event key text modifiers shifted-key base-key (action :press))
 
 (defstruct text-event text)
 

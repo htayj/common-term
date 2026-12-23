@@ -9,8 +9,8 @@ are defined in lispterm.asd; common-term.asd provides the canonical entry aliase
 
 Engine package COMMON-TERM.ENGINE (legacy name LISPTERM.ENGINE), independent of display and PTY:
 make-screen &key columns rows; feed screen octets; resize screen rows columns;
-rows, columns, cursor-row, cursor-column; cell-at screen row column;
-cell-character, cell-width, cell-foreground, cell-background, cell-bold-p,
+rows, columns, cursor-row, cursor-column, cursor-shape; cell-at screen row column;
+cell-character, cell-combining, cell-glyph, cell-width, cell-foreground, cell-background, cell-bold-p,
 cell-inverse-p, cell-underline-p. Colours are NIL defaults or RGB integers.
 dirty-p screen and clear-damage screen. Adapter exposes engine cells read-only;
 renderers copy the values into display cells. No backend objects enter engine.

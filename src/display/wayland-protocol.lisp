@@ -12,7 +12,7 @@
   (normal-min-width 0) (normal-min-height 0) (normal-max-width 0) (normal-max-height 0)
   (configured-p nil) (closed-p nil) (frame-pending-p nil)
   (buffers nil) (generation 0) (event-sink (constantly nil))
-  (resize-sink (constantly nil)) (redraw-p t) xkb
+  (resize-sink (constantly nil)) (redraw-p t) xkb held-keys
   (seat-version 0) pointer (pointer-x 0) (pointer-y 0)
   (axis-steps (make-array 2 :initial-element 0))
   (axis-distance (make-array 2 :initial-element 0))

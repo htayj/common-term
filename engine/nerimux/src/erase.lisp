@@ -1,27 +1,66 @@
 (in-package #:nerimux/terminal/actions)
 
-(defun erase-region (screen x0 y0 x1 y1)
-  "Erase all cells from (X0,Y0) to (X1,Y1) inclusive, treating the range as
-   a linear span across rows.  Sets screen-dirty-p whenever any cell is written."
+(defun decsca (screen parameter)
+  "DECSCA, CSI Ps \" q: 1 protects the characters written from now on against
+   selective erase, 0 and 2 stop protecting them."
+  (case parameter
+    ((0 2) (setf (screen-cur-protection screen) 0))
+    (1 (setf (screen-cur-protection screen) +mark-protected+))))
+
+(defun set-guarded-area (screen on-p)
+  "SPA (ESC V) when ON-P, otherwise EPA (ESC W)."
+  (when (profile-guarded-areas (screen-profile screen))
+    (setf (screen-cur-protection screen) (if on-p +mark-guarded+ 0))))
+
+(defun %wiped-cell (cell)
+  "CELL with its character replaced by a Space and all else kept.  An unoccupied
+   position stays one."
+  (if (logtest +mark-occupied+ (cell-marks cell))
+      (let ((wiped (copy-cell cell)))
+        (setf (cell-char wiped) #\Space
+              (cell-combining wiped) nil
+              (cell-glyph wiped) nil
+              (cell-hyperlink wiped) nil
+              (cell-width wiped) 1)
+        wiped)
+      cell))
+
+(defun %erased-cell (screen cell selective-p)
+  (if (and selective-p
+           (eq (profile-selective-erase-rendition (screen-profile screen)) :keep))
+      (%wiped-cell cell)
+      (%erase-cell screen)))
+
+(defun erase-region (screen x0 y0 x1 y1 &optional (spared 0))
+  "Erase the cells from (X0,Y0) to (X1,Y1) inclusive, treating the range as
+   a linear span across rows, except those carrying a mark in SPARED.  An erase
+   that spares DECSCA protection is a selective erase.
+   Sets screen-dirty-p whenever any cell is written."
   (loop for y from y0 to y1
         do (%clear-line-wrapped screen y)   ; erased content no longer wraps (capture -J)
            (let ((bx (if (= y y0) x0 0))
                  (ex (min (1- (row-columns screen y))
                           (if (= y y1) x1 (1- (screen-width screen))))))
              (loop for x from bx to ex
-                   do (setf (screen-cell screen x y) (%erase-cell screen)))
+                   for cell = (screen-cell screen x y)
+                   unless (logtest spared (cell-marks cell))
+                     do (setf (screen-cell screen x y)
+                              (%erased-cell screen cell
+                                            (logtest spared +mark-protected+))))
              (repair-row screen y)))
   (setf (screen-dirty-p screen) t))
 
-(defun erase-display-region (screen x0 y0 x1 y1)
-  "ED restores single width on every completely erased line (VT100 UG ED)."
+(defun erase-display-region (screen x0 y0 x1 y1 &optional (spared 0))
+  "ED restores single width on every completely erased line (VT100 UG ED); a
+   selective erase leaves the line renditions alone (DEC STD 070 DECSED)."
   (loop for row from y0 to y1
         for first = (if (= row y0) x0 0)
         for last = (if (= row y1) x1 (1- (screen-width screen)))
-        do (when (and (zerop first) (>= last (1- (row-columns screen row))))
+        do (when (and (not (logtest spared +mark-protected+))
+                      (zerop first) (>= last (1- (row-columns screen row))))
              (remhash row (screen-line-sizes screen))
              (setf last (1- (screen-width screen))))
-           (erase-region screen first row last row)))
+           (erase-region screen first row last row spared)))
 
 (defmacro define-erase-display-rules (&rest specs)
   "Build ERASE-DISPLAY from a Prolog-like mode rule table.
@@ -29,10 +68,10 @@
    CX, CY, W, H, SCREEN are available via a WITH-SCREEN-COORDS helper;
    each arm uses a local let for only the variables it needs, so no
    global (declare (ignorable ...)) is required."
-  `(defun erase-display (screen mode)
-     "Erase part or all of the display (ED: ESC[Jn).
+  `(defun erase-display (screen mode &optional (spared 0))
+     "Erase part or all of the display (ED: ESC[Jn), except cells marked SPARED.
       Mode 0: cursor to end.  Mode 1: start to cursor.
-      Mode 2: entire screen.  Mode 3: entire screen + scrollback."
+      Mode 2: entire screen.  Mode 3: scrollback only (xterm)."
      (case mode
        ,@(mapcar
           (lambda (spec)
@@ -44,30 +83,30 @@
   (0
    (let ((cx (screen-cursor-x screen)) (cy (screen-cursor-y screen))
          (w  (screen-width    screen)) (h  (screen-height   screen)))
-     (erase-display-region screen cx cy (1- w) cy)
+     (erase-display-region screen cx cy (1- w) cy spared)
      (when (< (1+ cy) h)
-       (erase-display-region screen 0 (1+ cy) (1- w) (1- h)))))
+       (erase-display-region screen 0 (1+ cy) (1- w) (1- h) spared))))
   (1
    (let ((cx (screen-cursor-x screen)) (cy (screen-cursor-y screen))
          (w  (screen-width    screen)))
      (when (> cy 0)
-       (erase-display-region screen 0 0 (1- w) (1- cy)))
-     (erase-display-region screen 0 cy cx cy)))
+       (erase-display-region screen 0 0 (1- w) (1- cy) spared))
+     (erase-display-region screen 0 cy cx cy spared)))
   (2
    (let ((w (screen-width screen)) (h (screen-height screen)))
-     (scroll-screen-to-history screen)
-     (erase-display-region screen 0 0 (1- w) (1- h))))
+     (unless (logtest spared +mark-protected+)
+       (scroll-screen-to-history screen))
+     (erase-display-region screen 0 0 (1- w) (1- h) spared)))
   (3
-   (let ((w (screen-width screen)) (h (screen-height screen)))
-     (erase-display-region screen 0 0 (1- w) (1- h))
-     (setf (screen-scrollback screen) nil))))
+   (clear-scrollback screen)
+   (setf (screen-dirty-p screen) t)))
 
 (defmacro define-erase-line-rules (&rest specs)
   "Build ERASE-LINE from a declarative range table.
    Each SPEC is (mode x0-expr x1-expr); CX (cursor-x), CY (cursor-y), W are bound.
    All three variables are referenced across the rule arms so no ignorable is needed."
-  `(defun erase-line (screen mode)
-     "Erase part or all of the current line (EL: ESC[Kn).
+  `(defun erase-line (screen mode &optional (spared 0))
+     "Erase part or all of the current line (EL: ESC[Kn), except cells marked SPARED.
       Mode 0: cursor to end.  Mode 1: start to cursor.  Mode 2: entire line."
      (let ((cx (screen-cursor-x screen))
            (cy (screen-cursor-y screen))
@@ -75,7 +114,7 @@
        (case mode
          ,@(mapcar
             (lambda (s)
-              `(,(first s) (erase-region screen ,(second s) cy ,(third s) cy)))
+              `(,(first s) (erase-region screen ,(second s) cy ,(third s) cy spared)))
             specs)))))
 
 (define-erase-line-rules
@@ -84,25 +123,18 @@
   (2  0      (1- w)))
 
 (defun %rect-bounds (screen top1 left1 bottom1 right1)
-  "Convert 1-based inclusive DEC rectangle parameters to 0-based inclusive bounds
-   clamped to the screen, returning (values t0 l0 b0 r0).
+  "Convert 1-based inclusive DEC rectangle parameters to 0-based inclusive bounds,
+   returning (values t0 l0 b0 r0).  0 stands for the default, the edge of the
+   page.  In origin mode lines count from the top margin; a line or column beyond
+   the page is treated as its last one.
    A degenerate rectangle (top > bottom or left > right) returns (values 0 0 -1 -1)."
-  (let* ((w (screen-width screen))
-         (h (screen-height screen))
-         (t0 (1- (max 1 top1)))
-         (l0 (1- (max 1 left1)))
-         (b0
-          (min (1- h)
-               (1-
-                (if (zerop bottom1)
-                    h
-                    bottom1))))
-         (r0
-          (min (1- w)
-               (1-
-                (if (zerop right1)
-                    w
-                    right1)))))
+  (let* ((last-row (1- (screen-height screen)))
+         (last-column (1- (screen-width screen)))
+         (origin (if (screen-origin-mode screen) (screen-scroll-top screen) 0))
+         (t0 (min last-row (+ origin (1- (max 1 top1)))))
+         (l0 (min last-column (1- (max 1 left1))))
+         (b0 (if (zerop bottom1) last-row (min last-row (+ origin (1- bottom1)))))
+         (r0 (if (zerop right1) last-column (min last-column (1- right1)))))
     (if (or (> t0 b0) (> l0 r0))
         (values 0 0 -1 -1)
         (values t0 l0 b0 r0))))
@@ -110,46 +142,51 @@
 (defun decera (screen top1 left1 bottom1 right1)
   "DECERA, Erase Rectangular Area (CSI Pt;Pl;Pb;Pr $ z).
    Parameters are 1-based and inclusive.  Cells are replaced with BCE blanks
-   (background-colour-erase), matching DECERA semantics in xterm."
+   (background-colour-erase), protected or not; unoccupied positions stay so."
   (multiple-value-bind (t0 l0 b0 r0)
       (%rect-bounds screen top1 left1 bottom1 right1)
     (when (and (<= t0 b0) (<= l0 r0))
       (loop for y from t0 to b0
             do (loop for x from l0 to r0
-                     do (setf (screen-cell screen x y) (%erase-cell screen)))
+                     do (let ((erased (%erase-cell screen)))
+                          (setf (cell-marks erased)
+                                (logand +mark-occupied+
+                                        (cell-marks (screen-cell screen x y)))
+                                (screen-cell screen x y) erased)))
                (repair-row screen y))
       (setf (screen-dirty-p screen) t))))
+
+(defun %fill-character (screen code)
+  "The character DECFRA fills with for CODE, read through the character set in
+   use, and its downloaded glyph, or NIL when CODE names no fill character."
+  (let ((ch (safe-code-char (if (zerop code) 32 code))))
+    (cond ((<= code 126) (unless (< 0 code 32) (%charset-char screen (screen-charset screen) ch)))
+          ((< code 160) nil)
+          ((= (char-width ch) 1) ch))))
 
 (defun decfra (screen char-code top1 left1 bottom1 right1)
   "DECFRA, Fill Rectangular Area (CSI Pc;Pt;Pl;Pb;Pr $ x).
    CHAR-CODE is the character to fill with (e.g. 65 for 'A').
-   Uses the current SGR pen for fg/bg/attrs so themed apps render correctly."
+   Uses the current SGR pen for fg/bg/attrs and the current protection."
   (multiple-value-bind (t0 l0 b0 r0)
       (%rect-bounds screen top1 left1 bottom1 right1)
-    (when (and (<= t0 b0) (<= l0 r0))
-      (let* ((ch
-              (safe-code-char
-               (if (zerop char-code)
-                   32
-                   char-code)))
-             (cell
-              (make-cell :char
-                         ch
-                         :fg
-                         (screen-cur-fg screen)
-                         :bg
-                         (screen-cur-bg screen)
-                         :attrs
-                         (screen-cur-attrs screen)
-                         :attrs2
-                         (screen-cur-attrs2 screen)
-                         :ul-color
-                         (screen-cur-ul-color screen))))
-        (loop for y from t0 to b0
-              do (loop for x from l0 to r0
-                       do (setf (screen-cell screen x y) cell))
-                 (repair-row screen y)))
-      (setf (screen-dirty-p screen) t))))
+    (multiple-value-bind (ch glyph) (%fill-character screen char-code)
+      (when (and ch (<= t0 b0) (<= l0 r0))
+        (let ((cell (%pen-cell screen ch 1 glyph)))
+          (setf (cell-hyperlink cell) nil)
+          (loop for y from t0 to b0
+                do (loop for x from l0 to r0
+                         do (setf (screen-cell screen x y) cell))
+                   (repair-row screen y)))
+        (setf (screen-dirty-p screen) t)))))
+
+(defun %whole-cell (cell first-p last-p)
+  "CELL, or a blank when it is half of a wide character whose other half lies
+   outside a copied rectangle that starts (FIRST-P) or ends (LAST-P) with it."
+  (if (or (and first-p (= (cell-width cell) 0))
+          (and last-p (= (cell-width cell) 2)))
+      (make-cell :bg (cell-bg cell))
+      cell))
 
 (defun %copy-rect-buffered (screen src-top src-left rows cols tgt-top tgt-left)
   "Copy a ROWS × COLS rectangle from (SRC-TOP, SRC-LEFT) to (TGT-TOP, TGT-LEFT).
@@ -165,7 +202,7 @@
       (loop for sx from src-left to (+ src-left cols -1)
             for ci from 0 do
         (setf (aref buffer (+ (* ri cols) ci))
-              (screen-cell screen sx sy))))
+              (%whole-cell (screen-cell screen sx sy) (zerop ci) (= ci (1- cols))))))
     (loop for ty from tgt-top to tb0
           for ri from 0 do
       (loop for tx from tgt-left to tr0
@@ -189,7 +226,6 @@
       (%rect-bounds screen src-top1 src-left1 src-bottom1 src-right1)
     (when (and (<= st sb) (<= sl sr))
       (let* ((rows (1+ (- sb st)))
-             (cols (1+ (- sr sl)))
-             (tt0 (1- (max 1 tgt-top1)))
-             (tl0 (1- (max 1 tgt-left1))))
-        (%copy-rect-buffered screen st sl rows cols tt0 tl0)))))
+             (cols (1+ (- sr sl))))
+        (multiple-value-bind (tt0 tl0) (%rect-bounds screen tgt-top1 tgt-left1 0 0)
+          (%copy-rect-buffered screen st sl rows cols tt0 tl0))))))

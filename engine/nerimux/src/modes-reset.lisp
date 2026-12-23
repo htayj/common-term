@@ -8,19 +8,17 @@
   (setf (screen-cursor-visible screen) t
         (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
-        (screen-charset screen) :ascii
-        (screen-g0-charset screen) :ascii
-        (screen-g1-charset screen) :ascii
-        (screen-g2-charset screen) :ascii
-        (screen-g3-charset screen) :ascii
-        (screen-single-shift screen) nil
-        (screen-active-g screen) :g0
+        (screen-national-charsets screen) nil
         (screen-origin-mode screen) nil
+        (screen-reverse-wrap screen) nil
+        (screen-extended-reverse-wrap screen) nil
         (screen-insert-mode screen) nil
         (screen-app-cursor-keys screen) nil
         (screen-app-keypad screen) nil
         (screen-pending-wrap screen) nil
-        (screen-synchronized-output screen) nil))
+        (screen-synchronized-output screen) nil)
+  (reset-charsets screen)
+  (reset-checksum-extension screen))
 
 (defun reset-terminal-modes (screen)
   "Reset every terminal mode, the scroll region, the tab stops and the line
@@ -44,8 +42,17 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (setf (screen-cur-protection screen) 0
+        (screen-attribute-extent screen) 0)
   (reset-mouse-state screen)
-  (setf (screen-resize-notifications screen) nil)
+  (setf (screen-resize-notifications screen) nil
+        (screen-keep-screen-on-column-change screen) nil
+        (screen-saved-modes screen) nil
+        (screen-sgr-stack screen) nil
+        (screen-sgr-stack-overflow screen) 0)
+  (set-cursor-shape screen 1)
+  (clrhash (screen-soft-charsets screen))
+  (change-title-modes screen nil nil)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)
@@ -58,7 +65,8 @@
   (reset-sgr-pen screen)
   (reset-soft-terminal-modes screen)
   (reset-width-policy screen)
-  (setf (screen-autowrap screen) (screen-setting screen :soft-reset-autowrap)
+  (setf (screen-cur-protection screen) 0
+        (screen-autowrap screen) (screen-setting screen :soft-reset-autowrap)
         (screen-bracketed-paste screen) nil
         (screen-saved-cursor screen) nil))
 
@@ -95,7 +103,7 @@
   (clrhash (screen-line-sizes screen))
   (dotimes (y (screen-height screen))
     (dotimes (x (screen-width screen))
-      (setf (screen-cell screen x y) (make-cell :char #\E))))
+      (setf (screen-cell screen x y) (make-cell :char #\E :marks +mark-occupied+))))
   (setf (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
         (screen-origin-mode screen) nil)

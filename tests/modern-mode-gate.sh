@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Modes 2026 and 2048 and OSC 52 against a real window on a private display,
+# Modes 2026 and 2048, OSC 52, titles and window reports against a real window on a private display,
 # with xclip or wl-clipboard as the other client.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,13 +19,13 @@ finish() {
 }
 trap finish EXIT
 if [[ $backend == x11 ]]; then
-  for tool in Xvfb xdotool xclip; do need "$tool"; done
+  for tool in Xvfb xdotool xclip xprop; do need "$tool"; done
   Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp -ac -noreset \
     3> "$artifacts/display" 2> "$artifacts/xvfb.log" & server=$!
   for ((i=0;i<100;i++)); do [[ -s $artifacts/display ]] && break; sleep .05; done
   DISPLAY=:$(cat "$artifacts/display"); export DISPLAY
 else
-  for tool in sway wtype wl-copy wl-paste; do need "$tool"; done
+  for tool in sway swaymsg jq wtype wl-copy wl-paste; do need "$tool"; done
   tests/wayland-gate.sh start "$artifacts/compositor"
   # shellcheck disable=SC1091
   source "$artifacts/compositor/env.sh"

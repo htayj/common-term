@@ -1,5 +1,6 @@
 (defpackage #:nerimux/terminal/types
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster
+        #:nerimux/terminal/soft-charset)
   (:import-from #:lispterm.engine.compat #:make-lock)
   (:documentation
    "DOMAIN layer, the DATA half of the terminal emulator.  Defines the two structs
@@ -11,7 +12,9 @@
   (:export
    #:screen-geometry-generation
    #:screen-geometry-columns
+   #:screen-geometry-rows
    #:screen-column-mode
+   #:screen-keep-screen-on-column-change
    #:+attr-bold+
    #:+attr-dim+
    #:+attr-reverse+
@@ -22,9 +25,13 @@
    #:+attr-strikethrough+
    #:+attr2-double-underline+
    #:+attr2-overline+
+   #:+mark-occupied+
+   #:+mark-protected+
+   #:+mark-guarded+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
+   #:+error-character+
    #:+title-stack-max-depth+
    #:+default-screen-width+
    #:+default-screen-height+
@@ -39,9 +46,11 @@
    #:cell-attrs2
    #:cell-ul-color
    #:cell-combining
+   #:cell-glyph
    #:copy-cell
    #:cell-width
    #:cell-hyperlink
+   #:cell-marks
    #:blank-cell
    #:clamp
    #:safe-code-char
@@ -63,6 +72,11 @@
    #:screen-cur-attrs
    #:screen-cur-attrs2
    #:screen-cur-ul-color
+   #:screen-cur-protection
+   #:screen-protected-p
+   #:screen-attribute-extent
+   #:screen-checksum-extension
+   #:reset-checksum-extension
    #:screen-scroll-top
    #:screen-scroll-bottom
    #:screen-parser
@@ -106,8 +120,18 @@
    #:screen-vt52-graphics
    #:screen-title
    #:screen-title-stack
+   #:screen-icon-label
+   #:screen-icon-label-stack
+   #:screen-title-hex-input
+   #:screen-title-hex-reports
+   #:screen-window-state
+   #:screen-saved-modes
+   #:screen-sgr-stack
+   #:screen-sgr-stack-overflow
    #:screen-cwd
    #:screen-autowrap
+   #:screen-reverse-wrap
+   #:screen-extended-reverse-wrap
    #:screen-pending-wrap
    #:screen-grapheme-clusters
    #:set-grapheme-clusters
@@ -121,6 +145,14 @@
    #:screen-mouse-buttons
    #:screen-mouse-position
    #:screen-mouse-highlight
+   #:screen-kitty-keyboard-flags
+   #:screen-kitty-keyboard-stack
+   #:screen-other-kitty-keyboard
+   #:screen-modify-other-keys
+   #:screen-format-other-keys
+   #:screen-backarrow-sends-backspace
+   #:screen-user-defined-keys
+   #:screen-user-defined-keys-locked
    #:screen-synchronized-output
    #:screen-synchronize-hook
    #:screen-resize-notifications
@@ -135,6 +167,8 @@
    #:screen-g1-charset
    #:screen-g2-charset
    #:screen-g3-charset
+   #:screen-national-charsets
+   #:screen-soft-charsets
    #:screen-active-g
    #:screen-single-shift
    #:screen-tab-stops
@@ -177,6 +211,9 @@
    #:select-c1-transmission
    #:screen-decscl-setting
    #:reset-profile-state
+   #:reset-keyboard-state
+   #:initial-kitty-keyboard-flags
+   #:initial-modify-other-keys
    #:screen-setting
    #:screen-maximum-level
    #:set-operating-level

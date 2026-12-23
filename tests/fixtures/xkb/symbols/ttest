@@ -1,0 +1,93 @@
+default partial alphanumeric_keys modifier_keys
+xkb_symbols "hyper_meta" {
+    key  <ESC> { [ Escape ] };
+    key  <TAB> { [ Tab, ISO_Left_Tab ] };
+    key <CAPS> { [ Caps_Lock ] };
+    key <BKSP> { [ BackSpace, BackSpace ] };
+    key <BKSL> { [ backslash, bar ] };
+    key <RTRN> { [ Return ] };
+    key <LSGT> { [ less, greater ] };
+    key <SPCE> { [ space ] };
+    key <LFSH> { [ Shift_L ] };
+    key <RTSH> { [ Shift_R ] };
+    key <LCTL> { [ Control_L ] };
+    key <RCTL> { [ Control_R ] };
+    key <LALT> { [ Alt_L ] };
+    key <RALT> { [ Alt_R ] };
+    key <LWIN> { [ Super_L ] };
+    key <RWIN> { [ Hyper_R ] };
+    key <MENU> { [ Meta_R ] };
+    key <PRSC> { [ Print ] };
+    key <SCLK> { [ Scroll_Lock ] };
+    key <PAUS> { [ Pause ] };
+    key  <INS> { [ Insert ] };
+    key <DELE> { [ Delete ] };
+    key <HOME> { [ Home ] };
+    key  <END> { [ End ] };
+    key <PGUP> { [ Prior ] };
+    key <PGDN> { [ Next ] };
+    key   <UP> { [ Up ] };
+    key <DOWN> { [ Down ] };
+    key <LEFT> { [ Left ] };
+    key <RGHT> { [ Right ] };
+    key <NMLK> { [ Num_Lock ] };
+    include "keypad(x11)"
+    // Replace the five-level keypad entries completely. A merge leaves the
+    // old symbol width in XkbSetMap even though xkbcomp prints TWO_LEVEL.
+    replace "srvr_ctrl(no_srvr_keys)"
+    modifier_map Shift   { Shift_L, Shift_R };
+    modifier_map Lock    { Caps_Lock };
+    modifier_map Control { Control_L, Control_R };
+    modifier_map Mod1    { Alt_L, Alt_R };
+    modifier_map Mod2    { Num_Lock };
+    modifier_map Mod3    { Hyper_R };
+    modifier_map Mod4    { Super_L };
+    modifier_map Mod5    { Meta_R };
+};
+
+partial alphanumeric_keys modifier_keys
+xkb_symbols "extended_keys" {
+    // Restore F13-F24 at level 0 over inet(evdev) vendor/media remappings,
+    // clear the legacy <ZEHA> F24 alias (keycode 93) so F24 resolves uniquely
+    // to <FK24> (keycode 202), and bind F25-F35 on unused evdev keycodes
+    // <I241>-<I251> (241-251) within the X11 8..255 keycode range.
+    replace key <FK13> { type[Group1] = "ONE_LEVEL", [ F13 ] };
+    replace key <FK14> { type[Group1] = "ONE_LEVEL", [ F14 ] };
+    replace key <FK15> { type[Group1] = "ONE_LEVEL", [ F15 ] };
+    replace key <FK16> { type[Group1] = "ONE_LEVEL", [ F16 ] };
+    replace key <FK17> { type[Group1] = "ONE_LEVEL", [ F17 ] };
+    replace key <FK18> { type[Group1] = "ONE_LEVEL", [ F18 ] };
+    replace key <FK19> { type[Group1] = "ONE_LEVEL", [ F19 ] };
+    replace key <FK20> { type[Group1] = "ONE_LEVEL", [ F20 ] };
+    replace key <FK21> { type[Group1] = "ONE_LEVEL", [ F21 ] };
+    replace key <FK22> { type[Group1] = "ONE_LEVEL", [ F22 ] };
+    replace key <FK23> { type[Group1] = "ONE_LEVEL", [ F23 ] };
+    replace key <FK24> { type[Group1] = "ONE_LEVEL", [ F24 ] };
+    replace key <ZEHA> { type[Group1] = "ONE_LEVEL", [ VoidSymbol ] };
+    replace key <I241> { type[Group1] = "ONE_LEVEL", [ F25 ] };
+    replace key <I242> { type[Group1] = "ONE_LEVEL", [ F26 ] };
+    replace key <I243> { type[Group1] = "ONE_LEVEL", [ F27 ] };
+    replace key <I244> { type[Group1] = "ONE_LEVEL", [ F28 ] };
+    replace key <I245> { type[Group1] = "ONE_LEVEL", [ F29 ] };
+    replace key <I246> { type[Group1] = "ONE_LEVEL", [ F30 ] };
+    replace key <I247> { type[Group1] = "ONE_LEVEL", [ F31 ] };
+    replace key <I248> { type[Group1] = "ONE_LEVEL", [ F32 ] };
+    replace key <I249> { type[Group1] = "ONE_LEVEL", [ F33 ] };
+    replace key <I250> { type[Group1] = "ONE_LEVEL", [ F34 ] };
+    replace key <I251> { type[Group1] = "ONE_LEVEL", [ F35 ] };
+
+    // Keypad separator on evdev KEY_KPCOMMA (<I129> / <KPPT>, keycode 129);
+    // <KPDL> (keycode 91) retains KP_Delete/KP_Decimal for :kp-decimal.
+    replace key <I129> { type[Group1] = "ONE_LEVEL", [ KP_Separator ] };
+
+    // Left Hyper and left Meta at level 0, matching hyper_meta modifier bits
+    // (Mod3 = 32 for Hyper, Mod5 = 128 for Meta).
+    replace key <HYPR> { type[Group1] = "ONE_LEVEL", [ Hyper_L ] };
+    replace key <META> { type[Group1] = "ONE_LEVEL", [ Meta_L ] };
+    modifier_map Mod3 { <HYPR> };
+    modifier_map Mod5 { <META> };
+
+    // Canonical evdev KEY_PLAYPAUSE (<I172>, keycode 172) as XF86MediaPlayPause;
+    // XF86AudioPlay (<I208>/<I215>) and XF86AudioPause (<I209>) stay distinct.
+    replace key <I172> { type[Group1] = "ONE_LEVEL", [ XF86MediaPlayPause ] };
+};

@@ -1,5 +1,6 @@
 (defpackage #:nerimux/terminal/actions
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster #:nerimux/terminal/types)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster
+        #:nerimux/terminal/soft-charset #:nerimux/terminal/types)
   (:documentation
    "DOMAIN layer, the BEHAVIOUR half of the terminal emulator.  Every mutation of a
     SCREEN lands here: cursor motion and tab stops, character writing, scrolling and
@@ -20,7 +21,9 @@
    #:cursor-cbt
    #:set-tab-stop
    #:clear-tab-stops
+   #:reset-tab-stops
    #:cursor-bs
+   #:cursor-back
    #:cursor-ri
    #:cursor-cr
    #:cursor-nel
@@ -39,9 +42,17 @@
    #:erase-region
    #:erase-display
    #:erase-line
+   #:decsca
+   #:set-guarded-area
    #:decera
    #:decfra
    #:deccra
+   #:decsera
+   #:deccara
+   #:decrara
+   #:decsace
+   #:xtchecksum
+   #:area-checksum
    #:delete-chars
    #:insert-chars
    #:insert-lines
@@ -66,10 +77,26 @@
    #:mode-set-p
    #:change-mode
    #:change-modes
+   #:save-private-modes
+   #:restore-private-modes
    #:report-mouse-event
    #:encode-mouse-report
    #:highlight-tracking-reply
    #:reset-mouse-state
+   #:set-kitty-keyboard-flags
+   #:push-kitty-keyboard-flags
+   #:pop-kitty-keyboard-flags
+   #:enqueue-kitty-keyboard-flags-reply
+   #:swap-kitty-keyboard-screens
+   #:set-key-modifier-option
+   #:set-key-format-option
+   #:key-modifier-option-report
+   #:enqueue-key-modifier-option-reply
+   #:load-user-defined-keys
+   #:user-defined-key-string
+   #:enqueue-user-defined-key-status-reply
+   #:enqueue-keyboard-language-reply
+   #:encode-key-event
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -78,6 +105,9 @@
    #:decscl-action
    #:dectid-action
    #:decaln-action
+   #:set-columns-per-page
+   #:set-lines-per-page
+   #:set-lines-per-screen
    #:save-cursor
    #:restore-cursor
    #:screen-display-cell
@@ -86,9 +116,16 @@
    #:set-ansi-mode
    #:reset-ansi-mode
    #:designate-charset
+   #:select-charset
+   #:download-soft-charset
+   #:reset-charsets
+   #:change-national-charsets
    #:invoke-charset
    #:screen-invoked-charset
    #:set-screen-title
+   #:set-screen-icon-label
+   #:change-titles
+   #:change-title-modes
    #:push-title-stack
    #:pop-title-stack
    #:reset-osc-default-fg
@@ -116,6 +153,8 @@
                 #:screen-cur-attrs
                 #:screen-cur-attrs2
                 #:screen-cur-ul-color
+                #:screen-sgr-stack
+                #:screen-sgr-stack-overflow
                 #:reset-sgr-pen
                 #:clamp)
   (:documentation
@@ -127,6 +166,8 @@
   (:export
    #:%dispatch-sgr-code
    #:apply-sgr
+   #:push-sgr
+   #:pop-sgr
    #:%pen-to-sgr-params))
 
 (defpackage #:nerimux/terminal/csi
@@ -221,6 +262,10 @@
    #:screen-app-keypad
    #:screen-vt52-mode
    #:screen-title
+   #:screen-icon-label
+   #:screen-window-state
+   #:set-screen-title
+   #:set-screen-icon-label
    #:screen-cwd
    #:screen-lock
    #:screen-resize
@@ -248,8 +293,11 @@
    #:cell-attrs2
    #:cell-ul-color
    #:cell-combining
+   #:cell-glyph
    #:cell-width
    #:cell-hyperlink
+   #:cell-marks
+   #:screen-protected-p
    #:screen-autowrap
    #:screen-pending-wrap
    #:screen-charset
@@ -312,4 +360,10 @@
    #:list-terminal-modes
    #:screen-mouse-tracking
    #:screen-mouse-encoding
-   #:report-mouse-event))
+   #:report-mouse-event
+   #:screen-kitty-keyboard-flags
+   #:screen-modify-other-keys
+   #:screen-format-other-keys
+   #:screen-backarrow-sends-backspace
+   #:user-defined-key-string
+   #:encode-key-event))

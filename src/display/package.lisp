@@ -2,8 +2,8 @@
  (:use #:cl) (:nicknames #:ltd #:common-term.display)
  (:export #:open-display #:close-display #:reopen-display #:display-open-p #:poll-events
  #:draw-cells #:draw-frame #:set-cursor #:present #:set-title #:display-metrics
- #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline
- #:palette-color #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-bytes
+ #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline #:cell-combining #:cell-glyph
+ #:palette-color #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-shifted-key #:key-event-base-key #:key-event-action #:key-event-bytes
  #:text-event #:make-text-event #:text-event-text #:resize-event #:make-resize-event #:resize-event-columns #:resize-event-rows #:resize-event-width #:resize-event-height
  #:close-event #:make-close-event #:focus-event #:make-focus-event #:focus-event-focused-p #:mouse-event #:make-mouse-event #:mouse-event-p #:mouse-event-action #:mouse-event-button #:mouse-event-x #:mouse-event-y #:mouse-event-modifiers
  #:paste-event #:make-paste-event #:paste-event-text
@@ -12,6 +12,7 @@
  #:set-selection #:request-selection #:backend-set-selection #:backend-request-selection
  #:+selection-limit+
  #:backend-open #:backend-close #:backend-poll #:backend-blit #:backend-set-title #:backend-metrics
+ #:set-icon-name #:backend-set-icon-name #:display-iconified-p
   #:configure-authoritative-p
  #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
  #:display-window-class
