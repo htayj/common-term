@@ -59,8 +59,9 @@
     "src/window.lisp" "src/host.lisp"
     "src/pty/package.lisp" "src/pty/ffi.lisp" "src/pty/posix.lisp" "src/pty/process.lisp"
     "src/display/package.lisp" "src/display/cells.lisp" "src/display/font-otb.lisp"
-    "src/display/font.lisp" "src/display/keys.lisp" "src/display/protocol.lisp"
-    "src/display/framebuffer.lisp" "src/display/x11.lisp" "src/display/wayland-wire.lisp"
+    "src/display/font.lisp" "src/display/keysyms.lisp" "src/display/keys.lisp"
+    "src/display/protocol.lisp" "src/display/framebuffer.lisp"
+    "src/display/x11-keyboard.lisp" "src/display/x11.lisp" "src/display/wayland-wire.lisp"
     "src/display/wayland-protocol.lisp" "src/display/wayland-shm.lisp"
     "src/display/xkb.lisp" "src/display/wayland-pointer.lisp" "src/display/wayland.lisp"))
 

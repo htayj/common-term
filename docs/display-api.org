@@ -32,8 +32,10 @@ leading cell, 0 on its continuation, otherwise 1. Colours are NIL (default) or
 24-bit RGB integers. palette-color index returns RGB; char-cell-width character.
 The default foreground is light gray (#xAAAAAA) on black (#x000000), with the
 sixteen CGA colors in ANSI index order at palette indices 0 through 15.
-key-event has key (character or :up/:down/:left/:right/:f1..:f12), text, modifiers
-(list of :shift :control :alt :super). text-event has text; resize-event has
+key-event has key (a character, or a name such as :up, :f1 or :kp-end), text, modifiers
+(list of :shift :control :alt :super :hyper :meta :caps-lock :num-lock),
+shifted-key, base-key, and action (:press, :repeat or :release); the key names and
+the meaning of each field are at the top of engine/nerimux/src/keyboard-encode.lisp. text-event has text; resize-event has
 columns rows width height; close-event; focus-event has focused-p; paste-event
 has text. mouse-event has action (:press, :release, :motion), button (the X11
 number, 4 to 7 for the wheel, nil for motion), x and y in text-area pixels, and
