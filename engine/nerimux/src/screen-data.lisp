@@ -9,7 +9,9 @@
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
   (geometry-generation 0 :type integer)
   (geometry-columns nil :type (or null fixnum))
+  (geometry-rows nil :type (or null fixnum))
   (column-mode nil :type boolean)
+  (keep-screen-on-column-change nil :type boolean)
   (width    +default-screen-width+  :type fixnum)
   (height   +default-screen-height+ :type fixnum)
   (cells    #() :type simple-vector)

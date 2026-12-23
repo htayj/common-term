@@ -21,6 +21,7 @@
    #:cursor-cbt
    #:set-tab-stop
    #:clear-tab-stops
+   #:reset-tab-stops
    #:cursor-bs
    #:cursor-back
    #:cursor-ri
@@ -88,6 +89,9 @@
    #:ris-action
    #:decstr-action
    #:decaln-action
+   #:set-columns-per-page
+   #:set-lines-per-page
+   #:set-lines-per-screen
    #:save-cursor
    #:restore-cursor
    #:screen-display-cell

@@ -3,21 +3,54 @@
 (defvar *defer-column-resize* nil
   "When bound during a host-managed feed, leave physical resizing to the host.")
 
-(defun set-column-mode (screen wide-p)
-  (let ((columns (if wide-p 132 80)))
-    (unless *defer-column-resize*
-      (screen-resize screen columns (screen-height screen)))
-    ;; Apply the reset in CSI parameter order without changing the stride.
-    (setf (screen-cells screen) (%make-blank-cells (* (screen-width screen) (screen-height screen)))
-          (screen-column-mode screen) wide-p
-          (screen-geometry-columns screen) columns
-          (screen-scroll-top screen) 0
-          (screen-scroll-bottom screen) (1- (screen-height screen))
-          (screen-cursor-x screen) 0 (screen-cursor-y screen) 0
-          (screen-pending-wrap screen) nil (screen-dirty-p screen) t)
+(defconstant +maximum-page-lines+ 300
+  "The tallest grid the host accepts.")
+
+(defun request-page-size (screen columns rows)
+  "Resize the grid, or leave a request for the host when it manages the size."
+  (unless *defer-column-resize*
+    (screen-resize screen columns rows))
+  (setf (screen-geometry-columns screen) columns
+        (screen-geometry-rows screen) rows)
+  (incf (screen-geometry-generation screen)))
+
+(defun set-column-mode (screen wide-p &key keep-screen-p)
+  (request-page-size screen (if wide-p 132 80) (screen-height screen))
+  ;; Apply the reset in CSI parameter order without changing the stride.
+  (setf (screen-column-mode screen) wide-p
+        (screen-scroll-top screen) 0
+        (screen-scroll-bottom screen) (1- (screen-height screen))
+        (screen-cursor-x screen) 0 (screen-cursor-y screen) 0
+        (screen-pending-wrap screen) nil (screen-dirty-p screen) t)
+  (unless keep-screen-p
+    (setf (screen-cells screen)
+          (%make-blank-cells (* (screen-width screen) (screen-height screen))))
     (clrhash (screen-line-sizes screen))
-    (nerimux/terminal/types::%clear-all-line-wrapped screen)
-    (incf (screen-geometry-generation screen))))
+    (nerimux/terminal/types::%clear-all-line-wrapped screen)))
+
+(defun set-columns-per-page (screen parameter)
+  "DECSCPP, CSI Pn $ |: 80 columns for 0 or 80 and 132 for 132, keeping the
+   screen.  Other widths are ignored."
+  (let ((columns (case parameter ((0 80) 80) (132 132))))
+    (when (and columns (sequence-honoured-p screen :decscpp))
+      (setf (screen-column-mode screen) (= columns 132))
+      (request-page-size screen columns (screen-height screen)))))
+
+(defun request-page-lines (screen lines)
+  ;; xterm checks one permission, SetWinLines (24), for every line count.
+  (when (window-op-allowed-p screen 24)
+    (request-page-size screen (screen-width screen) (min lines +maximum-page-lines+))))
+
+(defun set-lines-per-page (screen lines)
+  "DECSLPP, CSI Pn t with Pn of 24 or more."
+  (when (>= lines 24)
+    (request-page-lines screen lines)))
+
+(defun set-lines-per-screen (screen lines)
+  "DECSNLS, CSI Pn * |.  The screen always shows the whole page, so this sets
+   the page length too."
+  (when (and (<= 1 lines 255) (sequence-honoured-p screen :decsnls))
+    (request-page-lines screen lines)))
 
 (define-terminal-mode decckm (:dec 1)
   "Cursor keys send application sequences."
@@ -35,8 +68,8 @@
 (define-terminal-mode deccolm (:dec 3)
   "132-column mode."
   :state (screen-column-mode screen)
-  :set ((set-column-mode screen t))
-  :reset ((set-column-mode screen nil)))
+  :set ((set-column-mode screen t :keep-screen-p (screen-keep-screen-on-column-change screen)))
+  :reset ((set-column-mode screen nil :keep-screen-p (screen-keep-screen-on-column-change screen))))
 
 (define-terminal-mode decscnm (:dec 5)
   "Reverse video for the whole screen."
@@ -78,6 +111,13 @@
   :state (and (screen-alt-cells screen) t)
   :set ((enter-alt-screen screen))
   :reset ((exit-alt-screen screen)))
+
+(define-fixed-terminal-mode decpccm (:dec 64) :permanently-reset
+  "Page cursor-coupling mode.  There is one page, so nothing can be uncoupled." :level 4)
+
+(define-terminal-mode decncsm (:dec 95)
+  "DECCOLM keeps the screen contents."
+  :flag screen-keep-screen-on-column-change :level 4)
 
 (define-terminal-mode focus-events (:dec 1004)
   "Report focus in and focus out."

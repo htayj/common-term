@@ -12,7 +12,9 @@
   (:export
    #:screen-geometry-generation
    #:screen-geometry-columns
+   #:screen-geometry-rows
    #:screen-column-mode
+   #:screen-keep-screen-on-column-change
    #:+attr-bold+
    #:+attr-dim+
    #:+attr-reverse+

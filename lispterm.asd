@@ -150,6 +150,7 @@
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
 (:file "profile-tests")
+(:file "page-geometry-tests")
 (:file "area-tests")
 (:file "xterm-state-tests")
 (:file "mouse-tests")
