@@ -39,7 +39,7 @@ uploads acknowledge pending atlas changes.
 
 Each packed instance is 32 bytes: eight little-endian unsigned 32-bit words
 for column, row, atlas slot, flags, foreground, background, span and line code.
-Flags represent bold, underline and hidden text; line codes cover single,
+Flags represent bold, underline, hidden text and the underline and bar cursors; line codes cover single,
 double-width and the two double-height halves. Lisp shader ASTs from
 =shader-form= are emitted by =emit-shader= as transient GLSL ES 3 strings.
 Instanced triangles sample masks and compose into an RGBA8 framebuffer.
@@ -51,7 +51,8 @@ Dirty atlas and instance ranges determine uploads.
   renderer using positive logical pixel sizes. The caller owns the context.
 - =renderer-resize renderer width height cell-width cell-height= changes sizes.
 - =renderer-write-cell renderer column row= accepts =:glyph-key :mask
-  :foreground :background :bold :underline :hidden :span :line-size=.
+  :foreground :background :bold :underline :hidden :span :line-size :cursor=.
+  Cursor is NIL, =:underline= or =:bar=; a block cursor is swapped colors.
   Colors are resolved =#xRRGGBB=; span is 1 or 2. Line sizes are =:single=,
   =:double-width=, =:double-height-top= and =:double-height-bottom=.
 - =renderer-draw= uploads dirty data and executes pending GPU composition.

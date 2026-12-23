@@ -69,3 +69,63 @@ or nil when unset or on any error."
 (defun glyph-bitmap (font char)
   (or (gethash char (bitmap-font-cache font))
       (setf (gethash char (bitmap-font-cache font)) (otb-glyph font char))))
+
+(defun font-draws-p (font char)
+  (plusp (font-glyph-index font (char-code char))))
+
+(defun mark-p (char)
+  "Whether CHAR is drawn over the character before it."
+  (member (sb-unicode:general-category char) '(:mn :me)))
+
+(defun cluster-characters (font char combining)
+  "The characters of a cluster that FONT can show in one cell: the first, composed
+with its marks where the font has the result, and then the marks to strike over it.
+Joined letters and pictographs need shapes a character bitmap font does not have."
+  (let* ((text (coerce (cons char combining) 'string))
+         (composed (sb-unicode:normalize-string text :nfc))
+         (shown (if (font-draws-p font (char composed 0)) composed text)))
+    (cons (char shown 0)
+          (loop for mark across (subseq shown 1)
+                when (and (mark-p mark) (font-draws-p font mark)) collect mark))))
+
+(defun overstrike (font characters)
+  (reduce #'bit-ior (mapcar (lambda (char) (glyph-bitmap font char)) characters)))
+
+(defun scale-glyph (font glyph)
+  "Fit the dot matrix GLYPH to a cell of FONT.  Shrinking keeps every dot, so that a
+thin line cannot fall between two samples."
+  (destructuring-bind (rows columns) (array-dimensions glyph)
+    (let* ((width (font-width font)) (height (font-height font))
+           (out (make-array (* width height) :element-type 'bit :initial-element 0)))
+      (flet ((span (position from to)
+               (let ((start (floor (* position from) to)))
+                 (values start (max (1+ start) (floor (* (1+ position) from) to))))))
+        (dotimes (y height out)
+          (multiple-value-bind (top bottom) (span y rows height)
+            (dotimes (x width)
+              (multiple-value-bind (left right) (span x columns width)
+                (when (loop for row from top below bottom
+                            thereis (loop for column from left below right
+                                          thereis (= 1 (aref glyph row column))))
+                  (setf (aref out (+ x (* y width))) 1))))))))))
+
+(defun soft-glyph-key (glyph)
+  "A string naming the dots of GLYPH.  No text cluster starts with its first character."
+  (destructuring-bind (rows columns) (array-dimensions glyph)
+    (let ((key (make-string (+ 2 rows) :initial-element (code-char 0))))
+      (setf (char key 1) (code-char columns))
+      (dotimes (row rows key)
+        (setf (char key (+ 2 row))
+              (code-char (+ #x10000 (loop with bits = 0
+                                          for column below columns
+                                          do (setf bits (+ (* 2 bits) (aref glyph row column)))
+                                          finally (return bits)))))))))
+
+(defun cell-bitmap (font cell)
+  "The dots of CELL in FONT, one font cell of them, and a string that names them."
+  (let ((glyph (cell-glyph cell)) (char (cell-char cell)) (combining (cell-combining cell)))
+    (cond (glyph (values (scale-glyph font glyph) (soft-glyph-key glyph)))
+          (combining
+           (let ((characters (cluster-characters font char combining)))
+             (values (overstrike font characters) (coerce characters 'string))))
+          (t (values (glyph-bitmap font char) (string char))))))
