@@ -35,7 +35,10 @@ sixteen CGA colors in ANSI index order at palette indices 0 through 15.
 key-event has key (character or :up/:down/:left/:right/:f1..:f12), text, modifiers
 (list of :shift :control :alt :super). text-event has text; resize-event has
 columns rows width height; close-event; focus-event has focused-p; paste-event
-has text. key-event-bytes event &key application-cursor returns UTF-8 octets.
+has text. mouse-event has action (:press, :release, :motion), button (the X11
+number, 4 to 7 for the wheel, nil for motion), x and y in text-area pixels, and
+modifiers; the session offers it to the engine, which claims it only while a
+mouse tracking mode is on and Shift is up. key-event-bytes event &key application-cursor returns UTF-8 octets.
 
 * Backend protocol
 backend-open backend display; backend-close backend display;

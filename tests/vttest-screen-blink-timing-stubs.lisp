@@ -6,6 +6,8 @@
            #:key-event #:key-event-bytes #:paste-event #:paste-event-text #:resize-event
            #:selection-event #:selection-event-token #:selection-event-text
            #:selection-lost-event #:selection-lost-event-selection
+           #:mouse-event #:mouse-event-action #:mouse-event-button #:mouse-event-modifiers
+           #:mouse-event-x #:mouse-event-y
            #:resize-event-columns #:resize-event-rows #:text-event #:text-event-text))
 (defpackage #:lispterm.pty (:use #:cl)
   (:export #:process-poll #:pty-process #:pty-read #:pty-resize #:pty-window-size #:pty-write))

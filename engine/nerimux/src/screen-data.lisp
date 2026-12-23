@@ -71,6 +71,11 @@
   (grapheme-clusters nil :type boolean)
   (cluster (make-cluster) :type cluster :read-only t)
   (focus-events nil :type boolean)
+  (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
+  (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))
+  (mouse-buttons nil :type list)
+  (mouse-position nil :type list)
+  (mouse-highlight nil)
   (synchronized-output nil :type boolean)
   ;; Called with the screen just before a synchronized update begins, while the
   ;; grid still holds the last complete frame.

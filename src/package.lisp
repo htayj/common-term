@@ -31,7 +31,7 @@
            #:set-cell-pixels #:report-size-change #:set-window-state
            #:title #:icon-label #:name-window
            #:release-selection #:take-selection-requests #:discard-selection-reads
-           #:answer-selection-read))
+           #:answer-selection-read #:report-mouse-event))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.

@@ -76,6 +76,14 @@ copy, and OVERRIDES is a plist of setting keywords and values."
 (defun cell-blink-p (cell)
   (logtest nerimux/terminal/types:+attr-blink+ (nerimux/terminal:cell-attrs cell)))
 
+(defun report-mouse-event (screen action button column row pixel-x pixel-y modifiers)
+  "Octets to send the application for a pointer event, or NIL, and whether the
+event is the application's. MODIFIERS is a list as in a key event."
+  (nerimux/terminal:report-mouse-event screen action button column row pixel-x pixel-y
+    :shift (and (member :shift modifiers) t)
+    :alt (and (member :alt modifiers) t)
+    :control (and (member :control modifiers) t)))
+
 (defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))
 (defun end-synchronized-output (screen)
   "Reset mode 2026 on the application's behalf."

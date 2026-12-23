@@ -238,6 +238,7 @@ had keyboard input, so without any the selection is reported lost at once."
     (case kind
       (:key (apply #'lispterm.display:make-key-event args))
       (:focus (apply #'lispterm.display:make-focus-event args))
+      (:mouse (apply #'lispterm.display:make-mouse-event args))
       (:close (lispterm.display:make-close-event))
       (:selection (apply #'lispterm.display:make-selection-event args))
       (:selection-lost (apply #'lispterm.display:make-selection-lost-event args))
