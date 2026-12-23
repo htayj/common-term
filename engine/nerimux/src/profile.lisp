@@ -210,7 +210,9 @@
    "How columns are counted at start: per code point as wcwidth does (mode 2027
     reset), or per grapheme cluster (mode 2027 set).")
   (allow-osc52-read :boolean nil
-   "Whether OSC 52 may read the clipboard back to the application.")
+   "Whether OSC 52 may read the clipboard back to the application.  Any program
+    or remote host whose output reaches the terminal could then read it, so it
+    is off, as xterm's GetSelection is.")
   (allow-osc52-write :boolean t
    "Whether OSC 52 may set the clipboard.")
   (allow-title-ops :boolean t

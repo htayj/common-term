@@ -95,6 +95,22 @@
   "Bracket pasted text with CSI 200 ~ and CSI 201 ~."
   :flag screen-bracketed-paste)
 
+(defun begin-synchronized-output (screen)
+  (unless (screen-synchronized-output screen)
+    (when (screen-synchronize-hook screen)
+      (funcall (screen-synchronize-hook screen) screen))
+    (setf (screen-synchronized-output screen) t)))
+
 (define-terminal-mode synchronized-output (:dec 2026)
-  "Synchronized output.  Updates are never held, so it always reads as reset."
-  :state nil)
+  "Synchronized output.  Parsing continues while it is set; the host withholds
+   frames and resets the mode when an update takes too long."
+  :state (screen-synchronized-output screen)
+  :set ((begin-synchronized-output screen))
+  :reset ((setf (screen-synchronized-output screen) nil)))
+
+(define-terminal-mode in-band-resize (:dec 2048)
+  "In-band size reports, sent on every enable and after each completed resize."
+  :state (screen-resize-notifications screen)
+  :set ((setf (screen-resize-notifications screen) t)
+        (report-screen-size screen))
+  :reset ((setf (screen-resize-notifications screen) nil)))
