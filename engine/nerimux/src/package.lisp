@@ -102,6 +102,8 @@
    #:reset-terminal-modes
    #:ris-action
    #:decstr-action
+   #:decscl-action
+   #:dectid-action
    #:decaln-action
    #:set-columns-per-page
    #:set-lines-per-page
@@ -346,6 +348,7 @@
    #:screen-maximum-level
    #:set-operating-level
    #:screen-c1-transmission
+   #:screen-reported-terminal-id
    #:level-at-least-p
    #:sequence-honoured-p
    #:window-op-allowed-p

@@ -62,6 +62,8 @@
    #:profile-cursor-blink
    #:profile-decrqss-valid-flag
    #:profile-advertise-color
+   #:profile-soft-reset-autowrap
+   #:profile-decscl-reset
    #:profile-guarded-areas
    #:profile-selective-erase-rendition
    #:profile-allow-checksum-report
@@ -254,6 +256,12 @@
     and older xterm 0.")
   (advertise-color :boolean t
    "Whether DA1 lists ANSI colour (feature 22).")
+  (soft-reset-autowrap :boolean nil
+   "Whether DECSTR leaves autowrap on.  False is the DEC soft-reset table; true
+    is xterm, which restores its autoWrap resource.")
+  (decscl-reset (:member :soft :hard) :soft
+   "The reset DECSCL performs: :soft (DECSTR) as the VT220 manual, DEC STD 070
+    and xterm have it, or :hard (RIS) as the VT320 to VT520 manuals have it.")
   (guarded-areas :boolean t
    "Whether SPA and EPA (ESC V, ESC W) guard text from ED, EL and ECH, as in
     ECMA-48 and xterm.  DEC terminals have only DECSCA, which those erases ignore.")
@@ -407,6 +415,7 @@
 (define-terminal-profile :xterm
   "xterm's shipped behaviour: VT420 identity, DECSCUSR 0 reported as 1"
   :decscusr-default-report 1
+  :soft-reset-autowrap t
   :british-set-needs-national-mode t
   :legacy-text-chords :xterm)
 (define-terminal-profile :kitty
@@ -483,8 +492,9 @@
   (:decudk 2 "DECUDK, user-defined keys")
   (:decdld 2 "DECDLD, soft character sets")
   (:c1-receive 2 "8-bit C1 control characters received from the host")
+  (:dectid 4 "DECTID, select terminal ID")
   (:da3 3 "DA3, tertiary device attributes")
-  (:decrqm 3 "DECRQM, request mode")
+  (:decrqm 2 "DECRQM, request mode")
   (:decrqss 3 "DECRQSS, request selection or setting")
   (:decrqpsr 3 "DECRQPSR and DECRSPS, presentation state reports and restore")
   (:decrqtsr 3 "DECRQTSR and DECRSTS, terminal state report and restore")

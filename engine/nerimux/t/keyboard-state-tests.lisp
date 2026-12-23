@@ -7,7 +7,7 @@
 
   (it "answers the flags query before device attributes"
     (let ((s (make-screen 80 24)))
-      (expect (equal (list (esc "[?0u") (esc "[?1;2c"))
+      (expect (equal (list (esc "[?0u") (esc "[?64;1;22c"))
                      (reply-to s (concatenate 'string (esc "[?u") (esc "[c")))))))
 
   (it "replaces, adds and removes flags"

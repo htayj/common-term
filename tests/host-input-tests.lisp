@@ -22,6 +22,25 @@
 (defun pending (session)
   (sb-thread:with-mutex ((lispterm::session-input-lock session))
     (lispterm::session-input-pending session)))
+(defun reply-encoding ()
+  (flet ((bytes (&rest codes) (coerce codes '(vector (unsigned-byte 8))))
+         (text (&rest codes) (map 'string #'code-char codes)))
+    (check :seven-bit-reply-is-utf8
+           (equalp (bytes 27 91 #xC3 #xA9) (lispterm.engine:reply-octets (text 27 91 #xE9))))
+    (check :eight-bit-controls-are-single-bytes
+           (equalp (bytes #x90 49 #xC2 #x9B #x9C)
+                   (lispterm.engine:reply-octets (text #x90 49 #x9B #x9C))))
+    (check :lone-control-sent-once (equalp (bytes #x9C) (lispterm.engine:reply-octets (text #x9C))))
+    (check :octet-reply-is-sent-as-queued
+           (equalp (bytes #x9B 77 200 #x9C)
+                   (lispterm.engine:reply-octets (bytes #x9B 77 200 #x9C))))
+    (check :empty-reply (equalp (bytes) (lispterm.engine:reply-octets "")))
+    (let ((session (lispterm::make-session nil 24 80)))
+      (lispterm.engine:feed (lispterm::session-screen session)
+                            (octets (format nil "~C G~C[5n" #\Esc #\Esc)))
+      (check :eight-bit-reply-queued (lispterm::session-queue-responses session))
+      (check :eight-bit-reply-bytes
+             (equalp (bytes #x9B 48 110) (first (lispterm::session-input-head session)))))))
 (defun mock-partials ()
   (let* ((session (lispterm::make-session nil 24 80))
          (original (symbol-function 'lispterm.pty:pty-write))
@@ -257,6 +276,7 @@
                                    (uiop:getcwd))))
     (ensure-directories-exist directory)
     (terminal-key-modes)
+    (reply-encoding)
     (mock-partials)
     (zero-timeout)
     (zero-timeout-syscalls)
