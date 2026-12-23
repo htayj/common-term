@@ -130,6 +130,25 @@
       (check-row s 1 "row3")
       (expect (row-blank-p s 2)))))
 
+(describe "terminal-suite/line-edit-cursor-column"
+
+  (it "il-and-dl-move-cursor-to-column-one-and-stay-on-the-row"
+    (dolist (request '("[L" "[M"))
+      (with-screen (s 10 5)
+        (feed s (esc "[3;6H"))
+        (feed s (esc request))
+        (check-cursor s 0 2)
+        (feed s "I")
+        (expect (char= #\I (char-at s 0 2))))))
+
+  (it "il-and-dl-outside-the-scroll-region-leave-the-cursor"
+    (dolist (request '("[L" "[M"))
+      (with-screen (s 10 5)
+        (feed s (esc "[1;2r"))
+        (feed s (esc "[4;6H"))
+        (feed s (esc request))
+        (check-cursor s 5 3)))))
+
 (describe "terminal-suite/decstbm-csi"
 
   (it "decstbm-csi-sets-scroll-region"

@@ -52,21 +52,23 @@
                    (let ((count (min n (- bottom top -1))))
                      ,shift-loop
                      ,blank-loop
-                     (clamp-row-cursor screen)
+                     (cursor-cr screen)
                      (setf (screen-dirty-p screen) t)))))))
         specs)))
 
 (define-line-edit-rules
  (insert-lines
   "IL, insert N blank lines at the cursor row, pushing lower lines down within
-    [cursor-row, scroll-bottom].  Lines pushed past the bottom are discarded."
+    [cursor-row, scroll-bottom].  Lines pushed past the bottom are discarded.
+    The cursor moves to column 0 of its row."
   (loop for row from bottom downto (+ top count)
         do (%copy-row screen row (- row count)))
   (loop for row from top to (+ top count -1)
         do (%clear-row screen row)))
  (delete-lines
   "DL, delete N lines at the cursor row, pulling lower lines up within
-    [cursor-row, scroll-bottom].  Lines exposed at the bottom become blank."
+    [cursor-row, scroll-bottom].  Lines exposed at the bottom become blank.
+    The cursor moves to column 0 of its row."
   (loop for row from top to (- bottom count)
         do (%copy-row screen row (+ row count)))
   (loop for row from (- bottom count -1) to bottom
