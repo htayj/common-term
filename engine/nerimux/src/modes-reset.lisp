@@ -89,9 +89,11 @@
 
 (defun dectid-action (screen parameter)
   "DECTID, CSI PARAMETER , q: choose the terminal DA1 identifies.  Nothing else
-   about the terminal changes; an unknown PARAMETER is ignored."
+   about the terminal changes; an unknown PARAMETER is ignored.  10 is the
+   terminal's own ID."
   (let ((terminal-id (case parameter
-                       (0 100) (1 101) (2 102) (5 220) (7 320) (9 420) (10 520))))
+                       (0 100) (1 101) (2 102) (5 220) (7 320) (9 420)
+                       (10 (profile-terminal-id (screen-profile screen))))))
     (when terminal-id
       (setf (screen-reported-terminal-id screen) terminal-id))))
 

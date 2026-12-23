@@ -448,6 +448,14 @@
       (feed s (esc "c"))
       (expect (equal (list (esc "[?65;1c")) (reply-to s (esc "[c"))))))
 
+  (it "DECTID 10 returns to the terminal's own ID, so DA1 and DECSCL agree"
+    (let ((s (profile-screen :default)))
+      (feed s (esc "[2,q"))
+      (feed s (esc "[10,q"))
+      (expect (equal (list (esc "[?64;1;22c")) (reply-to s (esc "[c"))))
+      (feed s (esc "[64;1\"p"))
+      (expect (= 4 (nerimux/terminal:screen-operating-level s)))))
+
   (it "DECTID is ignored below level 4"
     (let ((s (profile-screen :vt320)))
       (feed s (esc "[2,q"))
