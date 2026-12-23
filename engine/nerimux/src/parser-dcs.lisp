@@ -128,7 +128,8 @@
    Supported settings:
      m    current SGR pen        (ESC P 1 $ r <params> m ST)
      r    DECSTBM scroll region  (1-based top;bottom)
-     SP q DECSCUSR cursor style  (the shape number)"
+     SP q DECSCUSR cursor style  (the shape number)
+     \"q  DECSCA protection       (1 protected, 0 not)"
   (cond
     ((string= request "m")
      (%decrqss-status-reply screen t
@@ -147,6 +148,8 @@
                                     (1+ (screen-scroll-bottom screen)))))
     ((string= request " q")
      (%decrqss-status-reply screen t (format nil "~D q" (reported-cursor-style screen))))
+    ((string= request "\"q")
+     (%decrqss-status-reply screen t (format nil "~D\"q" (if (screen-protected-p screen) 1 0))))
     (t (%decrqss-status-reply screen nil ""))))
 
 (defun %finish-dcs (screen buffer)

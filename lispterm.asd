@@ -26,6 +26,7 @@
                (:file "char-write-definitions")
                (:file "char-write-cells")
                (:file "char-write")
+               (:file "area")
                (:file "modes-alt-screen")
                (:file "modes-registry")
                (:file "modes-dec-pm-definitions")
@@ -147,6 +148,7 @@
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
 (:file "profile-tests")
+(:file "area-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

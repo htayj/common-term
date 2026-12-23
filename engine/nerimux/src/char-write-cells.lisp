@@ -26,7 +26,8 @@
              :attrs2 (screen-cur-attrs2 screen)
              :ul-color (screen-cur-ul-color screen)
              :hyperlink (screen-current-hyperlink screen)
-             :width width))
+             :width width
+             :marks (logior +mark-occupied+ (screen-cur-protection screen))))
 
 (defun %blank-half (screen x y)
   "Blank the half of a wide character at X,Y, keeping its background."

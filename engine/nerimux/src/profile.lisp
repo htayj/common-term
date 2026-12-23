@@ -59,7 +59,12 @@
    #:profile-decscusr-default-report
    #:profile-cursor-blink
    #:profile-decrqss-valid-flag
-   #:profile-advertise-color))
+   #:profile-advertise-color
+   #:profile-guarded-areas
+   #:profile-selective-erase-rendition
+   #:profile-allow-checksum-report
+   #:profile-checksum-extension
+   #:profile-checksum-request))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -232,7 +237,23 @@
     an invalid one.  DEC terminals and current xterm send 1, the VT510 manual
     and older xterm 0.")
   (advertise-color :boolean t
-   "Whether DA1 lists ANSI colour (feature 22)."))
+   "Whether DA1 lists ANSI colour (feature 22).")
+  (guarded-areas :boolean t
+   "Whether SPA and EPA (ESC V, ESC W) guard text from ED, EL and ECH, as in
+    ECMA-48 and xterm.  DEC terminals have only DECSCA, which those erases ignore.")
+  (selective-erase-rendition (:member :clear :keep) :clear
+   "What DECSED and DECSEL do to the rendition of a character they erase: xterm
+    clears it, DEC STD 070 keeps it.  DECSERA keeps it in both.")
+  (allow-checksum-report :boolean t
+   "Whether DECRQCRA, which lets an application read the screen back, is answered
+    and XTCHECKSUM is honoured (xterm's GetChecksum and SetChecksum window ops).")
+  (checksum-extension (:integer 0 63) 0
+   "The XTCHECKSUM bits in force at start and after a reset (xterm
+    checksumExtension).  0 is the recipe of DEC's terminals.")
+  (checksum-request (:member :xterm :dec) :xterm
+   "How DECRQCRA reads its parameters.  xterm ignores the page number and answers
+    0 for an impossible rectangle; DEC takes page 0 as all of page memory and
+    ignores an impossible rectangle."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -365,19 +386,26 @@
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme)
 (define-terminal-profile :vt100
-  "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt102
-  "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt220
-  "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt320
-  "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt420
-  "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt520
-  "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1)
+  "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt525
-  "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1)
+  "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

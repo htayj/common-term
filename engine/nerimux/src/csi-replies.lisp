@@ -114,6 +114,13 @@
                           mode
                           (%decrqm-ansi-mode-state screen mode))))
 
+(defun enqueue-checksum-reply (screen id page rectangle)
+  "Answer DECRQCRA with DECCKSR, ESC P ID ! ~ four hexadecimal digits ST, unless
+   the profile refuses the request."
+  (let ((checksum (area-checksum screen page rectangle)))
+    (when checksum
+      (%enqueue-reply screen (format nil "~CP~D!~~~4,'0X~C\\" #\Escape id checksum #\Escape)))))
+
 (defun enqueue-xtwinops-reply (screen op)
   "Push the XTWINOPS size REPORT for operation OP onto SCREEN's response queue:
      +xtwinops-text-area-query+ (18) → ESC [ 8 ; rows ; cols t

@@ -27,6 +27,8 @@
                 #:cell-fg
                 #:cell-bg
                 #:cell-attrs
+                #:cell-attrs2
+                #:cell-marks
                 #:cell-width)
   (:import-from #:nerimux/terminal/types
                 #:screen-copy-mode-p
