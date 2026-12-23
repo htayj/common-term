@@ -29,11 +29,51 @@
 
 (describe "terminal-suite/scroll-on-clear-edge-cases"
 
-  (it "ed2-always-pushes-content-to-scrollback"
+  (it "ed2-pushes-content-to-scrollback-only-when-the-profile-says-so"
+    (loop for (saves-p saved-rows) in '((nil 0) (t 5))
+          do (let ((s (profile-screen :default :erase-display-saves-screen saves-p)))
+               (feed s "AAAAA")
+               (feed s (esc "[2J"))
+               (expect (= saved-rows
+                          (length (nerimux/terminal/types:screen-scrollback s))))
+               (expect (row-blank-p s 0)))))
+
+  (it "ed2-pushes-nothing-by-default"
     (with-screen (s 5 3)
       (feed s "AAAAA")
       (feed s (esc "[2J"))
-      (expect (plusp (length (nerimux/terminal/types:screen-scrollback s)))))))
+      (expect (null (nerimux/terminal/types:screen-scrollback s))))))
+
+(describe "terminal-suite/numbered-lines"
+
+  (it "a line keeps its number, size and wrapping when it scrolls off the grid"
+    (with-screen (s 5 3)
+      (feed s (format nil "ABCDEFG~C~C" #\Return #\Linefeed))
+      (feed s (esc "#6"))
+      (feed s "WI")
+      (flet ((line (number) (nerimux/terminal:screen-text-line s number)))
+        (dotimes (round 2)
+          (expect (nerimux/terminal:text-line-wrapped-p (line 0)))
+          (expect (not (nerimux/terminal:text-line-wrapped-p (line 1))))
+          (expect (= 1 (nerimux/terminal:text-line-last-column (line 1))))
+          (expect (eql #\6 (nerimux/terminal:text-line-size (line 2))))
+          (expect (char= #\W (cell-char (nerimux/terminal:text-line-cell (line 2) 0))))
+          (feed s (format nil "~C~C~C" #\Linefeed #\Linefeed #\Linefeed)))
+        (expect (= 6 (nerimux/terminal:screen-top-line s)))
+        (expect (null (line -1)))
+        (expect (null (line 9)))
+        (feed s (esc "[3J"))
+        (expect (null (line 2)))
+        (expect (= 6 (nerimux/terminal:screen-first-line s))))))
+
+  (it "the alternate screen has no lines above its grid"
+    (with-screen (s 5 3)
+      (feed s (format nil "A~C~C~C" #\Linefeed #\Linefeed #\Linefeed))
+      (feed s (esc "[?1049h"))
+      (expect (null (nerimux/terminal:screen-text-line s 0)))
+      (expect (= 1 (nerimux/terminal:screen-first-line s)))
+      (feed s (esc "[?1049l"))
+      (expect (nerimux/terminal:screen-text-line s 0)))))
 
 (describe "terminal-suite/decstbm-edge-cases"
 

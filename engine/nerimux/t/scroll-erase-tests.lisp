@@ -155,8 +155,10 @@
      :assertions ((:row-blank 0)
                   (:cursor-y 0))))
 
-  (it "ed2-pushes-screen-to-history"
+  (it "ed2-pushes-screen-to-history-when-the-profile-says-so"
     (with-screen (s 5 3)
+      (setf (nerimux/terminal/profile:profile-setting (nerimux/terminal:screen-profile s)
+                                                      :erase-display-saves-screen) t)
       (fill-screen s)
       (expect (null (nerimux/terminal/types:screen-scrollback s)))
       (feed s (esc "[2J"))
@@ -166,6 +168,8 @@
 
   (it "scroll-on-clear-skips-alternate-screen"
     (with-screen (s 5 3)
+      (setf (nerimux/terminal/profile:profile-setting (nerimux/terminal:screen-profile s)
+                                                      :erase-display-saves-screen) t)
       (feed s (esc "[?1049h"))
       (fill-screen s)
       (feed s (esc "[2J"))

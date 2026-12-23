@@ -11,6 +11,8 @@
                      (:allow-osc52-read nil) (:allow-osc52-write t)
                      (:allow-title-ops t) (:allow-window-ops t)
                      (:disallowed-window-ops (20 21)) (:decscusr-default-report 1)
+                     (:erase-display-saves-screen nil) (:scrollback-keys t)
+                     (:scroll-on-key t) (:scroll-on-output t)
                      (:cursor-blink t) (:decrqss-valid-flag 1) (:advertise-color t)))
         (destructuring-bind (setting expected) row
           (expect (equal expected (nerimux/terminal:profile-setting profile setting)))))

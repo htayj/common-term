@@ -59,7 +59,7 @@
     "engine/nerimux/src/parser-osc-clipboard.lisp" "engine/nerimux/src/parser-osc-uri.lisp"
     "engine/nerimux/src/parser-osc-color.lisp" "engine/nerimux/src/parser-osc-dispatch.lisp"
     "engine/nerimux/src/parser-osc.lisp" "engine/nerimux/src/emulator.lisp"
-    "src/engine/adapter.lisp" "src/session.lisp" "src/renderer.lisp"
+    "src/engine/adapter.lisp" "src/view.lisp" "src/session.lisp" "src/renderer.lisp"
     "src/window.lisp" "src/host.lisp"
     "src/pty/package.lisp" "src/pty/ffi.lisp" "src/pty/posix.lisp" "src/pty/process.lisp"
     "src/display/package.lisp" "src/display/cells.lisp" "src/display/font-otb.lisp"

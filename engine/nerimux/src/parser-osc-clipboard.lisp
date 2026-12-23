@@ -135,7 +135,7 @@
   (remove-duplicates (remove nil (map 'list #'%selector-selection selectors))
                      :from-end t))
 
-(defun %own-selection (screen selection text)
+(defun own-selection (screen selection text)
   "Make TEXT the contents of SELECTION and ask the host to claim it, in place of
    any earlier claim the host has not taken yet."
   (setf (getf (screen-selections screen) selection) text
@@ -188,7 +188,7 @@
              (string/= selectors ""))
     (push (osc52-clipboard-sequence text selectors) (screen-clipboard-queue screen))
     (dolist (selection (%osc52-selections selectors))
-      (%own-selection screen selection text))))
+      (own-selection screen selection text))))
 
 (defun initialize-osc52-handler ()
   "Wire the OSC 52 clipboard handler to the pass-through above.  Called once
