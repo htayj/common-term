@@ -10,6 +10,13 @@ shared memory and fd passing. The backend opens no network listener. X11 has
 the normal X server trust model: other authorized clients can observe or
 inject input. Prefer a private compositor/X server for automated tests.
 
+Programs can set the clipboard and primary selection with OSC 52, including
+programs on a remote host. =--set allow-osc52-write=false= refuses that.
+Reading a selection back is refused by default, because anything that can print
+to the terminal could then collect what was copied in other applications. Use
+=--set allow-osc52-read=true= only when every program and host in the window is
+trusted with the clipboard.
+
 Launch the standalone =--autolith= path in its disposable process. Use
 =/graphical-shell= inside an active application to preserve its standard file
 descriptors and streams. Extension runtime quiescence must complete before

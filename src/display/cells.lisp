@@ -19,7 +19,17 @@
 
 (defstruct focus-event focused-p)
 
+(defstruct mouse-event
+  "ACTION is :press, :release or :motion. BUTTON is the X11 button number, or NIL
+for motion. X and Y are text-area pixels in the units of the cell metrics, and
+lie outside the window while a drag holds the pointer there."
+  action button x y modifiers)
+
 (defstruct paste-event text)
+
+(defstruct selection-event token text)
+
+(defstruct selection-lost-event selection)
 
 (defun char-cell-width (char)
   (let ((c (char-code char)))

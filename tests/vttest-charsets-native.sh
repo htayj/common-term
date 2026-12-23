@@ -327,8 +327,9 @@ charsets_native_main() {
         sha256sum -- "$manifest" > "$native/manifest-pre.sha256" || return 1
     fi
     # Created before execution, verified after cleanup; no distinct source precheck.
-    sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/compat.lisp src/engine/adapter.lisp \
+    sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/unicode-layout.lisp src/engine/unicode-data.lisp src/engine/unicode.lisp src/engine/compat.lisp src/engine/adapter.lisp \
         engine/nerimux/src/profile.lisp \
+        engine/nerimux/src/cluster.lisp \
         engine/nerimux/src/package-types.lisp \
         engine/nerimux/src/package.lisp \
         engine/nerimux/src/cell.lisp \
@@ -348,6 +349,7 @@ charsets_native_main() {
         engine/nerimux/src/modes-alt-screen.lisp \
         engine/nerimux/src/modes-registry.lisp \
         engine/nerimux/src/modes-dec-pm-definitions.lisp \
+        engine/nerimux/src/mouse.lisp \
         engine/nerimux/src/modes-cursor-save.lisp \
         engine/nerimux/src/modes-reset.lisp \
         engine/nerimux/src/modes-charset-definitions.lisp \
@@ -396,6 +398,7 @@ charsets_native_main() {
         src/display/wayland-protocol.lisp \
         src/display/wayland-shm.lisp \
         src/display/xkb.lisp \
+        src/display/wayland-pointer.lisp \
         src/display/wayland.lisp \
         "${profile_inputs[@]}" "$LISPTERM_FONT" "$decoder" "$bash" "$sbcl" "$archive_input" > "$native/execution-inputs.sha256" || return 1
     reason=build

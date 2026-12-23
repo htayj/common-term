@@ -18,13 +18,8 @@
         while end))
 (defun version-string () "lispterm/nerimux-0.4.0")
 (defun char-width (character)
-  "Terminal width using the pinned SBCL Unicode database, ambiguous narrow."
-  (let ((category (sb-unicode:general-category character)) (code (char-code character)))
-    (cond ((= code #xad) 1)
-          ((<= #x1160 code #x11ff) 0)
-          ((member category '(:mn :me :cf :cc :cs)) 0)
-          ((member (sb-unicode:east-asian-width character) '(:w :f)) 2)
-          (t 1))))
+  "Columns CHARACTER takes on its own, from the generated Unicode tables."
+  (lispterm.engine.unicode:word-width (lispterm.engine.unicode:property-word character)))
 (defun octets-to-string (octets &key (encoding :utf-8) (start 0) end
                                     (errorp t) (replacement #\REPLACEMENT_CHARACTER))
   (handler-case

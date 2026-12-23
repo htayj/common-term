@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Regenerate src/engine/unicode-data.lisp from the pinned Unicode Character Database.
+# usage: scripts/generate-unicode-data [UCD-DIRECTORY]
+# Without a directory the files are downloaded from unicode.org into .build/ucd.
+# To move to a new Unicode version, change scripts/unicode/VERSION and SHA256SUMS.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(< scripts/unicode/VERSION)
+ucd=${1:-.build/ucd/$version}
+if [[ $# -eq 0 ]]; then
+ while read -r _ file; do
+  [[ -f $ucd/$file ]] && continue
+  mkdir -p "$(dirname "$ucd/$file")"
+  url=https://www.unicode.org/Public/$version/ucd/$file
+  [[ $file == LICENSE.txt ]] && url=https://www.unicode.org/license.txt
+  curl --fail --silent --show-error --location --output "$ucd/$file" "$url"
+ done < scripts/unicode/SHA256SUMS
+fi
+(sums=$PWD/scripts/unicode/SHA256SUMS; cd "$ucd" && sha256sum --check --quiet "$sums")
+scripts/sbcl --script scripts/unicode/generate.lisp "$version" "$ucd" src/engine/unicode-data.lisp

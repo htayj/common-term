@@ -29,8 +29,7 @@ copy, and OVERRIDES is a plist of setting keywords and values."
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
 ;; An eight-bit reply opens or closes with a C1 control.  UTF-8 would send it as
 ;; two bytes; the application expects one.
-(defun reply-octets (reply)
-  "The bytes to send the application for REPLY, one string of the response queue."
+(defun text-reply-octets (reply)
   (flet ((c1-p (index) (<= #x80 (char-code (char reply index)) #x9F))
          (c1-octet (index) (vector (char-code (char reply index)))))
     (let* ((length (length reply))
@@ -41,6 +40,10 @@ copy, and OVERRIDES is a plist of setting keywords and values."
                    (lispterm.engine.compat:string-to-octets (subseq reply start end)
                                                             :encoding :utf-8)
                    (if (< end length) (c1-octet end) #())))))
+(defun reply-octets (reply)
+  "The bytes to send the application for REPLY, one entry of the response queue.
+Mouse reports are queued as octets, every other reply as text."
+  (if (stringp reply) (text-reply-octets reply) reply))
 (defun resize (screen rows columns)
   (check-type rows (integer 1)) (check-type columns (integer 1))
   (nerimux/terminal:screen-resize screen columns rows))
@@ -89,3 +92,31 @@ copy, and OVERRIDES is a plist of setting keywords and values."
 (defun reverse-screen-p (screen) (nerimux/terminal:screen-reverse-screen screen))
 (defun cell-blink-p (cell)
   (logtest nerimux/terminal/types:+attr-blink+ (nerimux/terminal:cell-attrs cell)))
+
+(defun report-mouse-event (screen action button column row pixel-x pixel-y modifiers)
+  "Octets to send the application for a pointer event, or NIL, and whether the
+event is the application's. MODIFIERS is a list as in a key event."
+  (nerimux/terminal:report-mouse-event screen action button column row pixel-x pixel-y
+    :shift (and (member :shift modifiers) t)
+    :alt (and (member :alt modifiers) t)
+    :control (and (member :control modifiers) t)))
+
+(defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))
+(defun end-synchronized-output (screen)
+  "Reset mode 2026 on the application's behalf."
+  (nerimux/terminal:change-mode screen :dec 2026 nil))
+(defun on-synchronized-output (screen function)
+  "Call FUNCTION with SCREEN just before each synchronized update begins."
+  (setf (nerimux/terminal:screen-synchronize-hook screen) function))
+(defun set-cell-pixels (screen width height)
+  "Record the cell size in pixels, or NIL for an unknown one."
+  (setf (nerimux/terminal:screen-cell-pixel-width screen) (or width 0)
+        (nerimux/terminal:screen-cell-pixel-height screen) (or height 0)))
+(defun report-size-change (screen) (nerimux/terminal:report-screen-size-change screen))
+
+(defun release-selection (screen selection)
+  (nerimux/terminal:release-selection screen selection))
+(defun take-selection-requests (screen) (nerimux/terminal:take-selection-requests screen))
+(defun discard-selection-reads (screen) (nerimux/terminal:discard-selection-reads screen))
+(defun answer-selection-read (screen selectors text)
+  (nerimux/terminal:answer-selection-read screen selectors text))

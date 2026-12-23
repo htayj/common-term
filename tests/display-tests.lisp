@@ -75,6 +75,23 @@
                 (sb-thread:join-thread thread))
             (error () nil)))
   (format t "DISPLAY PIXEL/WIDE/INVERSE/UNDERLINE/OWNER PASS~%"))
+;; The second half of a wide cell has no pixels of its own to draw or restore.
+(let* ((font (load-font nil 16))
+       (wide (list (make-cell :char #\A :width 2) (make-cell :width 0) (make-cell :char #\B)))
+       (narrow (list (make-cell :char #\x) (make-cell :char #\y) (make-cell :char #\z))))
+  (flet ((display (&rest frames)
+           (let ((d (make-display :font font :owner sb-thread:*current-thread*)))
+             (resize-display d 24 16)
+             (loop for (cells col) in frames
+                   do (draw-frame d (make-array '(1 3) :initial-contents (list cells))
+                                  :cursor-row 0 :cursor-col col :cursor-visible (and col t)))
+             (display-framebuffer d))))
+    (assert (equalp (display (list wide 0)) (display (list wide 1))))
+    (assert (not (equalp (display (list wide nil)) (display (list wide 1)))))
+    (assert (equalp (display (list wide 2)) (display (list wide 1) (list wide 2))))
+    (assert (equalp (display (list wide 2)) (display (list narrow 1) (list wide 2))))
+    (assert (equalp (display (list narrow 2)) (display (list wide 1) (list narrow 2))))))
+(format t "DISPLAY CURSOR ON WIDE CELL PASS~%")
 (assert (handler-case
             (progn (open-display :backend :not-an-installed-backend) nil)
           (display-open-failed () t)))

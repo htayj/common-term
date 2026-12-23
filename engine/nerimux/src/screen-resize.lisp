@@ -5,7 +5,9 @@
    vector with OLD-WIDTH stride) into SCREEN's freshly installed grid."
   (dotimes (y copy-rows)
     (dotimes (x copy-cols)
-      (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))))
+      (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))
+    (repair-wide-cells (screen-cells screen) (* y (screen-width screen))
+                       (* (1+ y) (screen-width screen)))))
 
 (defun screen-resize (screen new-width new-height)
   "Resize SCREEN to NEW-WIDTH x NEW-HEIGHT in place, preserving the
@@ -27,7 +29,8 @@
         (dotimes (y (min old-height new-height))
           (dotimes (x (min old-width new-width))
             (setf (aref saved (+ (* y new-width) x))
-                  (aref (screen-alt-cells screen) (+ (* y old-width) x)))))
+                  (aref (screen-alt-cells screen) (+ (* y old-width) x))))
+          (repair-wide-cells saved (* y new-width) (* (1+ y) new-width)))
         (setf (screen-alt-cells screen) saved
               (screen-alt-cursor-x screen) (min (screen-alt-cursor-x screen) (1- new-width))
               (screen-alt-cursor-y screen) (min (screen-alt-cursor-y screen) (1- new-height)))))
@@ -54,3 +57,25 @@
           (screen-dirty-p       screen) t)
     (%clear-all-line-wrapped screen)
     screen))
+
+(defun %screen-size-parameters (screen)
+  "Rows, columns, and the text area's pixel height and width, which are 0 while
+   the cell size is unknown."
+  (list (screen-height screen)
+        (screen-width screen)
+        (* (screen-height screen) (screen-cell-pixel-height screen))
+        (* (screen-width screen) (screen-cell-pixel-width screen))))
+
+(defun report-screen-size (screen)
+  "Queue the in-band size report of mode 2048."
+  (let ((size (%screen-size-parameters screen)))
+    (setf (screen-reported-size screen) size)
+    (screen-enqueue-reply screen (format nil "~C[48~{;~D~}t" #\Escape size))))
+
+(defun report-screen-size-change (screen)
+  "Queue a size report when mode 2048 is set and the size differs from the one
+   last reported.  The host calls this once a resize is complete, after the PTY
+   has its new window size."
+  (when (and (screen-resize-notifications screen)
+             (not (equal (screen-reported-size screen) (%screen-size-parameters screen))))
+    (report-screen-size screen)))

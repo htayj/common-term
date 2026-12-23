@@ -105,21 +105,90 @@
                       #\=)
                   out))))))
 
-(defun osc52-clipboard-sequence (text)
-  "Build the OSC 52 set-clipboard escape sequence."
+(defun osc52-clipboard-sequence (text &optional (selectors "c"))
+  "Build the OSC 52 sequence that sets SELECTORS to TEXT, which is also the one
+   that reports them."
   (format nil
-          "~C]52;c;~A~C\\"
+          "~C]52;~A;~A~C\\"
           #\Escape
+          selectors
           (%base64-encode (lispterm.engine.compat:string-to-octets text :encoding :utf-8))
           #\Escape))
 
-(defun %osc52-inbound-passthrough (screen text)
-  "Forward an inbound OSC 52 clipboard write from a pane straight to the
-   client terminal: rebuild the escape sequence and push it onto SCREEN's
-   clipboard-queue, the same queue copy-mode yank uses.  nerimux holds no
-   clipboard state of its own (§1.1, §R3.3)."
-  (when (profile-allow-osc52-write (screen-profile screen))
-    (push (osc52-clipboard-sequence text) (screen-clipboard-queue screen))))
+(defparameter *maximum-pending-selection-reads* 16
+  "Reads beyond this many awaiting the host are dropped.")
+
+(defun %selector-selection (selector)
+  "The desktop selection an OSC 52 selector letter names.  The secondary
+   selection and the cut buffers are not kept."
+  (case selector
+    (#\c :clipboard)
+    ((#\p #\s) :primary)))
+
+(defun %osc52-selectors (parameter)
+  "The selector letters in PARAMETER.  An empty one means s0, as in xterm."
+  (if (string= parameter "")
+      "s0"
+      (remove-if-not (lambda (char) (find char "cpqs01234567")) parameter)))
+
+(defun %osc52-selections (selectors)
+  (remove-duplicates (remove nil (map 'list #'%selector-selection selectors))
+                     :from-end t))
+
+(defun %own-selection (screen selection text)
+  "Make TEXT the contents of SELECTION and ask the host to claim it, in place of
+   any earlier claim the host has not taken yet."
+  (setf (getf (screen-selections screen) selection) text
+        (screen-selection-requests screen)
+        (cons (list :write selection text)
+              (remove-if (lambda (request)
+                           (and (eq (first request) :write) (eq (second request) selection)))
+                         (screen-selection-requests screen)))))
+
+(defun release-selection (screen selection)
+  "Forget SELECTION's contents: another client owns it now."
+  (remf (screen-selections screen) selection)
+  screen)
+
+(defun take-selection-requests (screen)
+  "Return the selection requests for the host oldest first, and clear them.
+   Each is (:write SELECTION TEXT) or (:read SELECTION SELECTORS)."
+  (prog1 (reverse (screen-selection-requests screen))
+    (setf (screen-selection-requests screen) nil)))
+
+(defun discard-selection-reads (screen)
+  "Drop reads no host has taken, so that they are not answered long after the
+   application asked."
+  (setf (screen-selection-requests screen)
+        (remove :read (screen-selection-requests screen) :key #'first)))
+
+(defun answer-selection-read (screen selectors text)
+  "Report TEXT as the contents of SELECTORS.  NIL, for a selection that has no
+   text, is reported as empty."
+  (when (profile-allow-osc52-read (screen-profile screen))
+    (screen-enqueue-reply screen (osc52-clipboard-sequence (or text "") selectors))))
+
+(defun %osc52-read (screen selectors)
+  "Answer from the screen when it owns the selection, so that the report keeps
+   its place among the other replies.  Otherwise leave the read to the host."
+  (when (and (profile-allow-osc52-read (screen-profile screen))
+             (string/= selectors ""))
+    (let* ((selection (first (%osc52-selections selectors)))
+           (text (getf (screen-selections screen) selection)))
+      (cond ((or text (null selection))
+             (answer-selection-read screen selectors text))
+            ((< (count :read (screen-selection-requests screen) :key #'first)
+                *maximum-pending-selection-reads*)
+             (push (list :read selection selectors) (screen-selection-requests screen)))))))
+
+(defun %osc52-inbound-passthrough (screen text &optional (selectors "c"))
+  "Give the selections SELECTORS names the contents TEXT, and queue the rebuilt
+   escape sequence for a host that is itself a terminal client."
+  (when (and (profile-allow-osc52-write (screen-profile screen))
+             (string/= selectors ""))
+    (push (osc52-clipboard-sequence text selectors) (screen-clipboard-queue screen))
+    (dolist (selection (%osc52-selections selectors))
+      (%own-selection screen selection text))))
 
 (defun initialize-osc52-handler ()
   "Wire the OSC 52 clipboard handler to the pass-through above.  Called once

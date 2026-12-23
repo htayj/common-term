@@ -1,5 +1,5 @@
 (defpackage #:nerimux/terminal/actions
-  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/types)
+  (:use #:cl #:nerimux/terminal/profile #:nerimux/terminal/cluster #:nerimux/terminal/types)
   (:documentation
    "DOMAIN layer, the BEHAVIOUR half of the terminal emulator.  Every mutation of a
     SCREEN lands here: cursor motion and tab stops, character writing, scrolling and
@@ -66,6 +66,10 @@
    #:mode-set-p
    #:change-mode
    #:change-modes
+   #:report-mouse-event
+   #:encode-mouse-report
+   #:highlight-tracking-reply
+   #:reset-mouse-state
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -161,6 +165,10 @@
    #:make-charset-designator-k
    #:*osc52-handler*
    #:osc52-clipboard-sequence
+   #:release-selection
+   #:take-selection-requests
+   #:discard-selection-reads
+   #:answer-selection-read
    #:csi-final-byte-before-p
    #:csi-final-byte-p))
 
@@ -250,6 +258,19 @@
    #:screen-response-queue
    #:screen-passthrough-queue
    #:screen-clipboard-queue
+   #:screen-synchronized-output
+   #:screen-synchronize-hook
+   #:screen-resize-notifications
+   #:screen-cell-pixel-width
+   #:screen-cell-pixel-height
+   #:report-screen-size
+   #:report-screen-size-change
+   #:screen-selections
+   #:screen-selection-requests
+   #:release-selection
+   #:take-selection-requests
+   #:discard-selection-reads
+   #:answer-selection-read
    #:screen-notification-queue
    #:screen-record-notification
    #:screen-drain-notification-queue
@@ -288,4 +309,7 @@
    #:mode-set-p
    #:change-mode
    #:find-terminal-mode
-   #:list-terminal-modes))
+   #:list-terminal-modes
+   #:screen-mouse-tracking
+   #:screen-mouse-encoding
+   #:report-mouse-event))

@@ -2,10 +2,14 @@
 
 (in-package #:lispterm.display.x11)
 
-(defconstant +primary-paste-limit+ (* 1024 1024))
+(defconstant +paste-limit+ (* 1024 1024))
+(defparameter *maximum-queued-conversions* 16)
 
-(defstruct primary-paste
-  time target deadline reading-p)
+;; TOKEN is :PASTE, or the token of a selection read.
+(defstruct conversion
+  selection token time target deadline reading-p)
+
+(defstruct owned-selection atom text time)
 
 (defstruct x-state
   client
@@ -21,7 +25,9 @@
   events
   refreshing
   pending-keys geometry-next geometry-query-p geometry-sent-size configure-sequence
-  paste-property utf8-string primary-paste)
+  paste-property utf8-string conversion queued-conversions
+  clipboard targets timestamp utf8-text stamp-property
+  owned-selections pending-claims foreign-requests)
 
 (defun queue-event (d event) (push event (x-state-events (display-backend-state d))))
 
@@ -49,70 +55,220 @@
   (translate-keysyms (cdr (assoc keycode (xclhb:client-keycode-keysym-table client)))
                     modifiers))
 
-(defun finish-primary-paste (state)
-  (setf (x-state-primary-paste state) nil)
-  (let ((client (x-state-client state)))
-    (xclhb:delete-property client (x-state-window state) (x-state-paste-property state))
+(defun deliver-conversion (display conversion text)
+  (let ((token (conversion-token conversion)))
+    (cond ((not (eq token :paste))
+           (queue-event display (make-selection-event :token token :text text)))
+          (text (queue-event display (make-paste-event :text text))))))
+
+(defun convert-selection (state target)
+  (let ((conversion (x-state-conversion state)) (client (x-state-client state)))
+    (setf (conversion-target conversion) target)
+    (xclhb:convert-selection client (x-state-window state) (conversion-selection conversion)
+                             target (x-state-paste-property state) (conversion-time conversion))
     (xclhb:flush client)))
 
-(defun convert-primary (state paste target)
-  (setf (primary-paste-target paste) target)
-  (let ((client (x-state-client state)))
-    (xclhb:convert-selection client (x-state-window state) xclhb:+atom--primary+
-                             target (x-state-paste-property state) (primary-paste-time paste))
-    (xclhb:flush client)))
+(defun start-conversion (state conversion)
+  (setf (x-state-conversion state) conversion
+        (conversion-deadline conversion) (+ (get-internal-real-time)
+                                            (* 5 internal-time-units-per-second)))
+  (xclhb:delete-property (x-state-client state) (x-state-window state)
+                         (x-state-paste-property state))
+  (convert-selection state (x-state-utf8-string state)))
+
+(defun request-conversion (state conversion)
+  "Conversions share one property, so they run one at a time. Return NIL when too
+many are waiting."
+  (cond ((null (x-state-conversion state)) (start-conversion state conversion) t)
+        ((< (length (x-state-queued-conversions state)) *maximum-queued-conversions*)
+         (setf (x-state-queued-conversions state)
+               (append (x-state-queued-conversions state) (list conversion)))
+         t)))
+
+(defun finish-conversion (display state text)
+  (let ((conversion (shiftf (x-state-conversion state) nil))
+        (client (x-state-client state)))
+    (xclhb:delete-property client (x-state-window state) (x-state-paste-property state))
+    (xclhb:flush client)
+    (deliver-conversion display conversion text)
+    (when (x-state-queued-conversions state)
+      (start-conversion state (pop (x-state-queued-conversions state))))))
 
 (defun request-primary-paste (state time)
-  ;; Coalesce repeated Shift+Insert while one conversion is outstanding.
-  (unless (x-state-primary-paste state)
-    (let ((paste (make-primary-paste :time time
-                                     :deadline (+ (get-internal-real-time)
-                                                  (* 5 internal-time-units-per-second)))))
-      (xclhb:delete-property (x-state-client state) (x-state-window state)
-                             (x-state-paste-property state))
-      (setf (x-state-primary-paste state) paste)
-      (convert-primary state paste (x-state-utf8-string state)))))
+  ;; Coalesce repeated Shift+Insert while one paste is outstanding.
+  (unless (find :paste (cons (x-state-conversion state) (x-state-queued-conversions state))
+                :key (lambda (conversion) (and conversion (conversion-token conversion))))
+    (request-conversion state (make-conversion :selection xclhb:+atom--primary+
+                                               :token :paste :time time))))
 
-(defun primary-paste-text (reply target)
+(defun selection-text (reply target)
   ;; A different type (including INCR), a partial read, or invalid text
-  ;; is not a paste. X11 STRING is ISO-8859-1, not UTF-8.
+  ;; is not usable. X11 STRING is ISO-8859-1, not UTF-8.
   (when (and (= target (xclhb:get-property-reply-type reply))
              (= 8 (xclhb:get-property-reply-format reply))
              (zerop (xclhb:get-property-reply-bytes-after reply)))
     (let ((bytes (xclhb:get-property-reply-value reply)))
-      (when (<= 1 (length bytes) +primary-paste-limit+)
+      (when (<= 1 (length bytes) +paste-limit+)
         (handler-case
             (babel:octets-to-string bytes :encoding
                                    (if (= target xclhb:+atom--string+) :latin-1 :utf-8))
           (babel:character-decoding-error () nil))))))
 
-(defun read-primary-paste (display state paste)
+(defun read-conversion (display state conversion)
   (let ((client (x-state-client state))
-        (target (primary-paste-target paste)))
-    (setf (primary-paste-reading-p paste) t)
+        (target (conversion-target conversion)))
+    (setf (conversion-reading-p conversion) t)
     (xclhb:get-property client
-      (lambda (reply)
-        (let ((text (primary-paste-text reply target)))
-          (finish-primary-paste state)
-          (when text (queue-event display (make-paste-event :text text)))))
+      (lambda (reply) (finish-conversion display state (selection-text reply target)))
       0 (x-state-window state) (x-state-paste-property state) target
-      0 (/ +primary-paste-limit+ 4))
+      0 (/ +paste-limit+ 4))
     (xclhb:flush client)))
 
 (defun selection-notify (display event)
   (let* ((state (display-backend-state display))
-         (paste (x-state-primary-paste state))
+         (conversion (x-state-conversion state))
          (property (xclhb:selection-notify-event-property event)))
-    (when (and paste (not (primary-paste-reading-p paste))
+    (when (and conversion (not (conversion-reading-p conversion))
                (= (x-state-window state) (xclhb:selection-notify-event-requestor event))
-               (= xclhb:+atom--primary+ (xclhb:selection-notify-event-selection event))
-               (= (primary-paste-time paste) (xclhb:selection-notify-event-time event))
-               (= (primary-paste-target paste) (xclhb:selection-notify-event-target event)))
-      (cond ((= property (x-state-paste-property state)) (read-primary-paste display state paste))
+               (= (conversion-selection conversion) (xclhb:selection-notify-event-selection event))
+               (= (conversion-time conversion) (xclhb:selection-notify-event-time event))
+               (= (conversion-target conversion) (xclhb:selection-notify-event-target event)))
+      (cond ((= property (x-state-paste-property state)) (read-conversion display state conversion))
             ((zerop property)
-             (if (= (primary-paste-target paste) (x-state-utf8-string state))
-                 (convert-primary state paste xclhb:+atom--string+)
-                 (finish-primary-paste state)))))))
+             (if (= (conversion-target conversion) (x-state-utf8-string state))
+                 (convert-selection state xclhb:+atom--string+)
+                 (finish-conversion display state nil)))))))
+
+(defun selection-atom (state selection)
+  (ecase selection
+    (:clipboard (x-state-clipboard state))
+    (:primary xclhb:+atom--primary+)))
+
+(defun find-owned-selection (state atom)
+  (find atom (x-state-owned-selections state) :key #'owned-selection-atom))
+
+(defun claim-pending-selections (state time)
+  (let ((client (x-state-client state)))
+    (dolist (claim (nreverse (shiftf (x-state-pending-claims state) nil)))
+      (destructuring-bind (atom . text) claim
+        (xclhb:set-selection-owner client (x-state-window state) atom time)
+        (setf (x-state-owned-selections state)
+              (cons (make-owned-selection :atom atom :text text :time time)
+                    (remove atom (x-state-owned-selections state) :key #'owned-selection-atom)))))
+    (xclhb:flush client)))
+
+(defmethod backend-set-selection ((backend (eql :x11)) display selection text)
+  (handler-case
+      (let* ((state (display-backend-state display)) (client (x-state-client state)))
+        (push (cons (selection-atom state selection) text) (x-state-pending-claims state))
+        ;; ICCCM 2.1 wants a server time for the claim. Appending nothing to a
+        ;; property makes the server send one in PropertyNotify.
+        (xclhb:change-property client xclhb:+prop-mode--append+ (x-state-window state)
+                               (x-state-stamp-property state) xclhb:+atom--string+ 8 0
+                               (make-array 0 :element-type '(unsigned-byte 8)))
+        (xclhb:flush client))
+    (stream-error (e) (error 'display-connection-lost :detail e))))
+
+(defmethod backend-request-selection ((backend (eql :x11)) display selection token)
+  (handler-case
+      (let ((state (display-backend-state display)))
+        (request-conversion state (make-conversion :selection (selection-atom state selection)
+                                                   :token token :time xclhb:+time--current-time+)))
+    (stream-error (e) (error 'display-connection-lost :detail e))))
+
+(defun property-notify (state event)
+  (when (and (= (x-state-stamp-property state) (xclhb:property-notify-event-atom event))
+             (x-state-pending-claims state))
+    (claim-pending-selections state (xclhb:property-notify-event-time event))))
+
+(defun time-before-p (time reference)
+  "Whether the 32-bit server TIME precedes REFERENCE, allowing for wraparound."
+  (logbitp 31 (ldb (byte 32 0) (- time reference))))
+
+(defun selection-clear (display event)
+  (let* ((state (display-backend-state display))
+         (atom (xclhb:selection-clear-event-selection event))
+         (owned (find-owned-selection state atom)))
+    (when (and owned (not (time-before-p (xclhb:selection-clear-event-time event)
+                                         (owned-selection-time owned))))
+      (setf (x-state-owned-selections state) (remove owned (x-state-owned-selections state)))
+      (queue-event display (make-selection-lost-event
+                            :selection (if (= atom xclhb:+atom--primary+) :primary :clipboard))))))
+
+(defun atom-octets (atoms)
+  (apply #'concatenate '(vector (unsigned-byte 8)) (mapcar #'xclhb:card32->card8-vector atoms)))
+
+(defun latin-1-octets (text)
+  (babel:string-to-octets (substitute-if #\? (lambda (char) (> (char-code char) 255)) text)
+                          :encoding :latin-1))
+
+(defun selection-reply (state owned target)
+  "Return the type, format and octets of OWNED converted to TARGET, or NIL."
+  (let ((text (owned-selection-text owned)))
+    (cond ((= target (x-state-targets state))
+           (values xclhb:+atom--atom+ 32
+                   (atom-octets (list (x-state-targets state) (x-state-timestamp state)
+                                      (x-state-utf8-string state) (x-state-utf8-text state)
+                                      xclhb:+atom--string+))))
+          ((= target (x-state-timestamp state))
+           (values xclhb:+atom--integer+ 32 (atom-octets (list (owned-selection-time owned)))))
+          ((or (= target (x-state-utf8-string state)) (= target (x-state-utf8-text state)))
+           (values target 8 (babel:string-to-octets text :encoding :utf-8)))
+          ((= target xclhb:+atom--string+)
+           (values target 8 (latin-1-octets text))))))
+
+(defun note-foreign-request (state sequence)
+  "The window a selection is sent to can disappear at any time, so errors from
+SEQUENCE say nothing about this display."
+  (let ((sequences (cons sequence (x-state-foreign-requests state))))
+    (setf (x-state-foreign-requests state) (subseq sequences 0 (min 64 (length sequences))))))
+
+(defun handle-x-error (state condition)
+  (unless (member (xclhb:x-error-sequence-number condition) (x-state-foreign-requests state))
+    (error 'display-error :detail condition)))
+
+(defun send-selection-notify (state event property)
+  (let ((octets (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
+        (requestor (xclhb:selection-request-event-requestor event)))
+    (xclhb::write-selection-notify-event
+     octets (xclhb::make-offset 0)
+     (xclhb:make-selection-notify-event
+      :code xclhb:+selection-notify-event+
+      :time (xclhb:selection-request-event-time event) :requestor requestor
+      :selection (xclhb:selection-request-event-selection event)
+      :target (xclhb:selection-request-event-target event) :property property))
+    (note-foreign-request state (xclhb:send-event (x-state-client state) 0 requestor 0 octets))))
+
+(defun selection-request (display event)
+  (let* ((state (display-backend-state display)) (client (x-state-client state))
+         (target (xclhb:selection-request-event-target event))
+         (time (xclhb:selection-request-event-time event))
+         ;; Obsolete clients leave the property out and expect the target there.
+         (property (if (zerop (xclhb:selection-request-event-property event)) target
+                       (xclhb:selection-request-event-property event)))
+         (owned (find-owned-selection state (xclhb:selection-request-event-selection event))))
+    (multiple-value-bind (type format octets)
+        (when (and owned (or (zerop time)
+                             (not (time-before-p time (owned-selection-time owned)))))
+          (selection-reply state owned target))
+      (cond ((and octets (<= (length octets) +selection-limit+))
+             (note-foreign-request
+              state (xclhb:change-property client xclhb:+prop-mode--replace+
+                                           (xclhb:selection-request-event-requestor event)
+                                           property type format (/ (length octets) (/ format 8))
+                                           octets))
+             (send-selection-notify state event property))
+            (t (send-selection-notify state event 0))))
+    (xclhb:flush client)))
+
+(defun semantic-modifiers (state)
+  (loop for (bit name) in '((0 :shift) (2 :control) (3 :alt) (6 :super))
+        when (logbitp bit state)
+          collect name))
+
+(defun queue-mouse-event (display action button x y state)
+  (queue-event display (make-mouse-event :action action :button button :x x :y y
+                                         :modifiers (semantic-modifiers state))))
 
 (defun dispatch-key (display event)
   (let* ((state (display-backend-state display)) (client (x-state-client state)))
@@ -121,10 +277,7 @@
         (let* ((modifiers (xclhb:key-press-event-state event))
                (key (translate-key client (xclhb:key-press-event-detail event) modifiers)))
           (when key
-            (let ((semantic-modifiers
-                    (loop for (bit name) in '((0 :shift) (2 :control) (3 :alt) (6 :super))
-                          when (logbitp bit modifiers)
-                          collect name)))
+            (let ((semantic-modifiers (semantic-modifiers modifiers)))
               (if (and (eq key :insert) (equal semantic-modifiers '(:shift)))
                   (request-primary-paste state (xclhb:key-press-event-time event))
                   (queue-event display
@@ -185,18 +338,44 @@
     (unless
         (and (member (x-state-bpp state) '(16 24 32)) (= 4 (xclhb:visualtype-class visual)))
       (error "X11 requires a TrueColor 16/24/32-bit visual"))
-    (xclhb:set-default-error-handler c (lambda (e) (error 'display-error :detail e)))
+    (xclhb:set-default-error-handler c (lambda (e) (handle-x-error state e)))
     (apply #'xclhb:create-window c depth win (xclhb:screen-root screen) 0 0 (display-width d)
            (display-height d) 0 1 (xclhb:screen-root-visual screen) (ash 1 11)
            (append (make-list 11 :initial-element 0)
-                   (list (logior 1 (ash 1 15) (ash 1 17) (ash 1 21)))
+                   (list (logior 1 (ash 1 xclhb:+event-mask--button-press+)
+                                 (ash 1 xclhb:+event-mask--button-release+)
+                                 (ash 1 xclhb:+event-mask--pointer-motion+)
+                                 (ash 1 15) (ash 1 17) (ash 1 21) (ash 1 22)))
                    (make-list 3 :initial-element 0)))
     (apply #'xclhb:create-gc c gc win 0 (make-list 23 :initial-element 0))
     (xclhb:set-keycode-keysym-table c)
     (setf (x-state-paste-property state) (atom-id c "_COMMON_TERM_PRIMARY")
-          (x-state-utf8-string state) (atom-id c "UTF8_STRING"))
+          (x-state-utf8-string state) (atom-id c "UTF8_STRING")
+          (x-state-clipboard state) (atom-id c "CLIPBOARD")
+          (x-state-targets state) (atom-id c "TARGETS")
+          (x-state-timestamp state) (atom-id c "TIMESTAMP")
+          (x-state-utf8-text state) (atom-id c "text/plain;charset=utf-8")
+          (x-state-stamp-property state) (atom-id c "_COMMON_TERM_SELECTION_TIME"))
+    (xclhb:set-event-handler c 28 (lambda (e) (property-notify state e)))
+    (xclhb:set-event-handler c 29 (lambda (e) (selection-clear d e)))
+    (xclhb:set-event-handler c 30 (lambda (e) (selection-request d e)))
     (xclhb:set-event-handler c 31 (lambda (e) (selection-notify d e)))
     (xclhb:set-event-handler c 2 (lambda (e) (dispatch-key d e)))
+    (xclhb:set-event-handler c 4
+      (lambda (e)
+        (queue-mouse-event d :press (xclhb:button-press-event-detail e)
+                           (xclhb:button-press-event-event-x e) (xclhb:button-press-event-event-y e)
+                           (xclhb:button-press-event-state e))))
+    (xclhb:set-event-handler c 5
+      (lambda (e)
+        (queue-mouse-event d :release (xclhb:button-release-event-detail e)
+                           (xclhb:button-release-event-event-x e) (xclhb:button-release-event-event-y e)
+                           (xclhb:button-release-event-state e))))
+    (xclhb:set-event-handler c 6
+      (lambda (e)
+        (queue-mouse-event d :motion nil
+                           (xclhb:motion-notify-event-event-x e) (xclhb:motion-notify-event-event-y e)
+                           (xclhb:motion-notify-event-state e))))
     (xclhb:set-event-handler c 12
                              (lambda (e)
                                (declare (ignore e))
@@ -261,11 +440,11 @@
           (c (x-state-client s))
           (stream (xclhb:client-stream c))
           (deadline (+ (get-internal-real-time) (* timeout internal-time-units-per-second))))
-       ;; An unresponsive owner must not permanently disable PRIMARY paste.
-       (let ((paste (x-state-primary-paste s)))
-         (when (and paste (not (primary-paste-reading-p paste))
-                    (>= (get-internal-real-time) (primary-paste-deadline paste)))
-           (finish-primary-paste s)))
+       ;; An unresponsive owner must not permanently disable selections.
+       (let ((conversion (x-state-conversion s)))
+         (when (and conversion (not (conversion-reading-p conversion))
+                    (>= (get-internal-real-time) (conversion-deadline conversion)))
+           (finish-conversion d s nil)))
      (loop do (loop while (or (listen stream)
                               (sb-sys:wait-until-fd-usable (sb-sys:fd-stream-fd stream) :input
                                                            0))

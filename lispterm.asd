@@ -5,9 +5,11 @@
  :description "Native Lisp VT engine with a backend-neutral adapter"
  :license "MIT" :depends-on ("lispterm/base" "babel") :serial t
  :components (
- (:file "src/engine/compat")
+ (:file "src/engine/unicode-layout") (:file "src/engine/unicode-data")
+ (:file "src/engine/unicode") (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
+               (:file "cluster")
                (:file "package-types")
                (:file "package")
                (:file "cell")
@@ -27,6 +29,7 @@
                (:file "modes-alt-screen")
                (:file "modes-registry")
                (:file "modes-dec-pm-definitions")
+               (:file "mouse")
                (:file "modes-cursor-save")
                (:file "modes-reset")
                (:file "modes-charset-definitions")
@@ -77,7 +80,7 @@
  :components ((:file "src/display/x11")))
 (defsystem "lispterm/display-wayland" :depends-on ("lispterm/display" "cffi")
  :serial t :components ((:file "src/display/wayland-wire") (:file "src/display/wayland-protocol")
-                       (:file "src/display/wayland-shm") (:file "src/display/xkb")
+                       (:file "src/display/wayland-shm") (:file "src/display/xkb") (:file "src/display/wayland-pointer")
                         (:file "src/display/wayland") (:file "src/gpu/dmabuf")))
 
 (defsystem "lispterm/launcher" :depends-on ("lispterm")
@@ -106,6 +109,7 @@
 (:file "cursor-tests-d")
 (:file "cursor-tests-e")
 (:file "char-write-tests")
+(:file "cluster-tests")
 (:file "scroll-tests")
 (:file "scroll-erase-tests")
 (:file "scroll-region-tests")
@@ -144,6 +148,7 @@
 (:file "vt100-foundation-tests")
 (:file "vt52-tests")
 (:file "profile-tests")
+(:file "mouse-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

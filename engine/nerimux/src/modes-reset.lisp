@@ -2,8 +2,9 @@
 
 (defun reset-soft-terminal-modes (screen)
   "Reset the modes the DEC soft-reset table lists: cursor visibility, origin,
-   insert, cursor keys, keypad, character sets and the scroll region.  Autowrap,
-   where DEC and xterm differ, is left to the caller."
+   insert, cursor keys, keypad, character sets and the scroll region, and end a
+   synchronized update.  Autowrap, where DEC and xterm differ, is left to the
+   caller."
   (setf (screen-cursor-visible screen) t
         (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
@@ -18,7 +19,8 @@
         (screen-insert-mode screen) nil
         (screen-app-cursor-keys screen) nil
         (screen-app-keypad screen) nil
-        (screen-pending-wrap screen) nil))
+        (screen-pending-wrap screen) nil
+        (screen-synchronized-output screen) nil))
 
 (defun reset-terminal-modes (screen)
   "Reset every terminal mode, the scroll region, the tab stops and the line
@@ -42,16 +44,20 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (reset-mouse-state screen)
+  (setf (screen-resize-notifications screen) nil)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)
   "DECSTR, CSI ! p: soft terminal reset.  Unlike RIS it does not clear the
    screen, move the cursor, or touch the tab stops, line sizes, LNM or DECSCNM.
-   Resets the SGR pen, the modes of RESET-SOFT-TERMINAL-MODES, bracketed paste
-   and the DECSC saved cursor (a later DECRC then homes).  Autowrap goes off, as
-   in the DEC table, unless the profile's SOFT-RESET-AUTOWRAP says otherwise."
+   Resets the SGR pen, the modes of RESET-SOFT-TERMINAL-MODES, the width policy,
+   bracketed paste and the DECSC saved cursor (a later DECRC then homes).
+   Autowrap goes off, as in the DEC table, unless the profile's
+   SOFT-RESET-AUTOWRAP says otherwise."
   (reset-sgr-pen screen)
   (reset-soft-terminal-modes screen)
+  (reset-width-policy screen)
   (setf (screen-autowrap screen) (screen-setting screen :soft-reset-autowrap)
         (screen-bracketed-paste screen) nil
         (screen-saved-cursor screen) nil))

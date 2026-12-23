@@ -31,6 +31,9 @@
            (equalp (bytes #x90 49 #xC2 #x9B #x9C)
                    (lispterm.engine:reply-octets (text #x90 49 #x9B #x9C))))
     (check :lone-control-sent-once (equalp (bytes #x9C) (lispterm.engine:reply-octets (text #x9C))))
+    (check :octet-reply-is-sent-as-queued
+           (equalp (bytes #x9B 77 200 #x9C)
+                   (lispterm.engine:reply-octets (bytes #x9B 77 200 #x9C))))
     (check :empty-reply (equalp (bytes) (lispterm.engine:reply-octets "")))
     (let ((session (lispterm::make-session nil 24 80)))
       (lispterm.engine:feed (lispterm::session-screen session)

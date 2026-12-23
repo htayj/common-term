@@ -142,7 +142,7 @@
                                  (code-char #x200D)
                                  (code-char #x1F469))
                            'string))
-      (check-cursor s 4 0)
+      (check-cursor s 2 0)
       (expect (member (code-char #x200D)
                       (nerimux/terminal/types:cell-combining (screen-cell s 0 0))))))
 
