@@ -150,6 +150,7 @@
 (:file "vt52-tests")
 (:file "profile-tests")
 (:file "area-tests")
+(:file "xterm-state-tests")
 (:file "mouse-tests")
 )) (:file "tests/engine-tests")))
 

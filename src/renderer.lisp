@@ -62,6 +62,10 @@ that has lasted too long, so that it cannot freeze the window."
           ((< (- now (session-hold-started session)) *synchronized-output-timeout*) t)
           (t (lispterm.engine:end-synchronized-output screen) nil))))
 
+(defun window-name (text)
+  "TEXT cut so that its UTF-8 form fits the 4096 octets of a Wayland message."
+  (subseq text 0 (min 1000 (length text))))
+
 (defun render-session (session display &key
                        (now (/ (get-internal-real-time) internal-time-units-per-second)))
   "Coalesce damage into one frame per scheduler tick; NOW permits deterministic replay."
@@ -86,6 +90,7 @@ that has lasted too long, so that it cannot freeze the window."
                           geometry-ready)))
            (cursor-changed (not (equal cursor (session-last-cursor session))))
            (title (nerimux/terminal:screen-title screen))
+           (icon-label (lispterm.engine:icon-label screen))
            (phase (session-blink-phase session))
            (visible (session-blink-visible session))
            (next-blink (session-next-blink session))
@@ -97,8 +102,11 @@ that has lasted too long, so that it cannot freeze the window."
       (when (and visible next-blink (>= now next-blink) (or held (not holding)))
         (setf phase (not phase) next-blink (+ now 1/2) dirty t toggled t))
       (when (and title (not (equal title (session-last-title session))))
-        (ltd:set-title display (subseq title 0 (min 1024 (length title))))
+        (ltd:set-title display (window-name title))
         (setf (session-last-title session) (copy-seq title)))
+      (unless (equal icon-label (session-last-icon-label session))
+        (ltd:set-icon-name display (window-name icon-label))
+        (setf (session-last-icon-label session) (copy-seq icon-label)))
       (when (or dirty cursor-changed)
         (lispterm.trace:trace-event :render-start :dirty (and dirty t))
         (if dirty

@@ -70,7 +70,7 @@
   `(defun erase-display (screen mode &optional (spared 0))
      "Erase part or all of the display (ED: ESC[Jn), except cells marked SPARED.
       Mode 0: cursor to end.  Mode 1: start to cursor.
-      Mode 2: entire screen.  Mode 3: entire screen + scrollback."
+      Mode 2: entire screen.  Mode 3: scrollback only (xterm)."
      (case mode
        ,@(mapcar
           (lambda (spec)
@@ -97,9 +97,8 @@
        (scroll-screen-to-history screen))
      (erase-display-region screen 0 0 (1- w) (1- h) spared)))
   (3
-   (let ((w (screen-width screen)) (h (screen-height screen)))
-     (erase-display-region screen 0 0 (1- w) (1- h) spared)
-     (setf (screen-scrollback screen) nil))))
+   (clear-scrollback screen)
+   (setf (screen-dirty-p screen) t)))
 
 (defmacro define-erase-line-rules (&rest specs)
   "Build ERASE-LINE from a declarative range table.

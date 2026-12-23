@@ -17,6 +17,10 @@ to the terminal could then collect what was copied in other applications. Use
 =--set allow-osc52-read=true= only when every program and host in the window is
 trusted with the clipboard.
 
+Reports of the window title and icon label (=CSI 21 t= and =CSI 20 t=) are refused
+by default, as in xterm: a program could set a title and have it typed back as
+input. =--set disallowed-window-ops=none= allows them.
+
 Launch the standalone =--autolith= path in its disposable process. Use
 =/graphical-shell= inside an active application to preserve its standard file
 descriptors and streams. Extension runtime quiescence must complete before
