@@ -74,7 +74,11 @@
    #:profile-national-mode-resets-charsets
    #:profile-norwegian-danish-set
    #:profile-kitty-graphics
-   #:profile-allow-graphics-file-transmission))
+   #:profile-allow-graphics-file-transmission
+   #:profile-erase-display-saves-screen
+   #:profile-scrollback-keys
+   #:profile-scroll-on-key
+   #:profile-scroll-on-output))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -299,7 +303,18 @@
   (allow-graphics-file-transmission :boolean nil
    "Whether a graphics command may name a local file to read the picture from.
     Any program or remote host whose output reaches the terminal could then have
-    files read, so it is off."))
+    files read, so it is off.")
+  (erase-display-saves-screen :boolean nil
+   "Whether ED 2 adds the screen it erases to the scrollback (xterm cdXtraScroll).")
+  (scrollback-keys :boolean t
+   "Whether Shift with Page Up and Page Down scrolls the window through the
+    scrollback, as in xterm.  False sends those keys to the application, as kitty does.")
+  (scroll-on-key :boolean t
+   "Whether a key that sends something returns a scrolled window to the bottom
+    (xterm scrollKey, which xterm itself leaves off).")
+  (scroll-on-output :boolean t
+   "Whether output returns a scrolled window to the bottom (xterm scrollTtyOutput).
+    False keeps the lines in view where they are."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -430,10 +445,11 @@
   :decscusr-default-report 1
   :soft-reset-autowrap t
   :british-set-needs-national-mode t
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :scroll-on-key nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
-  :keyboard-encoding :kitty :width-policy :grapheme)
+  :keyboard-encoding :kitty :width-policy :grapheme :scrollback-keys nil)
 (define-terminal-profile :vt100
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec

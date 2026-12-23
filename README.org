@@ -37,6 +37,15 @@ An explicit GPU request reports unavailability instead of silently selecting
 CPU. GPU rendering requires OpenGL ES 3 and an EGL context associated with an
 accessible DRM render node. See [[file:docs/gpu-foundation.org][GPU architecture and verification]].
 
+Shift with Page Up and Page Down scrolls through the scrollback by half a window.
+Output, or a key that sends something, returns to the bottom. Drag with the left
+button to select text, double-click for a word and triple-click for a line; the
+middle button or Shift+Insert pastes the primary selection. Hold Shift to select
+while an application has the mouse. These follow xterm, except that xterm does not
+return to the bottom on a key by default. The settings =scrollback-keys=,
+=scroll-on-key=, =scroll-on-output= and =erase-display-saves-screen= change them; see
+=bin/common-term --help=.
+
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then
 =(asdf:load-system "common-term/autolith")= in the existing image. Invoke

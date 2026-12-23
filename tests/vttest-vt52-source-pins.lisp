@@ -101,6 +101,7 @@
     "engine/nerimux/src/parser-osc.lisp"
     "engine/nerimux/src/emulator.lisp"
     "src/engine/adapter.lisp"
+    "src/view.lisp"
     "src/session.lisp"
     "src/renderer.lisp"
     "src/window.lisp"

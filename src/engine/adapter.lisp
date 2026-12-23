@@ -108,15 +108,33 @@ and whether the picture lies below the text."
 (defun dirty-p (screen) (nerimux/terminal/types:screen-dirty-p screen))
 (defun clear-damage (screen) (nerimux/terminal:screen-clear-dirty screen))
 
-(defun line-size (screen row)
-  "Return ROW's native rendition keyword; physical screen dimensions do not change."
-  (case (gethash row (nerimux/terminal:screen-line-sizes screen))
+(defun size-name (size)
+  (case size
     (#\3 :double-height-top) (#\4 :double-height-bottom)
     (#\6 :double-width) (otherwise :single)))
+(defun line-size (screen row)
+  "Return ROW's native rendition keyword; physical screen dimensions do not change."
+  (size-name (gethash row (nerimux/terminal:screen-line-sizes screen))))
 (defun logical-columns (screen row)
   "Addressable character positions in ROW, half the physical columns when doubled."
   (if (eq (line-size screen row) :single) (columns screen)
       (max 1 (floor (columns screen) 2))))
+
+;;; Lines by number, in the scrollback and the grid alike. See
+;;; engine/nerimux/src/screen-projection.lisp.
+(defun first-line (screen) (nerimux/terminal:screen-first-line screen))
+(defun top-line (screen) (nerimux/terminal:screen-top-line screen))
+(defun text-line (screen line) (nerimux/terminal:screen-text-line screen line))
+(defun text-line-size (line) (size-name (nerimux/terminal:text-line-size line)))
+(defun text-line-cell (line column) (nerimux/terminal:text-line-cell line column))
+(defun text-line-wrapped-p (line) (nerimux/terminal:text-line-wrapped-p line))
+(defun text-line-columns (screen line)
+  (if (eq (text-line-size line) :single) (columns screen)
+      (max 1 (floor (columns screen) 2))))
+(defun text-line-last-column (screen line)
+  "The last character position of LINE that was written to, or -1."
+  (min (nerimux/terminal:text-line-last-column line) (1- (text-line-columns screen line))))
+
 (defun reverse-screen-p (screen) (nerimux/terminal:screen-reverse-screen screen))
 (defun cell-blink-p (cell)
   (logtest nerimux/terminal/types:+attr-blink+ (nerimux/terminal:cell-attrs cell)))
@@ -158,6 +176,16 @@ NERIMUX/TERMINAL:ENCODE-KEY-EVENT."
   (nerimux/terminal:set-screen-icon-label screen icon-label))
 (defun report-size-change (screen) (nerimux/terminal:report-screen-size-change screen))
 
+(defun own-selection (screen selection text)
+  "Have the window claim SELECTION with the contents TEXT."
+  (nerimux/terminal:own-selection screen selection text))
+(defun owned-selection (screen selection)
+  "The contents of SELECTION while SCREEN's window owns it, or NIL."
+  (getf (nerimux/terminal:screen-selections screen) selection))
+(defun request-selection (screen selection token)
+  "Have the window read SELECTION, unless a read for TOKEN is already waiting."
+  (pushnew (list :read selection token) (nerimux/terminal:screen-selection-requests screen)
+           :test #'equal))
 (defun release-selection (screen selection)
   (nerimux/terminal:release-selection screen selection))
 (defun take-selection-requests (screen) (nerimux/terminal:take-selection-requests screen))

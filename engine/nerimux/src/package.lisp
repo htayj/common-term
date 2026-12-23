@@ -129,6 +129,13 @@
    #:save-cursor
    #:restore-cursor
    #:screen-display-cell
+   #:screen-first-line
+   #:screen-top-line
+   #:screen-text-line
+   #:text-line-size
+   #:text-line-wrapped-p
+   #:text-line-cell
+   #:text-line-last-column
    #:set-cursor-shape
    #:set-bell-pending
    #:set-ansi-mode
@@ -224,6 +231,7 @@
    #:make-charset-designator-k
    #:*osc52-handler*
    #:osc52-clipboard-sequence
+   #:own-selection
    #:release-selection
    #:take-selection-requests
    #:discard-selection-reads
@@ -293,6 +301,13 @@
    #:screen-process-bytes
    #:screen-cell
    #:screen-display-cell
+   #:screen-first-line
+   #:screen-top-line
+   #:screen-text-line
+   #:text-line-size
+   #:text-line-wrapped-p
+   #:text-line-cell
+   #:text-line-last-column
    #:screen-copy-mode-p
    #:screen-copy-hide-position
    #:screen-copy-offset
@@ -347,6 +362,7 @@
    #:report-screen-size-change
    #:screen-selections
    #:screen-selection-requests
+   #:own-selection
    #:release-selection
    #:take-selection-requests
    #:discard-selection-reads

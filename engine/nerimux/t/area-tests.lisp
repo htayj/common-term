@@ -51,6 +51,8 @@
 
   (it "a selective ED adds nothing to the scrollback"
     (let ((screen (form-screen)))
+      (setf (nerimux/terminal/profile:profile-setting (nerimux/terminal:screen-profile screen)
+                                                      :erase-display-saves-screen) t)
       (feed screen (csi "?2" "J"))
       (expect (null (nerimux/terminal/types:screen-scrollback screen)))))
 

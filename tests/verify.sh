@@ -32,6 +32,7 @@ case $gate in
   scripts/sbcl --script tests/run-vt100-input-tests.lisp
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
+  scripts/sbcl --script tests/run-view-tests.lisp
   scripts/sbcl --script tests/run-vt100-rendition-tests.lisp
   scripts/sbcl --script tests/run-cell-picture-tests.lisp
   scripts/sbcl --script tests/run-graphics-placement-tests.lisp
@@ -57,6 +58,7 @@ case $gate in
   grep -q ':OWN-FDS :OK T' "$log" ;;
  x11) exec tests/x11-gate.sh "$@" ;;
  x11-mouse) exec scripts/sbcl --script tests/x11-mouse-gate.lisp ;;
+ x11-selection) exec scripts/sbcl --script tests/x11-selection-gate.lisp ;;
  x11-keyboard) exec tests/x11-keyboard-gate.sh ;;
  x11-admission) exec tests/x11-admission-gate.sh "$@" ;;
  x11-deccolm) exec tests/x11-deccolm-gate.sh "$@" ;;

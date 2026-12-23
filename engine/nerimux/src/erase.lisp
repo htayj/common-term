@@ -95,7 +95,8 @@
      (erase-display-region screen 0 cy cx cy spared)))
   (2
    (let ((w (screen-width screen)) (h (screen-height screen)))
-     (unless (logtest spared +mark-protected+)
+     (when (and (profile-erase-display-saves-screen (screen-profile screen))
+                (not (logtest spared +mark-protected+)))
        (scroll-screen-to-history screen))
      (erase-display-region screen 0 0 (1- w) (1- h) spared)))
   (3
