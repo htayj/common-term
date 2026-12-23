@@ -4,11 +4,13 @@
 ;;; the questions the rest of the engine asks about it.
 
 (defun reset-profile-state (screen)
-  "Return the state the profile seeds, the operating level and the C1
-   transmission, to its configured start.  A hard reset calls this."
+  "Return the state the profile seeds (the operating level, the C1 transmission
+   and the terminal-id DA1 reports) to its configured start.  A hard reset calls
+   this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
-          (screen-c1-transmission screen) (profile-c1-transmission profile)))
+          (screen-c1-transmission screen) (profile-c1-transmission profile)
+          (screen-reported-terminal-id screen) (profile-terminal-id profile)))
   screen)
 
 (defun screen-setting (screen setting)
@@ -36,6 +38,20 @@
   "True when the level-gated sequence NAME is honoured at SCREEN's current
    operating level.  NAME must have a DEFINE-LEVEL-GATES entry."
   (level-at-least-p screen (sequence-minimum-level name)))
+
+(defun select-c1-transmission (screen transmission)
+  "Send later replies with :7BIT or :8BIT controls, as S7C1T and S8C1T do.
+   Ignored below the level that has 8-bit controls."
+  (when (sequence-honoured-p screen :s7c1t)
+    (setf (screen-c1-transmission screen) transmission)))
+
+(defun screen-decscl-setting (screen)
+  "The DECSCL parameters in force, as DECRQSS reports them.  Level 1 has no 8-bit
+   controls and so no second parameter."
+  (format nil "~D~:[~;;~:[1~;0~]~]"
+          (level-decscl-parameter (screen-operating-level screen))
+          (level-at-least-p screen 2)
+          (eq (screen-c1-transmission screen) :8bit)))
 
 (defun window-op-allowed-p (screen op)
   "True when XTWINOPS number OP may be carried out or answered: window ops are

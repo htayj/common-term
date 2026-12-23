@@ -59,7 +59,9 @@
    #:profile-decscusr-default-report
    #:profile-cursor-blink
    #:profile-decrqss-valid-flag
-   #:profile-advertise-color))
+   #:profile-advertise-color
+   #:profile-soft-reset-autowrap
+   #:profile-decscl-reset))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -230,7 +232,13 @@
     an invalid one.  DEC terminals and current xterm send 1, the VT510 manual
     and older xterm 0.")
   (advertise-color :boolean t
-   "Whether DA1 lists ANSI colour (feature 22)."))
+   "Whether DA1 lists ANSI colour (feature 22).")
+  (soft-reset-autowrap :boolean nil
+   "Whether DECSTR leaves autowrap on.  False is the DEC soft-reset table; true
+    is xterm, which restores its autoWrap resource.")
+  (decscl-reset (:member :soft :hard) :soft
+   "The reset DECSCL performs: :soft (DECSTR) as the VT220 manual, DEC STD 070
+    and xterm have it, or :hard (RIS) as the VT320 to VT520 manuals have it."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -358,7 +366,7 @@
   "VT420 identity with xterm extensions")
 (define-terminal-profile :xterm
   "xterm's shipped behaviour: VT420 identity, DECSCUSR 0 reported as 1"
-  :decscusr-default-report 1)
+  :decscusr-default-report 1 :soft-reset-autowrap t)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme)
@@ -410,8 +418,9 @@
   (:decudk 2 "DECUDK, user-defined keys")
   (:decdld 2 "DECDLD, soft character sets")
   (:c1-receive 2 "8-bit C1 control characters received from the host")
+  (:dectid 4 "DECTID, select terminal ID")
   (:da3 3 "DA3, tertiary device attributes")
-  (:decrqm 3 "DECRQM, request mode")
+  (:decrqm 2 "DECRQM, request mode")
   (:decrqss 3 "DECRQSS, request selection or setting")
   (:decrqpsr 3 "DECRQPSR and DECRSPS, presentation state reports and restore")
   (:decrqtsr 3 "DECRQTSR and DECRSTS, terminal state report and restore")

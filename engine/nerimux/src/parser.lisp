@@ -59,7 +59,7 @@
   (#x6F  (invoke-charset screen :g3) #'ground-state)
   (#x4E  (setf (screen-single-shift screen) :g2) #'ground-state)
   (#x4F  (setf (screen-single-shift screen) :g3) #'ground-state)
-  (#x20  (make-ignore-final-byte-k))
+  (#x20  (make-announcer-k))
   (#x25  (make-ignore-final-byte-k))
   (#x23  (make-hash-line-size-k))
   (t     #'ground-state))

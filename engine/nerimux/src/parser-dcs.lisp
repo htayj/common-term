@@ -128,7 +128,8 @@
    Supported settings:
      m    current SGR pen        (ESC P 1 $ r <params> m ST)
      r    DECSTBM scroll region  (1-based top;bottom)
-     SP q DECSCUSR cursor style  (the shape number)"
+     SP q DECSCUSR cursor style  (the shape number)
+     \"p   DECSCL operating level and C1 transmission"
   (cond
     ((string= request "m")
      (%decrqss-status-reply screen t
@@ -147,6 +148,8 @@
                                     (1+ (screen-scroll-bottom screen)))))
     ((string= request " q")
      (%decrqss-status-reply screen t (format nil "~D q" (reported-cursor-style screen))))
+    ((string= request "\"p")
+     (%decrqss-status-reply screen t (format nil "~A\"p" (screen-decscl-setting screen))))
     (t (%decrqss-status-reply screen nil ""))))
 
 (defun %finish-dcs (screen buffer)
@@ -226,12 +229,21 @@
 (defun make-ignore-final-byte-k ()
   "Return a CPS state that consumes one trailing byte and returns to ground with
    no effect, for two-byte ESC sequences nerimux accepts but does not model:
-     ESC SP <final>   S7C1T / S8C1T (7/8-bit C1) and ANSI conformance levels
      ESC %  <final>   charset selection (ESC % G = UTF-8, which nerimux already is)
    Consuming the trailing byte avoids it printing as a stray char (the bug when
    the introducer was unhandled and the sequence aborted)."
   (lambda (screen byte)
     (declare (ignore screen byte))
+    #'ground-state))
+
+(defun make-announcer-k ()
+  "Return a CPS state for ESC SP: F is S7C1T, G is S8C1T, and any other final (the
+   ANSI conformance levels L, M and N) is consumed without effect."
+  (lambda (screen byte)
+    (declare (type screen screen) (type (unsigned-byte 8) byte))
+    (case byte
+      (#x46 (select-c1-transmission screen :7bit))
+      (#x47 (select-c1-transmission screen :8bit)))
     #'ground-state))
 
 (defun make-hash-line-size-k ()

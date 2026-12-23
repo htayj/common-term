@@ -6,12 +6,12 @@
     (with-screen (s 10 5)
       (feed s "hello")
       (setf (nerimux/terminal/types:screen-insert-mode s)    t
-            (nerimux/terminal/types:screen-autowrap s)       nil
+            (nerimux/terminal/types:screen-autowrap s)       t
             (nerimux/terminal/types:screen-cursor-visible s) nil)
       (nerimux/terminal/actions:set-cursor s 5 0)
       (nerimux/terminal/actions:decstr-action s)
       (expect (not (nerimux/terminal/types:screen-insert-mode s)))
-      (expect (nerimux/terminal/types:screen-autowrap s) :to-be-truthy)
+      (expect (nerimux/terminal/types:screen-autowrap s) :to-be-falsy)
       (expect (nerimux/terminal/types:screen-cursor-visible s) :to-be-truthy)
       (expect (string= "hello" (row-string s 0 :end 5)))
       (expect (= 5 (screen-cursor-x s)))))

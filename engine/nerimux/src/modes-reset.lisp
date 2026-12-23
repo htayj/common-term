@@ -1,8 +1,9 @@
 (in-package #:nerimux/terminal/actions)
 
-(defun reset-terminal-modes (screen)
-  "Reset all terminal mode flags and scroll region to their VT100 defaults.
-   Covers: cursor visibility, autowrap, charset, and the scroll region."
+(defun reset-soft-terminal-modes (screen)
+  "Reset the modes the DEC soft-reset table lists: cursor visibility, origin,
+   insert, cursor keys, keypad, character sets and the scroll region.  Autowrap,
+   where DEC and xterm differ, is left to the caller."
   (setf (screen-cursor-visible screen) t
         (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
@@ -13,17 +14,22 @@
         (screen-g3-charset screen) :ascii
         (screen-single-shift screen) nil
         (screen-active-g screen) :g0
-        (screen-tab-stops screen) :default
         (screen-origin-mode screen) nil
-        (screen-autowrap screen) t
         (screen-insert-mode screen) nil
-        (screen-newline-mode screen) nil
-        (screen-reverse-screen screen) nil
         (screen-app-cursor-keys screen) nil
         (screen-app-keypad screen) nil
+        (screen-pending-wrap screen) nil))
+
+(defun reset-terminal-modes (screen)
+  "Reset every terminal mode, the scroll region, the tab stops and the line
+   sizes to their power-on defaults."
+  (reset-soft-terminal-modes screen)
+  (setf (screen-tab-stops screen) :default
+        (screen-autowrap screen) t
+        (screen-newline-mode screen) nil
+        (screen-reverse-screen screen) nil
         (screen-vt52-mode screen) nil
-        (screen-vt52-graphics screen) nil
-        (screen-pending-wrap screen) nil)
+        (screen-vt52-graphics screen) nil)
   (clrhash (screen-line-sizes screen)))
 
 (defun ris-action (screen)
@@ -39,16 +45,41 @@
   (reset-profile-state screen))
 
 (defun decstr-action (screen)
-  "DECSTR, CSI ! p: soft terminal reset.  Restores modes and the SGR pen to their
-   power-on defaults but, unlike RIS, does NOT clear the screen or move the cursor.
-   Resets the SGR pen, the terminal modes (charset / origin / autowrap / insert /
-   scroll region / cursor visibility / pending wrap / tab stops via
-   reset-terminal-modes), bracketed-paste mode, and the DECSC saved-cursor
-   (a later DECRC then homes, per xterm)."
+  "DECSTR, CSI ! p: soft terminal reset.  Unlike RIS it does not clear the
+   screen, move the cursor, or touch the tab stops, line sizes, LNM or DECSCNM.
+   Resets the SGR pen, the modes of RESET-SOFT-TERMINAL-MODES, bracketed paste
+   and the DECSC saved cursor (a later DECRC then homes).  Autowrap goes off, as
+   in the DEC table, unless the profile's SOFT-RESET-AUTOWRAP says otherwise."
   (reset-sgr-pen screen)
-  (reset-terminal-modes screen)
-  (setf (screen-bracketed-paste screen) nil
+  (reset-soft-terminal-modes screen)
+  (setf (screen-autowrap screen) (screen-setting screen :soft-reset-autowrap)
+        (screen-bracketed-paste screen) nil
         (screen-saved-cursor screen) nil))
+
+(defun decscl-action (screen parameter c1-parameter)
+  "DECSCL, CSI PARAMETER ; C1-PARAMETER \" p: reset, then select the operating
+   level (61 to 65) and the C1 transmission.  At level 2 and above a
+   C1-PARAMETER of 1 selects 7-bit controls and 0 or 2 selects 8-bit; level 1 is
+   always 7-bit.  A level the terminal-id does not support changes nothing, and
+   a VT100-class terminal does not know the sequence."
+  (let ((level (decscl-parameter-level parameter)))
+    (when (and level
+               (<= (max level (sequence-minimum-level :decscl))
+                   (screen-maximum-level screen)))
+      (ecase (screen-setting screen :decscl-reset)
+        (:soft (decstr-action screen))
+        (:hard (ris-action screen)))
+      (set-operating-level screen level)
+      (setf (screen-c1-transmission screen)
+            (if (or (= level 1) (= c1-parameter 1)) :7bit :8bit)))))
+
+(defun dectid-action (screen parameter)
+  "DECTID, CSI PARAMETER , q: choose the terminal DA1 identifies.  Nothing else
+   about the terminal changes; an unknown PARAMETER is ignored."
+  (let ((terminal-id (case parameter
+                       (0 100) (1 101) (2 102) (5 220) (7 320) (9 420) (10 520))))
+    (when terminal-id
+      (setf (screen-reported-terminal-id screen) terminal-id))))
 
 (defun decaln-action (screen)
   "DECALN, ESC # 8: fill the entire screen with 'E' (the VT100 screen-alignment

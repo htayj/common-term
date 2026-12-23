@@ -88,4 +88,5 @@
   (profile (make-profile) :type terminal-profile)
   (operating-level +maximum-operating-level+
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
-  (c1-transmission :7bit :type (member :7bit :8bit)))
+  (c1-transmission :7bit :type (member :7bit :8bit))
+  (reported-terminal-id 420 :type (integer 100 525)))

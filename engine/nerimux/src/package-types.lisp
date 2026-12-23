@@ -153,6 +153,9 @@
    #:screen-profile
    #:screen-operating-level
    #:screen-c1-transmission
+   #:screen-reported-terminal-id
+   #:select-c1-transmission
+   #:screen-decscl-setting
    #:reset-profile-state
    #:screen-setting
    #:screen-maximum-level
