@@ -69,6 +69,22 @@ Mouse reports are queued as octets, every other reply as text."
 (defun cell-glyph (cell)
   "The downloaded dot matrix that shows CELL, a bit array of rows and columns, or NIL."
   (nerimux/terminal:cell-glyph cell))
+(defun cell-image (cell)
+  "The part of a placed picture that CELL shows, or NIL.  The values are PIXELS,
+the whole picture as octets of red, green, blue and alpha, rows from the top,
+alpha not premultiplied, shared and never modified; its WIDTH and HEIGHT in
+pixels; X and Y, the pixel of the picture at the top left corner of the cell;
+and whether the picture lies below the text."
+  (let* ((slice (nerimux/terminal:cell-image cell))
+         (placement (and slice (nerimux/terminal:image-slice-placement slice)))
+         (pixels (and placement (nerimux/terminal:graphics-placement-pixels placement))))
+    (when pixels
+      (values pixels
+              (nerimux/terminal:graphics-placement-width placement)
+              (nerimux/terminal:graphics-placement-height placement)
+              (nerimux/terminal:image-slice-x slice)
+              (nerimux/terminal:image-slice-y slice)
+              (nerimux/terminal:graphics-placement-below-text-p placement)))))
 (defun palette-color (index)
   (check-type index (integer 0 255))
   (lispterm.colors:palette-color index))

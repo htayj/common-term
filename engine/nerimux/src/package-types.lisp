@@ -47,6 +47,25 @@
    #:cell-ul-color
    #:cell-combining
    #:cell-glyph
+   #:cell-image
+   #:rgba-pixels
+   #:graphics-image #:make-graphics-image #:graphics-image-p
+   #:graphics-image-id #:graphics-image-number
+   #:graphics-image-width #:graphics-image-height #:graphics-image-pixels
+   #:graphics-placement #:make-graphics-placement #:graphics-placement-p
+   #:graphics-placement-image #:graphics-placement-id
+   #:graphics-placement-width #:graphics-placement-height
+   #:graphics-placement-pixels #:graphics-placement-below-text-p
+   #:image-slice #:make-image-slice #:image-slice-p
+   #:image-slice-placement #:image-slice-x #:image-slice-y
+   #:graphics-placement-z
+   #:graphics-upload #:make-graphics-upload #:graphics-upload-keys
+   #:graphics-upload-chunks #:graphics-upload-size #:graphics-upload-failure
+   #:graphics-store #:make-graphics-store
+   #:graphics-store-images #:graphics-store-placements #:graphics-store-upload
+   #:graphics-store-next-id #:graphics-store-prune-at
+   #:+first-allocated-image-id+ #:+graphics-prune-threshold+
+   #:screen-graphics
    #:copy-cell
    #:cell-width
    #:cell-hyperlink

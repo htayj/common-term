@@ -458,6 +458,7 @@ the shapes differ from one another on a blank."
            (lispterm.gpu:require-hardware-context context)
            (check-overlapping-cell-writes context)
            (check-cell-scenes context)
+           (check-picture-scenes context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

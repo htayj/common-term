@@ -58,6 +58,8 @@
    #:restore-presentation-state
    #:assign-supplemental-set
    #:enqueue-supplemental-set-reply
+   #:execute-graphics-command
+   #:reset-graphics
    #:delete-chars
    #:insert-chars
    #:insert-lines
@@ -334,6 +336,17 @@
    #:cell-ul-color
    #:cell-combining
    #:cell-glyph
+   #:cell-image
+   #:rgba-pixels
+   #:graphics-image #:make-graphics-image #:graphics-image-p
+   #:graphics-image-id #:graphics-image-number
+   #:graphics-image-width #:graphics-image-height #:graphics-image-pixels
+   #:graphics-placement #:make-graphics-placement #:graphics-placement-p
+   #:graphics-placement-image #:graphics-placement-id
+   #:graphics-placement-width #:graphics-placement-height
+   #:graphics-placement-pixels #:graphics-placement-below-text-p
+   #:image-slice #:make-image-slice #:image-slice-p
+   #:image-slice-placement #:image-slice-x #:image-slice-y
    #:cell-width
    #:cell-hyperlink
    #:cell-marks

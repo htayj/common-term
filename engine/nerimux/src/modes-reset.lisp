@@ -54,6 +54,7 @@
         (screen-sgr-stack-overflow screen) 0)
   (set-cursor-shape screen 1)
   (clrhash (screen-soft-charsets screen))
+  (reset-graphics screen)
   (change-title-modes screen nil nil)
   (reset-profile-state screen))
 
