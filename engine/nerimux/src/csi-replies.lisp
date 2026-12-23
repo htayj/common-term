@@ -80,7 +80,8 @@
 (defun enqueue-cpr-reply (screen)
   "Push a Cursor Position Report (ESC [ row ; col R, 1-based) onto SCREEN's
    response queue.  In DECOM origin mode (?6) the row is relative to the scroll
-   region top margin (row 1 = top margin); otherwise it is absolute."
+   region top margin (row 1 = top margin) and the column to the left margin;
+   otherwise both are absolute."
   (%enqueue-reply screen
                   (format nil
                           "~C[~D;~DR"
@@ -90,7 +91,7 @@
                                (- (screen-cursor-y screen)
                                   (screen-scroll-top screen)))
                               (1+ (screen-cursor-y screen)))
-                          (1+ (screen-cursor-x screen)))))
+                          (1+ (- (screen-cursor-x screen) (origin-column screen))))))
 
 (defun enqueue-displayed-extent-reply (screen)
   "DECRPDE, CSI lines ; columns ; 1 ; 1 ; 1 \" w: the whole of page 1 is shown."

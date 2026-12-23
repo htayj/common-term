@@ -20,6 +20,7 @@
   (setf (screen-column-mode screen) wide-p
         (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
+        (screen-left-margin screen) 0 (screen-set-right-margin screen) nil
         (screen-cursor-x screen) 0 (screen-cursor-y screen) 0
         (screen-pending-wrap screen) nil (screen-dirty-p screen) t)
   (unless keep-screen-p
@@ -80,12 +81,13 @@
                 (screen-dirty-p screen) t)))
 
 (define-terminal-mode decom (:dec 6)
-  "Origin mode: rows are counted from the top margin."
+  "Origin mode: rows are counted from the top margin and columns from the left
+   margin, and the cursor stays inside the margins."
   :state (screen-origin-mode screen)
   :set ((setf (screen-origin-mode screen) t)
-        (set-cursor screen 0 (screen-scroll-top screen)))
+        (home-cursor screen))
   :reset ((setf (screen-origin-mode screen) nil)
-          (set-cursor screen 0 0)))
+          (home-cursor screen)))
 
 (define-terminal-mode decawm (:dec 7)
   "Autowrap."
@@ -113,6 +115,14 @@
   :state (and (screen-alt-cells screen) t)
   :set ((enter-alt-screen screen))
   :reset ((exit-alt-screen screen)))
+
+(define-terminal-mode declrmm (:dec 69)
+  "Left and right margin mode: DECSLRM sets the margins only while it is set, and
+   resetting it puts them back at the edges of the page."
+  :state (screen-left-right-margin-mode screen)
+  :set ((set-left-right-margin-mode screen t))
+  :reset ((set-left-right-margin-mode screen nil))
+  :level 4)
 
 (define-fixed-terminal-mode decpccm (:dec 64) :permanently-reset
   "Page cursor-coupling mode.  There is one page, so nothing can be uncoupled." :level 4)

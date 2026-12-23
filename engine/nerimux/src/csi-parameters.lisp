@@ -33,6 +33,9 @@
   "Translate a 1-based CUP/HVP row P1 to a 0-based screen row, honoring DECOM
    origin mode (?6): when set, the row is relative to the scroll-region top and
    clamped to the scroll region; otherwise it is absolute."
-  (if (screen-origin-mode screen)
-      (min (+ (screen-scroll-top screen) (1- p1)) (screen-scroll-bottom screen))
-      (1- p1)))
+  (addressed-row screen (1- p1)))
+
+(defun %cup-column (screen p2)
+  "Translate a 1-based CUP/HVP/HPA column P2 to a 0-based screen column: in origin
+   mode it is relative to the left margin and cannot pass the right one."
+  (addressed-column screen (1- p2)))

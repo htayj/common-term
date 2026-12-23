@@ -46,6 +46,7 @@
                (when (>= row new-height)
                  (remhash row (screen-line-sizes screen))))
              (screen-line-sizes screen))
+    (reset-left-right-margins screen)
     (setf (screen-scroll-top    screen) 0
           (screen-scroll-bottom screen) (1- new-height)
           (screen-cursor-y      screen) (clamp (screen-cursor-y screen) 0 (1- new-height))

@@ -85,3 +85,12 @@ half is gone.  START and END must fall on row boundaries."
                                   (zerop (cell-width (aref cells (1+ index))))))
                 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))))))
+
+(defun screen-right-margin (screen)
+  "The 0-based column of the right margin."
+  (or (screen-set-right-margin screen) (1- (screen-width screen))))
+
+(defun reset-left-right-margins (screen)
+  "Put the left and right margins back at the edges of the page."
+  (setf (screen-left-margin screen) 0
+        (screen-set-right-margin screen) nil))

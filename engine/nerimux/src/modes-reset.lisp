@@ -42,6 +42,7 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (set-left-right-margin-mode screen nil)
   (setf (screen-cur-protection screen) 0
         (screen-attribute-extent screen) 0)
   (reset-mouse-state screen)
@@ -64,6 +65,7 @@
    SOFT-RESET-AUTOWRAP says otherwise."
   (reset-sgr-pen screen)
   (reset-soft-terminal-modes screen)
+  (reset-left-right-margins screen)
   (reset-width-policy screen)
   (setf (screen-cur-protection screen) 0
         (screen-autowrap screen) (screen-setting screen :soft-reset-autowrap)
@@ -106,6 +108,7 @@
   (dotimes (y (screen-height screen))
     (dotimes (x (screen-width screen))
       (setf (screen-cell screen x y) (make-cell :char #\E :marks +mark-occupied+))))
+  (reset-left-right-margins screen)
   (setf (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
         (screen-origin-mode screen) nil)

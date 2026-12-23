@@ -23,6 +23,10 @@
   (cursor-visible t :type boolean)
   (scroll-top    0                             :type fixnum)
   (scroll-bottom (1- +default-screen-height+) :type fixnum)
+  (left-right-margin-mode nil :type boolean)
+  (left-margin 0 :type fixnum)
+  ;; NIL while the right margin is the last column of the page.
+  (set-right-margin nil :type (or null fixnum))
   (parser #'identity :type function)
   (dirty-p t :type boolean)
   (lock nil :type (or null lispterm.engine.compat:lock))

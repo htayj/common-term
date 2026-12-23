@@ -66,6 +66,7 @@
    #:profile-decscl-reset
    #:profile-guarded-areas
    #:profile-selective-erase-rendition
+   #:profile-margin-beyond-page
    #:profile-allow-checksum-report
    #:profile-checksum-extension
    #:profile-checksum-request
@@ -268,6 +269,9 @@
   (selective-erase-rendition (:member :clear :keep) :clear
    "What DECSED and DECSEL do to the rendition of a character they erase: xterm
     clears it, DEC STD 070 keeps it.  DECSERA keeps it in both.")
+  (margin-beyond-page (:member :last-column :ignore) :last-column
+   "What DECSLRM does with a right margin beyond the last column of the page:
+    xterm takes the last column, DEC STD 070 ignores the whole request.")
   (allow-checksum-report :boolean t
    "Whether DECRQCRA, which lets an application read the screen back, is answered
     and XTCHECKSUM is honoured (xterm's GetChecksum and SetChecksum window ops).")
@@ -443,18 +447,21 @@
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm)
