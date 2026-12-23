@@ -1,12 +1,14 @@
 (in-package #:nerimux/terminal/actions)
 
 (defun save-cursor (screen)
-  "DECSC (ESC 7): save the cursor position, full SGR pen, charset state, and origin mode.
+  "DECSC (ESC 7): save the cursor position, full SGR pen, charset state, origin mode
+   and character protection.
    A correct DECSC saves more than just cursor position: also the pen
    (attrs/fg/bg), the charset designation (g0/g1/active), and the mode state
    (including origin mode) -- omitting any of these breaks apps that rely on
    DECSC/DECRC to round-trip full cursor state, not just x/y.
-   Saves: cursor-x/y, cur-fg/bg/attrs/attrs2/ul-color, g0/g1/active charset, origin-mode."
+   Saves: cursor-x/y, cur-fg/bg/attrs/attrs2/ul-color, g0/g1/active charset, origin-mode,
+   protection."
   (setf (screen-saved-cursor screen) (list (screen-cursor-x screen)
                                            (screen-cursor-y screen)
                                            (screen-cur-fg screen)
@@ -18,7 +20,8 @@
                                            (screen-g1-charset screen)
                                            (screen-active-g screen)
                                            (screen-charset screen)
-                                           (screen-origin-mode screen))))
+                                           (screen-origin-mode screen)
+                                           (screen-cur-protection screen))))
 
 (defun %restore-cursor-to-defaults (screen)
   "Restore cursor and SGR state to VT100 power-on defaults (no prior DECSC snapshot).
@@ -27,6 +30,7 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (setf (screen-origin-mode screen) nil
+        (screen-cur-protection screen) 0
         (screen-g0-charset screen) :ascii
         (screen-g1-charset screen) :ascii
         (screen-g2-charset screen) :ascii
@@ -38,7 +42,7 @@
 (defun %restore-cursor-from-snapshot (screen snapshot)
   "Restore cursor and SGR state from a DECSC SNAPSHOT (a list produced by SAVE-CURSOR).
    Applies cursor-x/y, SGR pen (fg/bg/attrs/attrs2/ul-color), charset designations
-   (G0/G1/active-g/charset), and origin-mode from the snapshot in order."
+   (G0/G1/active-g/charset), origin-mode and protection from the snapshot in order."
   (destructuring-bind (cx cy
                           fg
                           bg
@@ -49,7 +53,8 @@
                           g1
                           active-g
                           charset
-                          origin-mode) snapshot
+                          origin-mode
+                          protection) snapshot
     (set-cursor screen cx cy)
     (setf (screen-cur-fg screen) fg
           (screen-cur-bg screen) bg
@@ -60,7 +65,8 @@
           (screen-g1-charset screen) g1
           (screen-active-g screen) active-g
           (screen-charset screen) charset
-          (screen-origin-mode screen) origin-mode)))
+          (screen-origin-mode screen) origin-mode
+          (screen-cur-protection screen) protection)))
 
 (defun restore-cursor (screen)
   "DECRC (ESC 8): restore the cursor position, SGR pen, charset state, and origin mode

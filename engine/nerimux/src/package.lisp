@@ -40,9 +40,17 @@
    #:erase-region
    #:erase-display
    #:erase-line
+   #:decsca
+   #:set-guarded-area
    #:decera
    #:decfra
    #:deccra
+   #:decsera
+   #:deccara
+   #:decrara
+   #:decsace
+   #:xtchecksum
+   #:area-checksum
    #:delete-chars
    #:insert-chars
    #:insert-lines
@@ -262,6 +270,8 @@
    #:cell-combining
    #:cell-width
    #:cell-hyperlink
+   #:cell-marks
+   #:screen-protected-p
    #:screen-autowrap
    #:screen-pending-wrap
    #:screen-charset

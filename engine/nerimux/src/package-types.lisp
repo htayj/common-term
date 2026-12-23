@@ -22,6 +22,9 @@
    #:+attr-strikethrough+
    #:+attr2-double-underline+
    #:+attr2-overline+
+   #:+mark-occupied+
+   #:+mark-protected+
+   #:+mark-guarded+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
@@ -42,6 +45,7 @@
    #:copy-cell
    #:cell-width
    #:cell-hyperlink
+   #:cell-marks
    #:blank-cell
    #:clamp
    #:safe-code-char
@@ -63,6 +67,11 @@
    #:screen-cur-attrs
    #:screen-cur-attrs2
    #:screen-cur-ul-color
+   #:screen-cur-protection
+   #:screen-protected-p
+   #:screen-attribute-extent
+   #:screen-checksum-extension
+   #:reset-checksum-extension
    #:screen-scroll-top
    #:screen-scroll-bottom
    #:screen-parser

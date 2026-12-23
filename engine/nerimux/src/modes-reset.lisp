@@ -27,6 +27,7 @@
         (screen-vt52-graphics screen) nil
         (screen-pending-wrap screen) nil
         (screen-synchronized-output screen) nil)
+  (reset-checksum-extension screen)
   (clrhash (screen-line-sizes screen)))
 
 (defun ris-action (screen)
@@ -39,6 +40,8 @@
   (set-cursor screen 0 0)
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
+  (setf (screen-cur-protection screen) 0
+        (screen-attribute-extent screen) 0)
   (reset-mouse-state screen)
   (setf (screen-resize-notifications screen) nil
         (screen-saved-modes screen) nil
@@ -57,6 +60,7 @@
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
   (reset-width-policy screen)
+  (setf (screen-cur-protection screen) 0)
   (setf (screen-bracketed-paste screen) nil
         (screen-saved-cursor screen) nil))
 
@@ -68,7 +72,7 @@
   (clrhash (screen-line-sizes screen))
   (dotimes (y (screen-height screen))
     (dotimes (x (screen-width screen))
-      (setf (screen-cell screen x y) (make-cell :char #\E))))
+      (setf (screen-cell screen x y) (make-cell :char #\E :marks +mark-occupied+))))
   (setf (screen-scroll-top screen) 0
         (screen-scroll-bottom screen) (1- (screen-height screen))
         (screen-origin-mode screen) nil)
