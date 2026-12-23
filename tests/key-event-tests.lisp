@@ -81,7 +81,7 @@
                    (loop for (active mask level) in entries append (list active mask level mask 0 0 0 0))
                    (when preserve (make-list (* 4 (length entries)) :initial-element 0)))))
     (let ((header (make-array 40 :initial-element 0)))
-      (setf (aref header 15) 3 (aref header 17) 8 (aref header 20) 8 (aref header 33) 3)
+      (setf (aref header 15) 3 (aref header 17) 8 (aref header 20) 10 (aref header 33) 3)
       (coerce
        (append (coerce header 'list)
                (key-type 0 1 nil)
@@ -95,6 +95,8 @@
                (key '(0 0 0 0) 1 1 #xe9)                     ; 13 eacute, one level
                (key '(0 0 0 0) 1 1 #xffeb)                   ; 14 Super_L
                (key '(1 1 0 0) #x42 2 #x61 #x41 #xe4 #xc4)   ; 15 clamps to group 2
+               (key '(1 0 0 0) 1 2 #x36 #xfe52)              ; 16 6 dead_circumflex
+               (key '(1 0 0 0) 1 2 #x6d3 #x6f3)              ; 17 Cyrillic es
                (list 10 8 11 16 14 64 0 0))
        '(vector (unsigned-byte 8))))))
 
@@ -113,6 +115,10 @@
       (check :keypad-shift '(:key :kp-home :text "7" :shifted-key nil :base-key nil) (key 9 1))
       (check :caps-on-one-level "É" (getf (key 13 2) :text))
       (check :no-symbols nil (key 12 0))
+      (check :dead-shift-level nil (key 16 1))
+      (check :dead-shift-level-chord '(:key #\6 :text nil :shifted-key nil :base-key nil) (key 16 9))
+      (check :beside-dead-level "6" (getf (key 16 0) :text))
+      (check :only-non-latin-layout '(:key #\с :text "С" :shifted-key #\С :base-key #\8) (key 17 1))
       (check :no-key nil (key 200 0))
       (check :state '(:shift :alt :super :num-lock) (x11::state-modifiers keyboard #x2059)))))
 
@@ -192,6 +198,18 @@
         (wl::keyboard-event state 2 (u32-payload 1 0))
         (funcall key 30 nil)
         (check :release-after-focus-left nil (funcall take)))))
+  (call-with-keyboard "ru" ""
+    (lambda (state key modifiers take)
+      (declare (ignore state))
+      (funcall modifiers 4 0 0)
+      (funcall key 46 t)
+      (check :only-russian-layout '((#\с :press (:control) "с" #\С #\c)) (funcall take))))
+  (call-with-keyboard "de" ""
+    (lambda (state key modifiers take)
+      (declare (ignore state modifiers))
+      (funcall key 41 t)
+      (funcall key 41 nil)
+      (check :dead-key nil (funcall take))))
   (call-with-keyboard "us" "altwin:hyper_win"
     (lambda (state key modifiers take)
       (declare (ignore state modifiers))

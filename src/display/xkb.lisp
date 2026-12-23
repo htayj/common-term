@@ -123,13 +123,15 @@
          (mask (xkb-real-modifiers state))
          (group (%xkb-serialize-layout state +xkb-effective-layout+)))
     (lispterm.display::key-description
+     code (logtest mask (lispterm.display::chord-mask names))
      (lambda (level)
        (ecase level
          (:plain (xkb-keysym xkb code group 0))
          (:locked (xkb-keysym xkb code group
                     (logand mask (lispterm.display::modifiers-mask '(:num-lock) names))))
          (:shifted (xkb-keysym xkb code group 1))
-         (:typed (xkb-keysym xkb code group (lispterm.display::typing-mask mask names)))
+         (:typed (xkb-keysym xkb code group
+                   (logandc2 mask (lispterm.display::chord-mask names))))
          (:base (xkb-keysym xkb code 0 0)))))))
 (defun key-pressed (state keycode)
   "Send a press, or a repeat for a key that is already down."

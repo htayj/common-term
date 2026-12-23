@@ -120,9 +120,28 @@
 
 (defun keypad-keysym-p (keysym) (<= #xff80 keysym #xffbd))
 
-(defun key-description (keysym)
-  "The key, text, shifted and base-layout key of a press, as key-event initargs, or
-NIL for a key the contract does not name. KEYSYM is called with one of
+(defparameter *us-key-characters*
+  (let ((table (make-hash-table)))
+    (loop for (first characters) in '((10 "1234567890-=") (24 "qwertyuiop[]") (38 "asdfghjkl;'`")
+                                      (51 "\\zxcvbnm,./"))
+          do (loop for char across characters for code from first
+                   do (setf (gethash code table) char)))
+    table)
+  "What the keys of a US keyboard give, by their X11 (evdev) key codes.")
+
+(defun base-character (key code first-layout-character)
+  "The character key CODE has in the first layout, or on a US keyboard when neither
+that nor KEY is ASCII, so that shortcuts work with only a non-Latin layout."
+  (let ((char (if (or (< (char-code key) 128)
+                      (and first-layout-character (< (char-code first-layout-character) 128)))
+                  first-layout-character
+                  (gethash code *us-key-characters* first-layout-character))))
+    (unless (eql char key) char)))
+
+(defun key-description (code chord-p keysym)
+  "The key, text, shifted and base-layout key of a press of key CODE, as key-event
+initargs, or NIL for a key the contract does not name and for a dead key. CHORD-P is
+true while a modifier that turns typing into a chord is held. KEYSYM is called with one of
   :PLAIN    the layout in force and no modifiers
   :LOCKED   the layout in force and Num Lock as it is
   :SHIFTED  the layout in force and Shift
@@ -132,13 +151,14 @@ and returns the keysym the key gives there, 0 for none."
   (let* ((plain (funcall keysym :plain))
          (typed (keysym-char (funcall keysym :typed)))
          (key (or (keysym-key (if (keypad-keysym-p plain) (funcall keysym :locked) plain))
-                  typed)))
-    (when key
-      (flet ((other-character (level)
-               (let ((char (and (characterp key) (keysym-char (funcall keysym level)))))
-                 (unless (eql char key) char))))
+                  typed))
+         (character-p (characterp key)))
+    (when (and key (or typed chord-p (not character-p)))
+      (let ((shifted (and character-p (keysym-char (funcall keysym :shifted)))))
         (list :key key :text (and typed (string typed))
-              :shifted-key (other-character :shifted) :base-key (other-character :base))))))
+              :shifted-key (unless (eql shifted key) shifted)
+              :base-key (when character-p
+                          (base-character key code (keysym-char (funcall keysym :base)))))))))
 
 (defparameter *key-modifiers*
   '((:shift-left . :shift) (:shift-right . :shift)
@@ -173,9 +193,7 @@ a (key . mask) pair for every modifier key of the layout."
 (defun modifiers-mask (modifiers names)
   (loop for bit below 8 when (member (aref names bit) modifiers) sum (ash 1 bit)))
 
-(defun typing-mask (mask names)
-  "MASK without the modifiers that turn typing into a chord."
-  (logandc2 mask (modifiers-mask '(:control :alt :super :hyper :meta) names)))
+(defun chord-mask (names) (modifiers-mask '(:control :alt :super :hyper :meta) names))
 
 ;;; A window system reports the modifiers as they were before each key event. The
 ;;; keys that are down say what the event itself changes.

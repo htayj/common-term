@@ -146,12 +146,12 @@ and a release before every repeated press."
   "Describe key CODE under the STATE field of a core event, as key-event initargs."
   (let* ((names (keyboard-modifiers keyboard))
          (group (ldb (byte 2 13) state)) (mask (ldb (byte 8 0) state)))
-    (ltd::key-description
+    (ltd::key-description code (logtest mask (ltd::chord-mask names))
      (lambda (level)
        (ecase level
          (:plain (key-keysym keyboard code group 0))
          (:locked (key-keysym keyboard code group
                               (logand mask (ltd::modifiers-mask '(:num-lock) names))))
          (:shifted (key-keysym keyboard code group 1))
-         (:typed (key-keysym keyboard code group (ltd::typing-mask mask names)))
+         (:typed (key-keysym keyboard code group (logandc2 mask (ltd::chord-mask names))))
          (:base (key-keysym keyboard code 0 0)))))))
