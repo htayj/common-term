@@ -25,10 +25,10 @@ text they select in units of UNIT, END excluded."
 
 (defun view-offset (view screen)
   "How many lines VIEW is scrolled back."
-  (let ((bottom (lispterm.engine:top-line screen)))
-    (if (view-top view)
-        (- bottom (max (lispterm.engine:first-line screen) (min bottom (view-top view))))
-        0)))
+  (if (view-top view)
+      (let ((bottom (lispterm.engine:top-line screen)))
+        (- bottom (max (lispterm.engine:first-line screen) (min bottom (view-top view)))))
+      0))
 
 (defun scroll-view (view screen lines)
   "Scroll LINES back, or forward when negative, within the scrollback."
