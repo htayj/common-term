@@ -101,12 +101,12 @@
           pixels))))
 
 (defun %show-placement-row (screen placement layout column row)
-  "Give the cells of the cursor line from COLUMN on their slices of the
-   placement's cell row ROW."
+  "Give the cells of the cursor line, from COLUMN to the right margin or the edge,
+   their slices of the placement's cell row ROW."
   (multiple-value-bind (cell-width cell-height) (graphics-cell-size screen)
     (loop with line = (screen-cursor-y screen)
           for index below (layout-columns layout)
-          for x from column below (row-columns screen line)
+          for x from column to (rightmost-column screen)
           do (let ((cell (copy-cell (screen-cell screen x line))))
                (setf (cell-image cell)
                      (make-image-slice
@@ -124,8 +124,9 @@
         (last-line (1- (screen-height screen))))
     (dotimes (row (layout-rows layout))
       (%show-placement-row screen placement layout column row)
-      (let ((stuck-p (and (= (screen-cursor-y screen) last-line)
-                          (/= last-line (screen-scroll-bottom screen)))))
+      (let ((stuck-p (if (= (screen-cursor-y screen) (screen-scroll-bottom screen))
+                         (not (column-in-margins-p screen))
+                         (= (screen-cursor-y screen) last-line))))
         (cond (move-cursor-p
                (when stuck-p (return))
                (cursor-lf screen))
@@ -133,7 +134,9 @@
                (incf (screen-cursor-y screen)))
               (t (return)))))
     (if move-cursor-p
-        (set-cursor screen (+ column (layout-columns layout)) (screen-cursor-y screen))
+        (set-cursor screen
+                    (min (rightmost-column screen) (+ column (layout-columns layout)))
+                    (screen-cursor-y screen))
         (setf (screen-cursor-y screen) line))
     (setf (screen-dirty-p screen) t)))
 

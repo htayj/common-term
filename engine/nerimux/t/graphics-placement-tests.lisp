@@ -119,6 +119,17 @@
       (expect (equal '((0 1)) (picture-cells s)))
       (expect (null (screen-scrollback s)))))
 
+  (it "stays between the left and right margins"
+    (with-screen (s 20 4)
+      (feed s (format nil "~A~A~A" (csi "?69" "h") (csi "3;4" "s") (csi "4;3" "H")))
+      (feed s (solid-command "a=T,i=1,q=2" "/wAA" 24 32))
+      (check-cursor s 3 3)
+      (expect (equal '((2 1) (3 1) (2 2) (3 2)) (picture-cells s)))
+      (feed s (csi "4;10" "H"))
+      (feed s (solid-command "a=T,i=2,q=2" "/wAA" 8 32))
+      (expect (equal '(0 0) (slice-at s 9 3)))
+      (expect (null (slice-at s 9 2)))))
+
   (it "marks the screen for drawing when a picture appears and when it goes"
     (with-screen (s 20 5)
       (flet ((dirtied-p (body)
