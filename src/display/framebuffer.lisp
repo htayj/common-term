@@ -56,6 +56,40 @@ A block cursor is the inversion of its cell instead."
       (rotatef fg bg))
     (values fg bg)))
 
+(defun cell-drawn-image (cell)
+  "The picture slice that CELL shows.  Lines of double size show none."
+  (and (eq (cell-line-size cell) :single) (cell-image cell)))
+
+(defun cell-image-over (image dx dy color)
+  "COLOR with the pixel of IMAGE for the cell's pixel DX, DY blended over it."
+  (let ((x (+ (cell-image-x image) dx)) (y (+ (cell-image-y image) dy))
+        (pixels (cell-image-pixels image)))
+    (declare (type (simple-array (unsigned-byte 8) (*)) pixels))
+    (if (and (< -1 x (cell-image-width image)) (< -1 y (cell-image-height image)))
+        (let* ((offset (* 4 (+ x (* y (cell-image-width image)))))
+               (alpha (aref pixels (+ offset 3))))
+          (loop with result = 0
+                for shift in '(16 8 0) for source from offset
+                do (setf (ldb (byte 8 shift) result)
+                         (floor (+ (* (aref pixels source) alpha)
+                                   (* (ldb (byte 8 shift) color) (- 255 alpha))
+                                   127)
+                                255))
+                finally (return result)))
+        color)))
+
+(defun wide-cell-with-second-image (cell next cell-width)
+  "CELL, showing the slice of NEXT when CELL is wide and only its second half, NEXT,
+has one: a wide cell is drawn whole, from its first column."
+  (let ((image (and next (eql (cell-width cell) 2) (null (cell-image cell))
+                    (zerop (cell-width next)) (cell-image next))))
+    (if image
+        (let ((cell (copy-cell cell)) (image (copy-cell-image image)))
+          (decf (cell-image-x image) cell-width)
+          (setf (cell-image cell) image)
+          cell)
+        cell)))
+
 (defun render-gpu-cell (d row col cell)
   (assert-owner d)
   (multiple-value-bind (foreground background) (cell-colors d row col cell)
@@ -66,7 +100,8 @@ A block cursor is the inversion of its cell instead."
              (right (min (display-width d)
                          (* cw sx (max 1 (floor (display-columns d) sx)))))
              ;; Only glyph coverage is built on the CPU, never frame composition.
-             (mask (make-array (length glyph) :element-type '(unsigned-byte 8))))
+             (mask (make-array (length glyph) :element-type '(unsigned-byte 8)))
+             (image (cell-drawn-image cell)))
         (dotimes (i (length glyph))
           (setf (aref mask i) (if (zerop (aref glyph i)) 0 255)))
         (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) col row
@@ -75,7 +110,12 @@ A block cursor is the inversion of its cell instead."
                   :bold (cell-bold cell) :underline (cell-underline cell)
                   :hidden (and (cell-blink cell) (not (display-blink-phase d)))
                   :span span :line-size (cell-line-size cell)
-                  :cursor (line-cursor d row col))
+                  :cursor (line-cursor d row col)
+                  :picture (when image
+                             (list (cell-image-pixels image)
+                                   (cell-image-width image) (cell-image-height image)
+                                   (cell-image-x image) (cell-image-y image)
+                                   (cell-image-below-text image))))
         (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)
         (when (< x right)
           (push (list x y (min (* span cw sx) (- right x)) ch) (display-damage d)))))))
@@ -94,6 +134,8 @@ A block cursor is the inversion of its cell instead."
          (span (max 1 (cell-width cell)))
          (right (min (display-width d)
                      (* cw sx (max 1 (floor (display-columns d) sx)))))
+         (image (cell-drawn-image cell))
+         (above-text (and image (not (cell-image-below-text image))))
          (cursor (line-cursor d row col))
          (cursor-left (if (eq cursor :bar) (bar-cursor-width cw) 0))
          (cursor-top (if (eq cursor :underline) (- ch (underline-cursor-height ch)) ch)))
@@ -107,15 +149,18 @@ A block cursor is the inversion of its cell instead."
             (dotimes (dx (* span cw sx))
               (let ((gx (floor dx sx)))
                 (when (and (< (+ x dx) right) (< (+ y dy) (display-height d)))
-                  (setf (aref fb (+ x dx (* (+ y dy) stride)))
-                        (logior #xff000000
-                                (if (or (< gx cursor-left) (>= gy cursor-top)
-                                        (and (or (not (cell-blink cell)) (display-blink-phase d))
-                                             (or (and (< gx cw) (= 1 (aref glyph (+ gx (* gy cw)))))
-                                                 (and (cell-bold cell) (> gx 0) (<= gx cw)
-                                                      (= 1 (aref glyph (+ (1- gx) (* gy cw)))))
-                                                 (and (cell-underline cell) (= gy (- ch 2))))))
-                                    fg bg))))))))))
+                  (let* ((ink (or (< gx cursor-left) (>= gy cursor-top)
+                                  (and (or (not (cell-blink cell)) (display-blink-phase d))
+                                       (or (and (< gx cw) (= 1 (aref glyph (+ gx (* gy cw)))))
+                                           (and (cell-bold cell) (> gx 0) (<= gx cw)
+                                                (= 1 (aref glyph (+ (1- gx) (* gy cw)))))
+                                           (and (cell-underline cell) (= gy (- ch 2)))))))
+                         (color (if ink fg bg)))
+                    (setf (aref fb (+ x dx (* (+ y dy) stride)))
+                          (logior #xff000000
+                                  (if (and image (or above-text (not ink)))
+                                      (cell-image-over image dx dy color)
+                                      color)))))))))))
     (when (< x right)
       (push (list x y (min (* span cw sx) (- right x)) ch)
             (display-damage d)))))
@@ -133,7 +178,12 @@ A block cursor is the inversion of its cell instead."
 
 (defun draw-cells (d row column cells)
   (assert-owner d)
-  (loop for cell across (coerce cells 'vector) for col from column
+  (loop with cells = (coerce cells 'vector) with cell-width = (font-width (display-font d))
+        for index below (length cells) for col from column
+        for cell = (wide-cell-with-second-image
+                    (aref cells index)
+                    (when (< (1+ index) (length cells)) (aref cells (1+ index)))
+                    cell-width)
         when (and (<= 0 row) (< row (display-rows d)) (<= 0 col)
                   (< col (max 1 (floor (display-columns d) (cell-x-scale cell)))))
         do (unless (same-cell-p cell (aref (display-grid d) row col))
