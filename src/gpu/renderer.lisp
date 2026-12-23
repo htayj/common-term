@@ -310,10 +310,10 @@ Return the removed position keys and the clipped (key . cell) pieces created."
           (renderer-invalidate-pack r)))))
 
 (defgeneric renderer-write-cell (renderer column row &key glyph-key mask foreground background
-                                                         bold underline hidden span line-size))
+                                                         bold underline hidden span line-size cursor))
 (defmethod renderer-write-cell ((r gpu-renderer) column row
                                 &key glyph-key mask (foreground 0) (background 0)
-                                  bold underline hidden (span 1) (line-size :single))
+                                  bold underline hidden (span 1) (line-size :single) cursor)
   (renderer-owner r)
   (let* ((scale (if (eq line-size :single) 1 2))
          (columns (max 1 (floor (renderer-width r) (renderer-cw r))))
@@ -324,7 +324,8 @@ Return the removed position keys and the clipped (key . cell) pieces created."
     (instance-unsigned row (1- rows) :row)
     ;; Reuse the record validator without accepting huge or unvalidated fields.
     (instance-buffer-write buffer 0 0 :foreground foreground :background background
-                           :bold bold :underline underline :hidden hidden :span span :line-size line-size)
+                           :bold bold :underline underline :hidden hidden :span span :line-size line-size
+                           :cursor cursor)
     (checked-mask (renderer-atlas r) mask)
     (unless (and (eql (second key) bold) (= (third key) span))
       (error "Glyph key bold/span disagree with instance"))
@@ -345,7 +346,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
            (old (gethash position (renderer-cells r)))
            (cell (list :key key :mask (copy-seq mask) :foreground foreground :background background
                        :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                       :rectangle (list left top right bottom)))
+                       :cursor cursor :rectangle (list left top right bottom)))
            (preserved nil))
       ;; The packed layout survives only a write replacing exactly one whole cell
       ;; at its own position. A clipped fragment can share that key, so the old
@@ -420,7 +421,7 @@ records and their sorted positions."
           do (multiple-value-bind (slot epoch) (atlas-ensure-glyph atlas (getf cell :key) (getf cell :mask))
                (unless (atlas-reference-valid-p atlas slot epoch (getf cell :key)) (error "Stale instance"))
                (apply #'instance-buffer-write buffer (first p) (second p) :slot slot
-                      (loop for k in '(:foreground :background :bold :underline :hidden :span :line-size)
+                      (loop for k in *instance-cell-keys*
                             append (list k (getf cell k))))
                (let ((offset (* 32 (+ (first p) (* columns (second p))))))
                  (replace packed (instance-buffer-octets buffer) :start1 (* index 32)
@@ -476,7 +477,7 @@ full frame's eviction or growth."
           (when (apply #'instance-encode-record (renderer-pack-staged r) (* index 32)
                        columns rows (atlas-max-capacity atlas) (first position) (second position)
                        :slot slot
-                       (loop for k in '(:foreground :background :bold :underline :hidden :span :line-size)
+                       (loop for k in *instance-cell-keys*
                              append (list k (getf cell k))))
             (setf (gethash index (renderer-pack-dirty r)) t))
           t)))))

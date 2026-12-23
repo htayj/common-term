@@ -64,7 +64,10 @@
    #:profile-selective-erase-rendition
    #:profile-allow-checksum-report
    #:profile-checksum-extension
-   #:profile-checksum-request))
+   #:profile-checksum-request
+   #:profile-british-set-needs-national-mode
+   #:profile-national-mode-resets-charsets
+   #:profile-norwegian-danish-set))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -229,7 +232,7 @@
   (disallowed-window-ops (:list (:integer 1 65535)) (20 21)
    "XTWINOPS numbers refused while ALLOW-WINDOW-OPS is true (xterm
     disallowedWindowOps).  20 and 21 are the icon-label and title reports.")
-  (decscusr-default-report (:integer 0 1) 0
+  (decscusr-default-report (:integer 0 1) 1
    "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 as DEC
     documents (0 selects style 1), or 0 as sent.")
   (cursor-blink :boolean t
@@ -255,7 +258,16 @@
   (checksum-request (:member :xterm :dec) :xterm
    "How DECRQCRA reads its parameters.  xterm ignores the page number and answers
     0 for an impossible rectangle; DEC takes page 0 as all of page memory and
-    ignores an impossible rectangle."))
+    ignores an impossible rectangle.")
+  (british-set-needs-national-mode :boolean nil
+   "Whether the British set (ESC ( A) shows a pound sign above level 1 only while
+    DECNRCM is set, as in xterm and on the VT220 and later.  The VT100 always does.")
+  (national-mode-resets-charsets :boolean nil
+   "Whether changing DECNRCM returns G0 to G3 to their power-on sets, as DEC STD 070
+    says.  xterm leaves them.")
+  (norwegian-danish-set (:member :vt220 :vt320) :vt220
+   "Which Norwegian/Danish set to use: that of the VT220 and xterm, or the later one
+    that keeps the ASCII @ ^ ` and ~."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -383,7 +395,8 @@
   "VT420 identity with xterm extensions")
 (define-terminal-profile :xterm
   "xterm's shipped behaviour: VT420 identity, DECSCUSR 0 reported as 1"
-  :decscusr-default-report 1)
+  :decscusr-default-report 1
+  :british-set-needs-national-mode t)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme)
@@ -395,19 +408,28 @@
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
-  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
-  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
-  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
-  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
-  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec)
+  :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
+  :british-set-needs-national-mode t :national-mode-resets-charsets t
+  :norwegian-danish-set :vt320)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

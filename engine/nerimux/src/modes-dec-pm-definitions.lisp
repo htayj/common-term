@@ -91,6 +91,14 @@
   "Autowrap."
   :flag screen-autowrap)
 
+(define-terminal-mode decnrcm (:dec 42)
+  "National replacement character sets.  SCS can select one only while it is set; as
+   in xterm, resetting it does not undo a selection."
+  :state (screen-national-charsets screen)
+  :set ((change-national-charsets screen t))
+  :reset ((change-national-charsets screen nil))
+  :level 2)
+
 (define-terminal-mode reverse-wrap (:dec 45)
   "Reverse wraparound: with autowrap on, BS and CUB continue from column one onto
    the end of the line above when that line wrapped onto this one."

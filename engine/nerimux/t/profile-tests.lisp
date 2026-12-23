@@ -10,7 +10,7 @@
                      (:backarrow-sends-backspace nil) (:width-policy :wcwidth)
                      (:allow-osc52-read nil) (:allow-osc52-write t)
                      (:allow-title-ops t) (:allow-window-ops t)
-                     (:disallowed-window-ops (20 21)) (:decscusr-default-report 0)
+                     (:disallowed-window-ops (20 21)) (:decscusr-default-report 1)
                      (:cursor-blink t) (:decrqss-valid-flag 1) (:advertise-color t)))
         (destructuring-bind (setting expected) row
           (expect (equal expected (nerimux/terminal:profile-setting profile setting)))))
@@ -149,13 +149,13 @@
     (expect (equal '(4 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 45 47 64 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                      1045 1047 1048 1049 2004 2026 2027 2048)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
   (it "DECRQM reports each settable mode as it is set and reset"
-    (dolist (number '(1 5 6 7 25 45 47 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (dolist (number '(1 5 6 7 25 42 45 47 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
                       1045 1047 1049 2004 2026 2048))
       (with-screen (s 20 5)
         (feed s (esc "[?~Dh" number))
@@ -273,7 +273,7 @@
                      (reply-to inverted (esc "P+q5463~C\\" #\Escape))))))
 
   (it "DECSCUSR 0 is reported as the profile says"
-    (let ((as-sent (profile-screen :default))
+    (let ((as-sent (profile-screen :default :decscusr-default-report 0))
           (dec (profile-screen :default :decscusr-default-report 1)))
       (dolist (screen (list as-sent dec))
         (feed screen (esc "[0 q")))
