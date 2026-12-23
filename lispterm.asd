@@ -155,6 +155,7 @@
 (:file "xterm-state-tests")
 (:file "mouse-tests")
 (:file "keyboard-state-tests")
+(:file "keyboard-encode-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))
