@@ -128,7 +128,8 @@
    Supported settings:
      m    current SGR pen        (ESC P 1 $ r <params> m ST)
      r    DECSTBM scroll region  (1-based top;bottom)
-     SP q DECSCUSR cursor style  (the shape number)"
+     SP q DECSCUSR cursor style  (the shape number)
+     > Ps t  XTSMTITLE feature   (as in xterm, > 1 t when set and > 0 t when not)"
   (cond
     ((string= request "m")
      (%decrqss-status-reply screen t
@@ -147,6 +148,17 @@
                                     (1+ (screen-scroll-bottom screen)))))
     ((string= request " q")
      (%decrqss-status-reply screen t (format nil "~D q" (reported-cursor-style screen))))
+    ((and (= (length request) 3)
+          (char= (char request 0) #\>)
+          (find (char request 1) "0123")
+          (char= (char request 2) #\t))
+     (%decrqss-status-reply screen t
+                            (format nil ">~Dt"
+                                    (if (case (char request 1)
+                                          (#\0 (screen-title-hex-input screen))
+                                          (#\1 (screen-title-hex-reports screen))
+                                          (t t))
+                                        1 0))))
     (t (%decrqss-status-reply screen nil ""))))
 
 (defun %finish-dcs (screen buffer)

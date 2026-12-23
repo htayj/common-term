@@ -16,6 +16,8 @@
         (screen-tab-stops screen) :default
         (screen-origin-mode screen) nil
         (screen-autowrap screen) t
+        (screen-reverse-wrap screen) nil
+        (screen-extended-reverse-wrap screen) nil
         (screen-insert-mode screen) nil
         (screen-newline-mode screen) nil
         (screen-reverse-screen screen) nil
@@ -38,7 +40,11 @@
   (reset-sgr-pen screen)
   (reset-terminal-modes screen)
   (reset-mouse-state screen)
-  (setf (screen-resize-notifications screen) nil)
+  (setf (screen-resize-notifications screen) nil
+        (screen-saved-modes screen) nil
+        (screen-sgr-stack screen) nil
+        (screen-sgr-stack-overflow screen) 0)
+  (change-title-modes screen nil nil)
   (reset-profile-state screen))
 
 (defun decstr-action (screen)

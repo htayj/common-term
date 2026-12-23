@@ -50,6 +50,8 @@
                   ((= p 55) (attr2-off screen +attr2-overline+))
                   ((<= 51 p 52) (values))
                   ((= p 22) (attr-off screen (logior +attr-bold+ +attr-dim+)))
+                  ((= p 221) (attr-off screen +attr-bold+))
+                  ((= p 222) (attr-off screen +attr-dim+))
                   ((= p 23) (attr-off screen +attr-italic+))
                   ((= p 24)
                    (progn

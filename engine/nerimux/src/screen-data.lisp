@@ -50,9 +50,22 @@
   (vt52-mode nil :type boolean)
   (vt52-graphics nil :type boolean)
   (title "" :type string)
+  (icon-label "" :type string)
+  ;; Pushed together; NIL marks the name a push left out.
   (title-stack nil :type list)
+  (icon-label-stack nil :type list)
+  (title-hex-input nil :type boolean)
+  (title-hex-reports nil :type boolean)
+  ;; NIL while no window shows the screen.
+  (window-state nil :type (member nil :open :iconified))
+  (saved-modes nil :type list)
+  (sgr-stack nil :type list)
+  ;; Pushes refused by a full stack, whose pops must restore nothing.
+  (sgr-stack-overflow 0 :type (integer 0))
   (cwd "" :type string)
   (autowrap t :type boolean)
+  (reverse-wrap nil :type boolean)
+  (extended-reverse-wrap nil :type boolean)
   (pending-wrap nil :type boolean)
   (origin-mode nil :type boolean)
   (grapheme-clusters nil :type boolean)

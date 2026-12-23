@@ -106,8 +106,18 @@
    #:screen-vt52-graphics
    #:screen-title
    #:screen-title-stack
+   #:screen-icon-label
+   #:screen-icon-label-stack
+   #:screen-title-hex-input
+   #:screen-title-hex-reports
+   #:screen-window-state
+   #:screen-saved-modes
+   #:screen-sgr-stack
+   #:screen-sgr-stack-overflow
    #:screen-cwd
    #:screen-autowrap
+   #:screen-reverse-wrap
+   #:screen-extended-reverse-wrap
    #:screen-pending-wrap
    #:screen-grapheme-clusters
    #:set-grapheme-clusters
