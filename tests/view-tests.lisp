@@ -440,6 +440,25 @@
       (typed "S-Up")
       (check :own-scroll-binding-in-spite-of-scrollback-keys "line30" (row 1)))))
 
+(defun own-binding-precedence ()
+  "Property: the user's binding decides a key that a default one is also for, under
+any of the names the key goes by."
+  (dotimes (seed 400)
+    (let* ((state (sb-ext:seed-random-state seed)) (lispterm::*key-bindings* '())
+           (default (car (nth (random (length lispterm::*default-key-bindings*) state)
+                              lispterm::*default-key-bindings*)))
+           (event (ltd:make-key-event
+                   :key (car default) :modifiers (cdr default)
+                   :shifted-key (when (zerop (random 2 state)) (code-char (+ 33 (random 90 state))))
+                   :base-key (when (zerop (random 2 state)) (code-char (+ 97 (random 26 state))))))
+           (chords (lispterm::event-chords event))
+           (own (nth (random (length chords) state) chords))
+           (action (nth (random 3 state) '(nil :scroll-to-top :copy)))
+           (default-keys (nth (random 3 state) '(:all :paste-only :none))))
+      (lispterm:bind-key (lispterm::chord-text own) action)
+      (check (list :own-binding-wins :seed seed own) action
+             (lispterm::key-action event t default-keys)))))
+
 (defun clipboard-keys ()
   (with-session (:rows 10)
     (output "some text")
@@ -757,7 +776,7 @@
   (resizing)
   (resizing-for-the-application)
 
-  (binding)
+  (binding) (own-binding-precedence)
   (clipboard-keys)
   (rectangles)
   (keyboard-mode)

@@ -45,6 +45,8 @@
   ;; Notifications to show, oldest first, and those shown whose end matters.
   notifications shown-notifications
   (notification-allowance (make-allowance 5 2)) (bell-allowance (make-allowance 4 1/4))
+  ;; What the window still has to do to its font, the latest first: :UP, :DOWN, :RESET.
+  font-changes
   ;; A plist of *COLOR-OPTIONS*, of which the screen has all but the selection's.
   colors
   ;; Whether the cursor is lit and its colour, as last drawn, and since when a
@@ -587,6 +589,10 @@ use it here. A drag that began here stays here until its button goes up."
   "Select the output of the last command, and own the primary selection with it."
   (let ((text (select-last-output (session-view session) (session-screen session))))
     (when text (lispterm.engine:own-selection (session-screen session) :primary text))))
+
+(defun session-change-font-size (session direction)
+  "Have the window draw its font larger, smaller or as at first."
+  (push direction (session-font-changes session)))
 
 (defun session-toggle-selection-mode (session)
   (let ((view (session-view session)))

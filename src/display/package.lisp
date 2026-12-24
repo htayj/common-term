@@ -15,7 +15,7 @@
  #:backend-open #:backend-close #:backend-poll #:backend-blit #:backend-set-title #:backend-metrics
  #:set-urgent #:backend-set-urgent #:set-icon-name #:backend-set-icon-name #:display-iconified-p
   #:configure-authoritative-p
- #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
+ #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:font-size #:change-font #:change-font-size #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
  #:display-window-class
  #:display-renderer-request #:display-renderer-kind #:display-renderer-fallback-reason
  #:synchronize-display-renderer #:renderer-unavailable
