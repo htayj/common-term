@@ -652,6 +652,55 @@ and outline fonts, with and without bold and italic faces, with wide glyphs."
                  (lispterm.gpu:renderer-close renderer))))
     (format t "RENDITION-CORPUS ~D hardware frames, 420 of them generated~%" frames)))
 
+(defun check-scrollbar (context)
+  "Generated frames one after another, with a scrollbar that moves, goes and comes
+back, are the same in both renderers. In a window with no pixels beside the grid,
+where doubled lines leave their background, they are also the same as in one that
+never had another frame."
+  (loop for (name font padding) in (list (list "terminus" (lispterm.display::load-font nil 16) 0)
+                                         (list "dejavu-13" (outline-test-font 13) 0)
+                                         (list "terminus-padded" (lispterm.display::load-font nil 16) 5))
+        for index from 0
+        do (let* ((cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
+                  (columns 9) (rows 4) (width (+ padding (* cw columns))) (height (+ 3 (* ch rows)))
+                  (cpu (parity-display width height font)) (thumbs 0)
+                  (renderer (lispterm.gpu:make-renderer :context context :width width :height height
+                                                        :cell-width cw :cell-height ch)))
+             (unwind-protect
+                  (let ((gpu (parity-gpu-display cpu renderer)) (grid nil))
+                    (dotimes (iteration 80)
+                      (let* ((seed (+ 70000 iteration (* 1000 index)))
+                             (state (sb-ext:seed-random-state seed)) (saved (1+ (random 60 state)))
+                             (scrollbar (when (plusp (random 4 state))
+                                          (list (random (1+ saved) state) rows (+ saved rows))))
+                             (arguments (list* :scrollbar scrollbar
+                                               (rendition-frame-arguments columns rows seed))))
+                        (when (or (null grid) (zerop (random 2 state)))
+                          (setf grid (rendition-grid columns rows seed)))
+                        (dolist (display (list cpu gpu))
+                          (apply #'lispterm.display:draw-frame display grid arguments))
+                        (let ((pixels (assert-parity cpu renderer
+                                                     (format nil "SCROLLBAR ~A seed ~D" name seed)))
+                              (fresh (parity-display width height font)))
+                          (apply #'lispterm.display:draw-frame fresh grid arguments)
+                          (assert (or (plusp padding)
+                                      (equalp pixels (lispterm.display::display-framebuffer fresh))) ()
+                                  "SCROLLBAR ~A seed ~D: something is left of an earlier frame" name seed)
+                          (when scrollbar
+                            (incf thumbs)
+                            (destructuring-bind (x y w h) (lispterm.display::display-scrollbar cpu)
+                              (dolist (at (list (+ x (* y width)) (+ x w -1 (* (+ y h -1) width))))
+                                (assert (= (aref pixels at)
+                                           (logior #xff000000 lispterm.display::*scrollbar-color*)))))))
+                        ;; The cursor alone, over the last column and so under the thumb.
+                        (dolist (display (list cpu gpu))
+                          (lispterm.display:set-cursor display (random rows (sb-ext:seed-random-state seed))
+                                                       (1- columns)))
+                        (assert-parity cpu renderer (format nil "SCROLLBAR ~A cursor seed ~D" name seed))))
+                    (assert (< 40 thumbs)))
+               (lispterm.gpu:renderer-close renderer))))
+  (format t "SCROLLBAR-CORPUS 480 hardware frames~%"))
+
 (defun blended-pixel-p (pixel foreground background)
   (and (/= (logand pixel #xffffff) foreground) (/= (logand pixel #xffffff) background)))
 
@@ -718,6 +767,7 @@ rendition and with a picture above and below it."
            (check-picture-scenes context)
            (check-antialiased-scenes context)
            (check-renditions context)
+           (check-scrollbar context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

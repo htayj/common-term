@@ -1,0 +1,65 @@
+;;;; The scrollbar in the CPU rasterizer. Whatever was drawn before, a frame with one is
+;;;; the frame without it but for the pixels of the thumb.
+(in-package #:lispterm.display)
+
+(defun scrollbar-test-cell (state line-size)
+  (make-cell :char (code-char (+ 33 (random 90 state))) :fg (random #x1000000 state)
+             :bg (random #x1000000 state) :inverse (zerop (random 4 state)) :line-size line-size))
+
+(defun scrollbar-test-grid (columns rows state)
+  (let ((grid (make-array (list rows columns))))
+    (dotimes (row rows grid)
+      (let ((size (nth (random 5 state) '(:single :single :single :double-width :double-height-top))))
+        (dotimes (column columns)
+          (setf (aref grid row column) (scrollbar-test-cell state size)))))))
+
+(defun scrollbar-test-pixels (d scrollbar)
+  "The pixels of D with the thumb of SCROLLBAR filled in by hand."
+  (let ((pixels (copy-seq (display-framebuffer d))) (width (display-width d)))
+    (when scrollbar
+      (destructuring-bind (above shown total) scrollbar
+        (let* ((right (* (display-columns d) (font-width (display-font d))))
+               (height (* (display-rows d) (font-height (display-font d)))))
+          (multiple-value-bind (top size) (scrollbar-thumb above shown total height)
+            (loop for y from top below (+ top size)
+                  do (loop for x from (- right (scrollbar-width (font-width (display-font d)))) below right
+                           do (setf (aref pixels (+ x (* y width)))
+                                    (logior #xff000000 *scrollbar-color*))))))))
+    pixels))
+
+(dotimes (seed 200)
+  (let* ((state (sb-ext:seed-random-state seed)) (font (load-font nil 16))
+         (columns (+ 2 (random 6 state))) (rows (1+ (random 5 state)))
+         (width (+ (random 8 state) (* columns (font-width font))))
+         (height (+ (random 16 state) (* rows (font-height font))))
+         (grid (scrollbar-test-grid columns rows state)) (scrollbar nil)
+         (barred (make-display :font font :owner sb-thread:*current-thread*))
+         (plain (make-display :font font :owner sb-thread:*current-thread*)))
+    (resize-display barred width height)
+    (resize-display plain width height)
+    (dotimes (step 8)
+      (let ((cursor (list (random rows state) (random columns state))))
+        (flet ((draw (d &rest arguments)
+                 (apply #'draw-frame d grid :cursor-row (first cursor) :cursor-col (second cursor)
+                                            :cursor-visible t arguments)))
+          (case (random 4 state)
+            (0 (dolist (d (list barred plain)) (set-cursor d (first cursor) (second cursor))))
+            (t (when (zerop (random 3 state))
+                 (setf grid (scrollbar-test-grid columns rows state)))
+               (dotimes (i (random 4 state))
+                 (let ((row (random rows state)))
+                   (setf (aref grid row (random columns state))
+                         (scrollbar-test-cell state (cell-line-size (aref grid row 0))))))
+               (setf scrollbar (when (plusp (random 4 state))
+                                 (let ((saved (1+ (random 40 state))))
+                                   (list (random (1+ saved) state) rows (+ saved rows)))))
+               (draw barred :scrollbar scrollbar)
+               (draw plain))))
+        (let ((difference (mismatch (display-framebuffer barred)
+                                    (scrollbar-test-pixels plain scrollbar))))
+          (when difference
+            (error "Seed ~D step ~D: pixel (~D,~D) beside or under the scrollbar ~S" seed step
+                   (mod difference width) (floor difference width) scrollbar)))
+        (when (display-scrollbar barred)
+          (assert (member (display-scrollbar barred) (display-damage barred) :test #'equal)))))))
+(format t "DISPLAY SCROLLBAR LEAVES NO TRACE, 200 GENERATED WINDOWS PASS~%")
