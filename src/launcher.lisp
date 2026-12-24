@@ -7,7 +7,7 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
-                    fallback-fonts system-fallback emoji-font
+                    fallback-fonts system-fallback emoji-font font-features ligatures
                     rows columns backend renderer title window-class
                     profile settings keys term theme foreground background cursor-color
                     selection-foreground selection-background palette
@@ -18,7 +18,10 @@ a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FON
 ITALIC-FONT and BOLD-ITALIC-FONT are those faces, which a family has by itself.
 FALLBACK-FONTS lists the fonts to try in order for a character FONT lacks, and with
 SYSTEM-FALLBACK those fontconfig knows come after them. EMOJI-FONT draws emoji in
-colour; with SYSTEM-FALLBACK the system's does unless one is named. PROFILE names a
+colour; with SYSTEM-FALLBACK the system's does unless one is named. FONT-FEATURES
+lists strings that turn OpenType features of the fonts on or off, as (\"ss01\" \"-liga\").
+LIGATURES says when characters are joined in the ligatures a font has: :NEVER, :ALWAYS,
+or :CURSOR, the default, which is always but for the ligature the cursor is on. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
@@ -31,7 +34,8 @@ NOTIFICATION-COMMAND, BELL-COMMAND and NEW-WINDOW-COMMAND are programs with thei
 arguments, as (\"xdg-open\"), or NIL, and LINK-SCHEMES is a list of what kinds of
 links may be opened; see *DEFAULT-WINDOW-OPTIONS*."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   fallback-fonts system-fallback emoji-font rows columns backend renderer title window-class profile term
+                   fallback-fonts system-fallback emoji-font font-features ligatures
+                   rows columns backend renderer title window-class profile term
                    theme foreground background cursor-color selection-foreground
                    selection-background palette scrollbar search-regexp
                    link-command link-schemes notification-command bell-command
@@ -90,7 +94,7 @@ whether there was none."
   (let ((options (list :backend :auto :renderer :auto :rows 30 :columns 100
                        :window-class "common-term"))
         (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '())
-        (fallback-fonts '()))
+        (fallback-fonts '()) (font-features '()))
     (loop for (name value) on *configuration* by #'cddr
           unless (member name (list* :profile :settings :term :theme *color-options*))
             do (setf (getf options name) value))
@@ -141,6 +145,14 @@ whether there was none."
           ((string= argument "--system-fallback") (setf (getf options :system-fallback) t))
           ((string= argument "--emoji-font")
            (setf (getf options :emoji-font) (value argument)))
+          ((string= argument "--font-feature") (push (value argument) font-features))
+          ((string= argument "--ligatures")
+           (let ((name (value argument)))
+             (setf (getf options :ligatures)
+                   (cond ((string= name "never") :never)
+                         ((string= name "cursor") :cursor)
+                         ((string= name "always") :always)
+                         (t (error "Unknown ligatures ~S" name))))))
           ((string= argument "--font-size")
            (setf (getf options :font-size) (positive argument)))
           ((string= argument "--no-init"))
@@ -155,11 +167,12 @@ whether there was none."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--font-feature FEATURE]... [--ligatures never|cursor|always]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --font-feature turns an~%OpenType feature of the fonts on or off, as ss01 or -liga, and may be repeated.~%--ligatures says when the ligatures of a font are drawn: always, never, or always but~%under the cursor, which is the default. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))
     (when fallback-fonts (setf (getf options :fallback-fonts) (reverse fallback-fonts)))
+    (when font-features (setf (getf options :font-features) (reverse font-features)))
     (when (configured-profile-p profile-name profile-overrides)
       (let ((settings (copy-list (getf *configuration* :settings))))
         (loop for (name text) in (reverse profile-overrides)

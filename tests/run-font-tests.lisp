@@ -4,3 +4,5 @@
 (load (merge-pathnames "font-window-tests.lisp" *load-truename*))
 (load (merge-pathnames "emoji-texts.lisp" *load-truename*))
 (load (merge-pathnames "display-emoji-tests.lisp" *load-truename*))
+(load (merge-pathnames "shaping-texts.lisp" *load-truename*))
+(load (merge-pathnames "display-shaping-tests.lisp" *load-truename*))

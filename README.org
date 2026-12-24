@@ -74,6 +74,34 @@ and U+FE0F for the emoji. One asked for as text that no other font has is drawn 
 colour. Bold, italic and the colour of the text do not change an emoji; faint makes it
 paler.
 
+An outline font is shaped with HarfBuzz; a bitmap font never is. Characters that the
+font joins in a ligature, as =!\=== or =->= in Fira Code, JetBrains Mono or Cascadia
+Code, are drawn as it has them, across the cells of the characters, when those cells
+lie side by side with nothing between them and look alike (colours, bold, italic,
+underline and the rest). =--ligatures cursor=, the default, gives the ligature the
+cursor is on back its characters, as kitty does with =disable_ligatures cursor=;
+=--ligatures always= keeps it joined and =--ligatures never= draws none.
+=--font-feature FEATURE=, which may be repeated, turns an OpenType feature of the
+fonts on or off: =ss01=, =zero=, =-calt=, =cv02\=2=.
+
+A mark is placed over or under its letter where the font says, and the letters of
+scripts that join or reorder are shaped a run at a time, each run being the cells of
+one font, script and look. Every character still has its own cell, as in any
+terminal, and that limits what can look right:
+- Arabic and other scripts written from right to left are joined only in text the
+  terminal has laid out from right to left; otherwise each letter stands alone. A
+  ligature of two letters, as lam with alef, is drawn at the right of its two cells
+  and leaves the left one empty.
+- A font that is not monospaced, which a fallback for such a script usually is, has
+  each letter set in the middle of its cell or cells, so joined letters show gaps or
+  overlap. A monospaced font of the script is drawn without either.
+- A vowel sign or a conjunct of an Indic script is drawn across the cells of the
+  characters that make it, which are as many as the terminal counted and not as wide
+  as the font would have made it. What is wider than its cells is cut off at their
+  edge.
+- A mark that the font puts above the top or below the bottom of the cell is cut off
+  there; this happens to the second of two marks stacked on a tall letter.
+
 Control+Shift with =+=, =-= and Backspace draws the text larger, smaller, and as it
 was at first. An outline font changes by a pixel, between 4 and 256. A bitmap font
 goes to the next size in its file, or to that of a file beside it whose name differs
@@ -138,13 +166,15 @@ command line overrides both.
  :fallback-fonts '("Noto Sans Mono CJK JP" "/usr/share/fonts/unifont.otf")
  :system-fallback t
  :emoji-font "Noto Color Emoji"
+ :ligatures :cursor :font-features '("-liga" "ss01")
  :rows 40 :columns 120
  :profile :xterm
  :settings '(:scroll-on-key nil :scrollback-keys t))
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
-=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=, =:rows=, =:columns=, =:backend=,
+=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=,
+=:ligatures= (=:never=, =:cursor= or =:always=), =:font-features= (a list of strings), =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
 =:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],
@@ -257,8 +287,8 @@ drawn on its character, and search marks matches where they are drawn. A rectang
 (Control and drag) is a rectangle of the window. In selection mode the arrows move
 along the window.
 
-Arabic letters are shown in their isolated forms, not joined: there is no shaper
-yet. =lispterm.engine.bidi:*shaper*= is the hook for one. A paragraph of more than
+Arabic letters are joined, by the shaping described under [[*Fonts][Fonts]], when the font
+is an outline font; a bitmap font shows them in their isolated forms. A paragraph of more than
 500 lines is shown as it was sent. A picture in a line that is reordered is cut up
 with it.
 

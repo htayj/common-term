@@ -15,8 +15,11 @@
   "SIZE is the height asked for and OPENED-SIZE the one that gave. REGULAR is a
 FONT-SOURCE and FACES a plist of the LOOKUPs of the faces, of which those named in
 EAGER-FACES are opened at once. FALLBACKS are LOOKUPs, SYSTEM one of the fonts of
-the system or NIL, EMOJI that of the font of coloured glyphs or NIL, and ON-OPEN is called with each font opened later."
-  size opened-size regular faces eager-faces fallbacks system emoji on-open)
+the system or NIL, EMOJI that of the font of coloured glyphs or NIL, and ON-OPEN is called with each font opened later.
+FEATURES are strings that turn features of the fonts on or off, and LIGATURES is :NEVER,
+:CURSOR or :ALWAYS."
+  size opened-size regular faces eager-faces fallbacks system emoji on-open features
+  (ligatures :cursor))
 
 (defun font-scalable-p (font)
   (and (typep font 'freetype-font) (face-scalable-p (freetype-font-face font))))
@@ -43,6 +46,7 @@ of one size gives way to a font of SIZE that lies beside it."
   (flet ((close-deferred (deferred)
            (let ((font (shiftf (deferred-font-font deferred) nil)))
              (when font (close-font font)))))
+    (close-font-shaping font)
     (loop for (nil face) on (font-faces font) by #'cddr
           do (if (deferred-font-p face) (close-deferred face) (close-font face)))
     (dolist (fallback (font-fallbacks font))
@@ -100,7 +104,8 @@ stand on its baseline, whatever its own measures."
               (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb" size)))
       (error "Set COMTERM_FONT (or LISPTERM_FONT) to a font file or family")))
 
-(defun load-font (name size &key bold italic bold-italic fallbacks system-fallback emoji-font on-open)
+(defun load-font (name size &key bold italic bold-italic fallbacks system-fallback emoji-font on-open
+                              features (ligatures :cursor))
   "The font NAME, a file or a family, or the configured one, SIZE pixels high, or as
 high as COMTERM_FONT_SIZE says, or 16. A Terminus OpenType bitmap font is read
 here; FreeType reads every other kind. BOLD, ITALIC and BOLD-ITALIC name the faces
@@ -108,7 +113,12 @@ to draw such text from; without one, that of the family is used, or the regular 
 is struck twice or slanted. The list FALLBACKS names the fonts for characters this
 one lacks, and with SYSTEM-FALLBACK those of the system come after them. EMOJI-FONT names
 the one that draws emoji in colour, which with SYSTEM-FALLBACK the system has. None of
-these is opened before a character needs it; ON-OPEN is called with each that is."
+these is opened before a character needs it; ON-OPEN is called with each that is.
+FEATURES are strings that turn OpenType features of the fonts on or off, as \"ss01\" or
+\"-liga\". LIGATURES says when characters are joined in the ligatures a font has: :NEVER,
+:ALWAYS, or :CURSOR, which is always but for the one the cursor is on."
+  (check-type ligatures (member :never :cursor :always))
+  (mapc #'feature-setting features)
   (let ((size (or size (configured-font-size) 16)))
     (multiple-value-bind (regular family) (locate-font (or name (default-font-name size)) size)
       (flet ((named (name)
@@ -136,7 +146,7 @@ these is opened before a character needs it; ON-OPEN is called with each that is
                          (system-fallback
                           (make-lookup "the emoji font of the system"
                                        (lambda () (system-emoji-font size)))))
-            :on-open on-open)))))))
+            :on-open on-open :features features :ligatures ligatures)))))))
 
 ;;; Other sizes.
 
@@ -434,6 +444,9 @@ weight and slant, and a string that names them among cells of that width and sty
                                                           char combining))
                            (t (list char))))
          (name (if glyph (soft-glyph-key glyph) (coerce characters 'string))))
+    (when (cell-shape cell)
+      (return-from cell-bitmap
+        (values (tile-coverage (cell-shape cell)) (tile-name (cell-shape cell)))))
     (values
      (if (or glyph bold italic (> span 1) (rest characters))
          (let ((key (list name span bold italic)) (styled (font-styled font)))

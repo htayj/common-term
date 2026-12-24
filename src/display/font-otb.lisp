@@ -20,7 +20,8 @@ to draw :BOLD, :ITALIC and :BOLD-ITALIC text from, where there are any. FALLBACK
 are asked in order for what the font lacks, and CHOICES remembers their answers.
 EMOJI is the font of coloured glyphs, still DEFERRED, or NIL.
 RECIPE is what the font was made from, to make it again in another size. STYLED
-holds the glyphs made of others: clusters, wide, struck twice or slanted."
+holds the glyphs made of others: clusters, wide, struck twice or slanted. SHAPING
+is the FACE-SHAPING of a font that draws, :NONE when it has none, NIL before it is asked."
   width
   height
   ascent
@@ -34,7 +35,8 @@ holds the glyphs made of others: clusters, wide, struck twice or slanted."
   (fallbacks nil)
   (emoji nil)
   (choices (make-hash-table :test 'equal))
-  (styled (make-hash-table :test 'equal)))
+  (styled (make-hash-table :test 'equal))
+  (shaping nil))
 
 (defstruct (bitmap-font (:include font))
   cmap-offset
