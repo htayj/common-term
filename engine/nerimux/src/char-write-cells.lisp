@@ -49,14 +49,13 @@
 
 (defun %place-cell (screen x y cell)
   "Store CELL and its continuation at X,Y.  A wide character that loses one half
-   to it loses the other half as well."
-  (let* ((columns (row-columns screen y))
-         (last (min (1- columns) (+ x (cell-width cell) -1)))
+   to it loses the other half as well, even where a line of double width hides it."
+  (let* ((last (min (1- (row-columns screen y)) (+ x (cell-width cell) -1)))
          (block-p (loop for column from x to last
                         thereis (cell-block (screen-cell screen column y)))))
     (when (and (plusp x) (wide-tail-p (screen-cell screen x y)))
       (%blank-half screen (1- x) y))
-    (when (and (< (1+ last) columns)
+    (when (and (< (1+ last) (screen-width screen))
                (wide-tail-p (screen-cell screen (1+ last) y)))
       (%blank-half screen (1+ last) y))
     (setf (screen-cell screen x y) cell)
@@ -81,8 +80,11 @@
 
 (defun %write-cluster-cell (screen x cell)
   "Place CELL at column X of the cursor row and leave the cursor after it.  A line
-   whose last character is replaced continues on the next only if it wraps again."
+   whose last character is replaced continues on the next only if it wraps again.
+   On a line with no room for two columns CELL gets one."
   (let ((y (screen-cursor-y screen)))
+    (when (> (+ x (cell-width cell)) (row-columns screen y))
+      (setf (cell-width cell) 1))
     (%place-cell screen x y cell)
     (when (>= (+ x (cell-width cell) -1) (rightmost-column screen x))
       (%clear-line-wrapped screen y))
