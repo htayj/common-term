@@ -205,6 +205,8 @@
     (dotimes (row (screen-height screen))
       (%push-row-to-scrollback screen row))))
 
+(declaim (inline %scroll-screen-up-one))
+
 (defun %scroll-screen-up-one (screen)
   "SCROLL-UP-ONE for margins at the edges of the screen, single-width lines and no
    text blocks: the whole screen moves up, and all its rows stay as they are."

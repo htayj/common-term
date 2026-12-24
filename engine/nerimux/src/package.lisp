@@ -11,6 +11,7 @@
   (:export
    #:write-sized-text
    #:write-text-run
+   #:write-ascii-stretch
    #:settle-run
    #:forget-run
    #:cursor-up

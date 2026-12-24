@@ -275,6 +275,55 @@
       (setf (screen-run-row screen) nil)
       (%end-run screen row (screen-run-x screen) (screen-run-y screen)))))
 
+(defun write-ascii-stretch (screen bytes start end)
+  "Write the printable ASCII characters of BYTES from START that come before the
+   last column the cursor can reach, if there is nothing to do for them but to put
+   them where the cursor is.  Return the index after them, or START when nothing was
+   done; WRITE-TEXT-RUN takes whatever text is left.  This is the common case of
+   WRITE-TEXT-RUN with few enough variables to stay in registers."
+  (declare (type screen screen)
+           (type (simple-array (unsigned-byte 8) (*)) bytes)
+           (type (and fixnum unsigned-byte) start end))
+  (let* ((width (screen-width screen))
+         (x (screen-cursor-x screen))
+         (margin (min (screen-right-margin screen) (1- width)))
+         (limit (if (> x margin) (1- width) margin)))
+    (declare (type fixnum width x margin limit))
+    (if (not (and (< -1 x limit)
+                  (< start end)
+                  (%printable-ascii-p (aref bytes start))
+                  (not (screen-pending-wrap screen))
+                  (%run-ready-p screen)
+                  (or (screen-run-row screen)
+                      (not (screen-grapheme-clusters screen))
+                      (not (ascii-joins-p (screen-cluster screen) t)))))
+        start
+        (let* ((y (screen-cursor-y screen))
+               (row (screen-row screen y))
+               (cells (%ascii-cells screen))
+               (index start))
+          (declare (type simple-vector row cells) (type (and fixnum unsigned-byte) index))
+          (when (and (plusp x) (wide-tail-p (svref row x)))
+            (setf (svref row (1- x)) (make-cell :bg (cell-bg (svref row (1- x))))))
+          (loop
+            (let ((byte (aref bytes index)))
+              (unless (%printable-ascii-p byte)
+                (return))
+              (setf (svref row x) (%ascii-cell cells byte))
+              (incf x)
+              (incf index)
+              (unless (and (< x limit) (< index end))
+                (return))))
+          (when (wide-tail-p (svref row x))
+            (setf (svref row x) (make-cell :bg (cell-bg (svref row x)))))
+          (setf (screen-cursor-x screen) x
+                (screen-last-char screen) (cell-char (svref row (1- x)))
+                (screen-run-row screen) row
+                (screen-run-x screen) (1- x)
+                (screen-run-y screen) y)
+          (screen-mark-rows-dirty screen)
+          index))))
+
 (defun write-text-run (screen bytes start end)
   "Write the characters of BYTES from START up to the first octet that is a control,
    or the first that begins a character of which END cuts a part off, or to END.
@@ -286,13 +335,11 @@
   (let ((index start)
         (width (screen-width screen))
         (graphemes-p (screen-grapheme-clusters screen))
-        (words lispterm.engine.unicode::*property-words*)
         (last-row (screen-run-row screen))
         (last-x (screen-run-x screen))
         (last-y (screen-run-y screen)))
     (declare (type (and fixnum unsigned-byte) index width last-x last-y)
-             (type (or null simple-vector) last-row)
-             (type (simple-array (unsigned-byte 16) (*)) words))
+             (type (or null simple-vector) last-row))
     (setf (screen-run-row screen) nil)
     (flet ((end-run ()
              (when last-row
@@ -313,7 +360,7 @@
                  (multiple-value-setq (code next) (%decode-utf-8 bytes index end))
                  (when (= next index)
                    (return))
-                 (let ((word (aref words code)))
+                 (let ((word (aref lispterm.engine.unicode::*property-words* code)))
                    (setf plain-p (%plain-word-p word graphemes-p)
                          wide-p (= (ldb (byte 2 0) word) 2)))))
           (cond
@@ -433,7 +480,7 @@
                             (multiple-value-setq (code next) (%decode-utf-8 bytes index end))
                             (when (= next index)
                               (return))
-                            (let ((word (aref words code)))
+                            (let ((word (aref lispterm.engine.unicode::*property-words* code)))
                               (unless (%plain-word-p word graphemes-p)
                                 (return))
                               (setf wide-p (= (ldb (byte 2 0) word) 2))

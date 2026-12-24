@@ -65,7 +65,7 @@ wired after all packages have loaded."
     (dotimes (row height rows)
       (setf (svref rows row) (%make-blank-cells width)))))
 
-(declaim (inline %row-index screen-row))
+(declaim (inline %row-index screen-row (setf screen-row)))
 
 (defun %row-index (screen row)
   "The index in SCREEN-ROWS of ROW.  For a row that is not on the screen it lies

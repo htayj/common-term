@@ -75,6 +75,8 @@
          (incf (screen-cursor-y screen))))
   (clamp-row-cursor screen))
 
+(declaim (inline cursor-lf))
+
 (defun cursor-lf (screen)
   "Line feed: move cursor down, scrolling the scroll region if at the bottom."
   (declare (type screen screen))
