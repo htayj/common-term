@@ -36,6 +36,60 @@ library path when supplied, otherwise the platform soname. The launcher
 requires Bash and =setsid= from util-linux for its disposable Autolith entry.
 The PTY and Wayland native ABI targets Linux x86-64 glibc and SBCL.
 
+* Prebuilt image
+=scripts/build-image= loads =common-term/launcher= and saves the result as
+=.build/common-term.core=, about 200 MB. It also compiles
+=terminfo/common-term.terminfo= into =.build/terminfo=, with =tic= from PATH or
+else from the pinned nixpkgs. =bin/common-term= and =bin/lispterm= start from the
+image if both of these hold, and otherwise load the sources through ASDF:
+
+- no =.lisp= or =.asd= file of the program is newer than the start of the build;
+- the SBCL selected by the variables above is the one that built the image.
+
+A stale image is not an error and is not rebuilt; run =scripts/build-image=
+again. The image holds no foreign library: FreeType, xkbcommon and EGL are
+loaded when first needed from the paths =scripts/sbcl= exports, as in a source
+load. =--autolith= runs in Autolith's own SBCL and always loads the sources.
+
+Time from launch to exit, headless, warm, mean of 12 runs:
+
+| Launch | Sources | Image |
+|--------+---------+-------|
+| =--help= | 728 ms | 55 ms |
+| X11, CPU renderer, =true= as the child | 917 ms | 228 ms |
+| X11, GPU renderer, =true= as the child | 1075 ms | 386 ms |
+
+* Installation
+Both ways install a copy of the sources with its own image, so the installed
+program does not change or break with a checkout.
+
+#+begin_src sh
+nix profile install github:htayj/common-term   # or: nix build .
+scripts/install --prefix ~/.local              # ~/.local is the default
+#+end_src
+
+| Path under the prefix | Contents |
+|-----------------------+----------|
+| bin/common-term, bin/comterm | launcher |
+| lib/common-term | sources, image and a link to the runtime closure |
+| share/terminfo/c/common-term | compiled terminfo entry |
+| share/applications/common-term.desktop | desktop entry |
+
+=scripts/install= needs =.build/deps= and replaces an earlier installation under
+the same prefix. It registers =lib/common-term/.build/deps= as a Nix garbage
+collection root, so the runtime closure stays. To uninstall, delete the paths in
+the table. The installed launcher accepts =COMTERM_FONT= and the library
+variables but always uses its own runtime and SBCL, and ignores =LISPTERM_*=.
+
+The flake has no inputs: =nix/package.nix= takes nixpkgs from =scripts/deps.nix=.
+It builds for =x86_64-linux= only.
+
+* Terminfo
+=TERM= is =xterm-256color= unless =init.lisp= has
+=(common-term:configure :term "common-term")=. The launcher then also puts the
+compiled entry's directory at the front of =TERMINFO_DIRS=, so programs find it
+in a checkout and under any prefix. XTGETTCAP =TN= answers with the same name.
+
 * Autolith dependency closure
 =scripts/autolith-runtime= selects the installed Autolith 0.67.0 package and
 its packaged SBCL dependency environment. This is a separate, explicitly
@@ -53,6 +107,12 @@ prepends this directory to PATH and supplies the pinned Fastfetch executable.
 The graphical harnesses create private X servers or headless Sway compositors;
 Wayland acceptance runs with DISPLAY unset. These tools are verification
 requirements, not dependencies of the Lisp renderer.
+
+Run =tests/verify.sh image= to install under a private prefix and compare image
+and source launches: option parsing of 1000 generated argument lists, =--help=,
+errors, and the picture on private X11 and Wayland displays with both renderers.
+It takes section names (=options=, =selection=, =x11=, =wayland=) and
+=COMTERM_IMAGE_SEED=.
 
 Run =tests/verify.sh packaging= for a fresh HOME/XDG/cache runtime load from
 an isolated copy of the deliverable sources, without =.git= or =.build=.

@@ -249,8 +249,10 @@
         *dma-trace-lines* 0
         *wire-trace* #'dma-trace-wire))
 
-(let ((path (uiop:getenv "LISPTERM_DMA_TRACE")))
-  (when (and path (plusp (length path))) (dma-trace-open path)))
+(defun dma-trace-from-environment ()
+  (let ((path (uiop:getenv "LISPTERM_DMA_TRACE")))
+    (when (and path (plusp (length path))) (dma-trace-open path))))
+(uiop:register-image-restore-hook 'dma-trace-from-environment)
 
 (defun dma-global (state name interface version)
   (when *dma-trace-stream* (setf (gethash (wayland-state-wire state) *dma-trace-wires*) state))

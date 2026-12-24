@@ -1,21 +1,29 @@
 ;;;; What the window shows of a screen: how far it is scrolled back, and the text
-;;;; selected with the mouse. Call everything here under the session lock.
+;;;; selected with the mouse or the keyboard. Call everything here under the
+;;;; session lock.
 (in-package #:lispterm)
 
 ;;; A point is (LINE . COLUMN), the left edge of a cell. LINE is a line number as
 ;;; in LISPTERM.ENGINE:TEXT-LINE, so points stay on their text as it scrolls.
 
 (defstruct selection
-  "ANCHOR and HEAD are where the drag began and is now. START and END bound the
-text they select in units of UNIT, END excluded."
-  (unit :character) anchor head start end columns)
+  "ANCHOR and HEAD are where the selection began and is now: the edges of cells
+or, when INCLUSIVE-P, cells that both belong to it. START and END bound the text
+they select in units of UNIT, END excluded. The unit :BLOCK is the rectangle between
+them: START is its top left corner, and END its bottom line and the column after it."
+  (unit :character) anchor head inclusive-p start end columns)
+
+(defun selection-block-p (selection) (eq :block (selection-unit selection)))
 
 (defstruct view
   ;; The number of the first line shown, or NIL to follow the bottom.
   top
   selection dragging-p
   (clicks 0) click-point click-ended-at
-  ;; Keys whose press the window used, so that their release is not reported.
+  ;; The cell the keyboard is at while it selects, or NIL.
+  keyboard-cursor
+  ;; Keys whose press the window used, so that their release is not reported, each
+  ;; with the function to call when it repeats, or NIL.
   claimed-keys)
 
 (defparameter *multi-click-time* 1/4
@@ -48,30 +56,13 @@ text they select in units of UNIT, END excluded."
     (4 *wheel-lines*)
     (5 (- *wheel-lines*))))
 
-(defun plain-shift-p (modifiers)
-  (equal '(:shift) (set-difference modifiers '(:caps-lock :num-lock))))
-
-(defun scroll-key-lines (screen key)
-  "How far KEY, pressed with Shift, scrolls back, or NIL for another key."
-  (case key
-    (:prior (half-page screen))
-    (:next (- (half-page screen)))))
-
-(defun claim-scroll-key (view screen key modifiers action)
-  "Scroll if the key event is one the window keeps, and return whether it is."
-  (let ((lines (scroll-key-lines screen key))
-        (claimed-p (member key (view-claimed-keys view))))
-    (cond ((null lines) nil)
-          ((eq action :release)
-           (setf (view-claimed-keys view) (remove key (view-claimed-keys view)))
-           claimed-p)
-          ((if (eq action :repeat) claimed-p
-               (and (plain-shift-p modifiers)
-                    (lispterm.engine:profile-setting (lispterm.engine:profile screen)
-                                                     :scrollback-keys)))
-           (pushnew key (view-claimed-keys view))
-           (scroll-view view screen lines)
-           t))))
+(defun scroll-distance (screen unit)
+  "How many lines scrolling by UNIT moves the view."
+  (ecase unit
+    (:line 1)
+    (:half-page (half-page screen))
+    (:page (lispterm.engine:rows screen))
+    (:all (- (lispterm.engine:top-line screen) (lispterm.engine:first-line screen)))))
 
 ;;; Text under points
 
@@ -91,6 +82,13 @@ text they select in units of UNIT, END excluded."
 (defun continuation-p (line column)
   (zerop (lispterm.engine:cell-width (lispterm.engine:text-line-cell line column))))
 
+(defun whole-cell-column (screen line column side)
+  "COLUMN of LINE, moved off the middle of a wide character to its SIDE."
+  (if (and (< 0 column (lispterm.engine:text-line-columns screen line))
+           (continuation-p line column))
+      (if (eq side :start) (1- column) (1+ column))
+      column))
+
 (defun text-point (screen point side)
   "POINT moved off the middle of a wide character, to its SIDE, :START or :END, or
 to the next line when it is beyond the text of its own, as in xterm."
@@ -99,10 +97,14 @@ to the next line when it is beyond the text of its own, as in xterm."
       (cond ((null line) point)
             ((> column (1+ (lispterm.engine:text-line-last-column screen line)))
              (cons (1+ number) 0))
-            ((and (< 0 column (lispterm.engine:text-line-columns screen line))
-                  (continuation-p line column))
-             (cons number (if (eq side :start) (1- column) (1+ column))))
-            (t point)))))
+            (t (cons number (whole-cell-column screen line column side)))))))
+
+(defun point-width (screen point)
+  "How many columns the character at POINT takes."
+  (let ((line (lispterm.engine:text-line screen (car point))))
+    (if line
+        (max 1 (lispterm.engine:cell-width (lispterm.engine:text-line-cell line (cdr point))))
+        1)))
 
 (defun character-class (char)
   "Characters of one class make a word, as in xterm's default charClass table."
@@ -167,26 +169,53 @@ to the next line when it is beyond the text of its own, as in xterm."
                       finally (return (1+ number)))
                 0)))
 
-(defun selected-text (screen start end)
+(defun selected-columns (screen number start end block-p)
+  "The first column of line NUMBER in the text from START to END, and the one
+after it. With BLOCK-P the text is the rectangle between them."
+  (let ((line (and block-p (lispterm.engine:text-line screen number))))
+    (cond ((not (and start (<= (car start) number (car end)))) (values 0 0))
+          (line (values (whole-cell-column screen line (cdr start) :start)
+                        (whole-cell-column screen line (cdr end) :end)))
+          (t (values (if (= number (car start)) (cdr start) 0)
+                     (if (= number (car end)) (cdr end) most-positive-fixnum))))))
+
+(defun selected-text (screen start end &optional block-p)
   (with-output-to-string (out)
     (loop for number from (car start) to (car end)
           for line = (lispterm.engine:text-line screen number)
           when line
-            do (loop for column from (if (= number (car start)) (cdr start) 0)
-                       below (min (1+ (lispterm.engine:text-line-last-column screen line))
-                                  (if (= number (car end)) (cdr end) most-positive-fixnum))
-                     for cell = (lispterm.engine:text-line-cell line column)
-                     unless (zerop (lispterm.engine:cell-width cell))
-                       do (write-char (lispterm.engine:cell-character cell) out)
-                          (mapc (lambda (char) (write-char char out))
-                                (lispterm.engine:cell-combining cell)))
-               (when (and (< number (car end)) (not (lispterm.engine:text-line-wrapped-p line)))
+            do (multiple-value-bind (from to) (selected-columns screen number start end block-p)
+                 (loop for column from from
+                         below (min (1+ (lispterm.engine:text-line-last-column screen line)) to)
+                       for cell = (lispterm.engine:text-line-cell line column)
+                       unless (zerop (lispterm.engine:cell-width cell))
+                         do (write-char (lispterm.engine:cell-character cell) out)
+                            (mapc (lambda (char) (write-char char out))
+                                  (lispterm.engine:cell-combining cell))))
+               (when (and (< number (car end))
+                          (or block-p (not (lispterm.engine:text-line-wrapped-p line))))
                  (terpri out)))))
 
 ;;; Selecting
 
+(defun after-cell (screen point)
+  "The right edge of the cell at POINT."
+  (cons (car point) (+ (cdr point) (point-width screen point))))
+
+(defun block-corners (screen low high inclusive-p)
+  "The top left and bottom right corners of the rectangle between two points. One
+that is no wider than nothing has the same corner twice."
+  (let* ((edges (append (list (cdr low) (cdr high))
+                        (when inclusive-p
+                          (list (cdr (after-cell screen low)) (cdr (after-cell screen high))))))
+         (left (reduce #'min edges)) (right (reduce #'max edges))
+         (start (cons (car low) left)))
+    (values start (if (= left right) start (cons (car high) right)))))
+
 (defun update-selection (selection screen)
-  (with-accessors ((anchor selection-anchor) (head selection-head) (unit selection-unit)) selection
+  (with-accessors ((anchor selection-anchor) (head selection-head) (unit selection-unit)
+                   (inclusive-p selection-inclusive-p))
+      selection
     (multiple-value-bind (low high)
         (if (point-before-p head anchor) (values head anchor) (values anchor head))
       (flet ((bounds (points)
@@ -194,26 +223,32 @@ to the next line when it is beyond the text of its own, as in xterm."
                        (nth-value 1 (funcall points screen high)))))
         (multiple-value-bind (start end)
             (ecase unit
-              (:character (values low high))
+              (:character (values low (if inclusive-p (after-cell screen high) high)))
               (:word (bounds #'word-points))
-              (:line (bounds #'line-points)))
-          (setf (selection-start selection) (text-point screen start :start)
-                (selection-end selection) (text-point screen end :end)))))
+              (:line (bounds #'line-points))
+              (:block (block-corners screen low high inclusive-p)))
+          (if (eq unit :block)
+              (setf (selection-start selection) start (selection-end selection) end)
+              (setf (selection-start selection) (text-point screen start :start)
+                    (selection-end selection) (text-point screen end :end))))))
     selection))
 
 (defun line-kept-p (screen point)
   (>= (car point) (lispterm.engine:first-line screen)))
 
-(defun begin-selection (view screen point now)
-  "Start a drag at POINT. The second click in a row there takes words, the third lines."
+(defun begin-selection (view screen point now &optional block-p)
+  "Start a drag at POINT. The second click in a row there takes words, the third
+lines. With BLOCK-P the first takes a rectangle."
   (let ((again-p (and (equal point (view-click-point view)) (view-click-ended-at view)
                       (<= (- now (view-click-ended-at view)) *multi-click-time*))))
     (setf (view-clicks view) (if again-p (1+ (mod (view-clicks view) 3)) 1)
           (view-click-point view) point
+          (view-keyboard-cursor view) nil
           (view-dragging-p view) t
           (view-selection view)
           (update-selection
-           (make-selection :unit (ecase (view-clicks view) (1 :character) (2 :word) (3 :line))
+           (make-selection :unit (ecase (view-clicks view)
+                                   (1 (if block-p :block :character)) (2 :word) (3 :line))
                            :anchor point :head point :columns (lispterm.engine:columns screen))
            screen))))
 
@@ -227,47 +262,150 @@ to the next line when it is beyond the text of its own, as in xterm."
   "Finish the drag at POINT and return the selected text, or NIL for none."
   (drag-selection view screen point)
   (setf (view-dragging-p view) nil (view-click-ended-at view) now)
-  (multiple-value-bind (start end) (view-highlight view)
-    (let ((text (if start (selected-text screen start end) "")))
-      (if (string= text "")
-          (setf (view-selection view) nil)
-          text))))
+  (or (view-selected-text view screen)
+      (setf (view-selection view) nil)))
 
-(defun view-highlight (view)
-  "The start and end of the text to highlight, or NIL."
-  (let ((selection (view-selection view)))
-    (when (and selection (point-before-p (selection-start selection) (selection-end selection)))
-      (values (selection-start selection) (selection-end selection)))))
+(defun selection-bounds (selection)
+  "The start and end of the text in SELECTION, and whether it is a rectangle, or NIL."
+  (when (and selection (point-before-p (selection-start selection) (selection-end selection)))
+    (values (selection-start selection) (selection-end selection)
+            (selection-block-p selection))))
+
+(defun view-selected-text (view screen)
+  "The selected text, or NIL for none."
+  (multiple-value-bind (start end block-p) (selection-bounds (view-selection view))
+    (let ((text (if start (selected-text screen start end block-p) "")))
+      (unless (string= text "") text))))
+
+(defun view-highlight (view screen)
+  "The start and end of the text to highlight, and whether it is a rectangle, or
+NIL. Where no text is selected it is the cell the keyboard is at."
+  (let ((cell (keyboard-point view screen)) (selection (view-selection view)))
+    (if (and cell (not (selection-bounds selection)))
+        (values cell (after-cell screen cell) nil)
+        (selection-bounds selection))))
 
 (defun view-appearance (view screen)
   "A value that differs, by EQUAL, when VIEW shows SCREEN differently."
-  (multiple-value-bind (start end) (view-highlight view)
+  (multiple-value-bind (start end block-p) (view-highlight view screen)
     (let ((offset (view-offset view screen)))
-      (when (or start (plusp offset)) (list offset start end)))))
+      (when (or start (plusp offset)) (list offset start end block-p)))))
 
 (defun forget-pointer-and-keys (view)
   "The window that would have seen the drag and the claimed keys end is gone."
-  (setf (view-dragging-p view) nil (view-claimed-keys view) nil))
+  (setf (view-dragging-p view) nil (view-claimed-keys view) nil
+        (view-keyboard-cursor view) nil))
+
+;;; Selecting with the keyboard
+
+(defun last-line (screen)
+  (+ (lispterm.engine:top-line screen) (1- (lispterm.engine:rows screen))))
+
+(defun point-on-screen (screen point)
+  "The cell nearest to POINT that SCREEN has, the first column of it when it is wide."
+  (let* ((number (max (lispterm.engine:first-line screen) (min (car point) (last-line screen))))
+         (line (lispterm.engine:text-line screen number)))
+    (cons number (whole-cell-column screen line
+                                    (max 0 (min (cdr point) (last-column screen number)))
+                                    :start))))
+
+(defun keyboard-point (view screen)
+  "The cell the keyboard is at, or NIL while it does not select."
+  (and (view-keyboard-cursor view) (point-on-screen screen (view-keyboard-cursor view))))
+
+(defun view-first-line (view screen)
+  (- (lispterm.engine:top-line screen) (view-offset view screen)))
+
+(defun place-keyboard-cursor (view screen point)
+  "Go to POINT, scroll it into view and extend the selection to it."
+  (let* ((point (point-on-screen screen point)) (selection (view-selection view))
+         (first (view-first-line view screen))
+         (last (+ first (1- (lispterm.engine:rows screen)))))
+    (setf (view-keyboard-cursor view) point)
+    (scroll-view view screen (cond ((< (car point) first) (- first (car point)))
+                                   ((> (car point) last) (- last (car point)))
+                                   (t 0)))
+    (when selection (drag-selection view screen point))))
+
+(defun scroll-view-and-cursor (view screen lines)
+  "Scroll as SCROLL-VIEW does, and keep the cell the keyboard is at in view."
+  (scroll-view view screen lines)
+  (let ((point (keyboard-point view screen)) (first (view-first-line view screen)))
+    (when point
+      (place-keyboard-cursor view screen
+                             (cons (max first (min (car point)
+                                                   (+ first (1- (lispterm.engine:rows screen)))))
+                                   (cdr point))))))
+
+(defun begin-keyboard-selection (view screen)
+  "Start at the application's cursor, or at the bottom of the view when that is not shown."
+  (let ((last (+ (view-first-line view screen) (1- (lispterm.engine:rows screen))))
+        (cursor (cons (+ (lispterm.engine:top-line screen) (lispterm.engine:cursor-row screen))
+                      (lispterm.engine:cursor-column screen))))
+    (setf (view-selection view) nil (view-dragging-p view) nil)
+    (place-keyboard-cursor view screen (if (<= (car cursor) last) cursor (cons last 0)))))
+
+(defun end-keyboard-selection (view)
+  "Stop, and return to the bottom."
+  (setf (view-keyboard-cursor view) nil (view-selection view) nil (view-top view) nil))
+
+(defun toggle-keyboard-selection (view screen unit)
+  "Select in units of UNIT from here on, or select nothing if that is so already."
+  (let ((selection (view-selection view)) (point (keyboard-point view screen)))
+    (cond ((null point) nil)
+          ((null selection)
+           (setf (view-selection view)
+                 (update-selection
+                  (make-selection :unit unit :anchor point :head point :inclusive-p t
+                                  :columns (lispterm.engine:columns screen))
+                  screen)))
+          ((eq unit (selection-unit selection)) (setf (view-selection view) nil))
+          (t (setf (selection-unit selection) unit)
+             (update-selection selection screen)))))
+
+(defun move-keyboard-cursor (view screen motion)
+  (let ((point (keyboard-point view screen)))
+    (when point
+      (destructuring-bind (number . column) point
+        (place-keyboard-cursor
+         view screen
+         (ecase motion
+           (:left (cons number (1- column)))
+           (:right (after-cell screen point))
+           (:up (cons (1- number) column))
+           (:down (cons (1+ number) column))
+           (:page-up (cons (- number (lispterm.engine:rows screen)) column))
+           (:page-down (cons (+ number (lispterm.engine:rows screen)) column))
+           (:line-start (cons number 0))
+           (:line-end (cons number (lispterm.engine:text-line-last-column
+                                    screen (lispterm.engine:text-line screen number))))
+           (:top (cons (lispterm.engine:first-line screen) 0))
+           (:bottom (cons (last-line screen) 0))))))))
 
 ;;; Output
 
 (defun call-with-view-kept (view screen feed)
   "Call FEED, which gives SCREEN output, and keep VIEW in step with it. The
 highlight goes when the text under it changes. Only the grid can change, so only
-that much of the text is compared."
-  (when (lispterm.engine:profile-setting (lispterm.engine:profile screen) :scroll-on-output)
-    (setf (view-top view) nil))
-  (let* ((selection (view-selection view))
+that much of the text is compared. The view stays put while the keyboard selects."
+  (cond ((view-keyboard-cursor view)
+         (setf (view-top view) (view-first-line view screen)))
+        ((lispterm.engine:profile-setting (lispterm.engine:profile screen) :scroll-on-output)
+         (setf (view-top view) nil)))
+  (let* ((selection (view-selection view)) (block-p (and selection (selection-block-p selection)))
          (start (and selection
-                     (let ((top (cons (lispterm.engine:top-line screen) 0)))
-                       (if (point-before-p (selection-start selection) top)
-                           top (selection-start selection)))))
-         (text (and start (selected-text screen start (selection-end selection)))))
+                     (let ((top (lispterm.engine:top-line screen))
+                           (start (selection-start selection)))
+                       (if (< (car start) top)
+                           (cons top (if block-p (cdr start) 0))
+                           start))))
+         (text (and start (selected-text screen start (selection-end selection) block-p))))
     (multiple-value-prog1 (funcall feed)
       (when (and selection
                  (not (and (eql (selection-columns selection) (lispterm.engine:columns screen))
                            (line-kept-p screen (selection-start selection))
-                           (string= text (selected-text screen start (selection-end selection))))))
+                           (string= text (selected-text screen start (selection-end selection)
+                                                        block-p)))))
         (setf (view-selection view) nil))
       ;; A view with nothing left above the grid follows the bottom again.
       (when (zerop (view-offset view screen)) (setf (view-top view) nil)))))

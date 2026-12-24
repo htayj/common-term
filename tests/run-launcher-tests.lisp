@@ -103,14 +103,52 @@
                            (= 100 (lispterm.engine:profile-setting profile :terminal-id))
                            (lispterm.engine:profile-setting profile :scroll-on-key)
                            (not (lispterm.engine:profile-setting profile :scroll-on-output)))))
+             (write-file "init.lisp"
+                         "(common-term:configure :keys '(\"C-S-c\" nil \"F5\" :paste)) (common-term:bind-key \"C-S-Up\" :scroll-line-up)")
+             (lispterm::load-configuration)
+             (check :init-file-binds-keys
+                    (let ((bindings (common-term:key-bindings)))
+                      (and (null (assoc "C-S-c" bindings :test #'equal))
+                           (equal '("F5" :paste) (assoc "F5" bindings :test #'equal))
+                           (equal '("C-S-Up" :scroll-line-up) (assoc "C-S-Up" bindings :test #'equal))
+                           (equal '("C-S-v" :paste) (assoc "C-S-v" bindings :test #'equal)))))
+             (check :keys-are-no-window-option
+                    (null (getf (lispterm::launcher-options nil) :keys)))
              (write-file "init.lisp" "(common-term:configure :rows 50) (error \"broken\")")
              (let ((*error-output* (make-broadcast-stream)))
                (lispterm::load-configuration))
+             (check :loading-again-forgets-old-bindings (null lispterm::*key-bindings*))
              (check :error-in-an-init-file-keeps-what-came-before
                     (= 50 (getf (lispterm::launcher-options nil) :rows))))
         (setf lispterm::*configuration* '())
         (setf (uiop:getenv "COMTERM_CONFIG_DIR") (or saved ""))
         (uiop:delete-directory-tree directory :validate t))))
+  (let ((saved (mapcar (lambda (name) (cons name (uiop:getenv name)))
+                       '("TERM" "COLORTERM" "TERMINFO_DIRS" "LISPTERM_TERMINFO")))
+        (default (lispterm.engine:terminal-name)))
+    (unwind-protect
+         (progn
+           (sb-posix:setenv "LISPTERM_TERMINFO" "/built" 1)
+           (sb-posix:setenv "TERMINFO_DIRS" "/system" 1)
+           (lispterm::export-terminal-name)
+           (check :default-term-and-search-path
+                  (and (equal "xterm-256color" (uiop:getenv "TERM"))
+                       (equal "/system" (uiop:getenv "TERMINFO_DIRS"))))
+           (lispterm:configure :term "common-term")
+           (check :term-is-not-a-window-option
+                  (eq :absent (getf (lispterm::launcher-options nil) :term :absent)))
+           (lispterm::export-terminal-name)
+           (check :configured-term
+                  (and (equal "common-term" (uiop:getenv "TERM"))
+                       (equal "common-term" (lispterm.engine:terminal-name))))
+           (check :configured-term-is-looked-for-first
+                  (equal "/built:/system" (uiop:getenv "TERMINFO_DIRS")))
+           (sb-posix:unsetenv "TERMINFO_DIRS")
+           (lispterm::export-terminal-name)
+           (check :default-terminfo-directories-stay (equal "/built:" (uiop:getenv "TERMINFO_DIRS"))))
+      (setf lispterm::*configuration* '() (lispterm.engine:terminal-name) default)
+      (loop for (name . value) in saved
+            do (if value (sb-posix:setenv name value 1) (sb-posix:unsetenv name)))))
   (let ((profile (getf (lispterm::launcher-options
                         (list "--profile" "vt220" "--set" "c1-transmission=8bit"
                               "--set" "disallowed-window-ops=none"))

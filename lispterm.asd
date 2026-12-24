@@ -83,7 +83,7 @@
 (defsystem "lispterm"
  :description "Same-image graphical terminal host"
  :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland")
- :serial t :components ((:file "src/view") (:file "src/session") (:file "src/renderer")
+ :serial t :components ((:file "src/keys") (:file "src/view") (:file "src/session") (:file "src/renderer")
                         (:file "src/window") (:file "src/host")))
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")
  :serial t :components ((:file "src/pty/package") (:file "src/pty/ffi")

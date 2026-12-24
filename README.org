@@ -16,11 +16,18 @@ and a Wayland compositor supporting xdg-shell/SHM or an X11 server.
 
 #+begin_src sh
 scripts/bootstrap-deps
+scripts/build-image
 bin/common-term
 bin/comterm --backend wayland -- /bin/sh
 bin/common-term --backend x11 -- /bin/sh
 bin/common-term --autolith --backend wayland
 #+end_src
+
+=scripts/build-image= saves the loaded program, which =bin/common-term= then
+starts from in place of loading the compiled files. It is optional, and to be
+repeated after a source changes; until then the launcher loads the sources.
+=nix profile install github:htayj/common-term= or =scripts/install= installs a
+copy that needs no checkout; see [[file:docs/packaging.org][packaging]].
 
 Without program arguments after =--=, open =SHELL= (or =/bin/sh=).
 Automatic backend selection prefers native Wayland when =WAYLAND_DISPLAY= is
@@ -56,8 +63,11 @@ command line overrides both.
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:rows=, =:columns=, =:backend=,
-=:renderer=, =:title=, =:window-class=, =:profile= and =:settings=, a list of the
-profile settings that =--help= describes. An error in a file is reported and the
+=:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
+profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]], and
+=:term=. =:term "common-term"= makes the shell's =TERM= name common-term's own
+terminfo entry, where the default is =xterm-256color=; a remote host then needs
+the entry too. An error in a file is reported and the
 rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
 neither file.
 
@@ -73,7 +83,8 @@ Shift with Page Up and Page Down scrolls through the scrollback by half a window
 and the mouse wheel by three lines. An application that tracks the mouse gets the
 wheel instead; hold Shift to scroll the window then.
 Output, or a key that sends something, returns to the bottom. Drag with the left
-button to select text, double-click for a word and triple-click for a line; the
+button to select text, with Control to select a rectangle, double-click for a word
+and triple-click for a line; the
 middle button or Shift+Insert pastes the primary selection. Hold Shift to select
 while an application has the mouse. These follow xterm, except that xterm does not
 return to the bottom on a key by default. The settings =scrollback-keys=,
@@ -107,6 +118,49 @@ These settings, for =:settings= or =--set=, change that:
 - =allow-graphics-file-transmission= (false): lets a kitty graphics command name a
   local file.
 
+* Keys
+The window keeps some keys for itself instead of sending them to the application.
+=init.lisp= can change which, one at a time or with =:keys= in =configure=:
+
+#+begin_src lisp
+(common-term:bind-key "C-S-Up" :scroll-line-up)
+(common-term:bind-key "C-S-c" nil)        ; send it to the application
+(common-term:configure :keys '("C-S-Home" :scroll-to-top "C-S-End" :scroll-to-bottom))
+#+end_src
+
+A chord is any of =C-= (Control), =S-= (Shift), =M-= (Alt), =s-= (Super) and =H-=
+(Hyper), then a character or a key name such as =Up=, =PageUp=, =Insert=, =F5=,
+=Space= or =Kp-Add=. An upper case letter means Shift with that letter. A character
+that needs Shift can be named by itself (=C-+=) or by its key (=C-S-==).
+=(common-term:key-bindings)= lists the bindings in force.
+
+| Action                                              | Default key       |
+|-----------------------------------------------------+-------------------|
+| =:copy= the selected text to the clipboard            | =C-S-c=             |
+| =:paste= the clipboard                                | =C-S-v=             |
+| =:paste-primary=                                      | =S-Insert=          |
+| =:selection-mode=                                     | =C-S-Space=         |
+| =:scroll-half-page-up=, =:scroll-half-page-down=        | =S-Prior=, =S-Next= |
+| =:scroll-line-up=, =:scroll-line-down=                  |                   |
+| =:scroll-page-up=, =:scroll-page-down=                  |                   |
+| =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
+
+Prior and Next are Page Up and Page Down. The setting =scrollback-keys= turns off
+the two default scrolling keys, not ones you bind.
+
+In selection mode the keyboard moves a highlighted cell through the scrollback and
+the application gets no keys. Output does not scroll the view meanwhile.
+
+| Key                             | Effect                                         |
+|---------------------------------+------------------------------------------------|
+| =h j k l=, arrows                 | move by a cell or line                         |
+| =C-b C-f=, Page Up and Down       | move by a window                               |
+| =0 $=, Home and End               | go to the start or end of the line             |
+| =g G=                             | go to the oldest or newest line                |
+| =v= or Space, =V=, =C-v=            | select characters, lines or a rectangle, or stop |
+| =y= or Return                     | copy the selection to the clipboard and leave  |
+| =q=, Escape or =C-S-Space=        | leave                                          |
+
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then
 =(asdf:load-system "common-term/autolith")= in the existing image. Invoke
@@ -138,6 +192,7 @@ tests/verify.sh recovery
 tests/verify.sh integration
 tests/verify.sh fastfetch-x11
 tests/verify.sh fastfetch-wayland
+tests/verify.sh image
 tests/verify.sh packaging
 #+end_src
 
