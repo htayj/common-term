@@ -47,6 +47,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
+  scripts/sbcl --script tests/run-input-method-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
   scripts/sbcl --script tests/run-search-tests.lisp
   scripts/sbcl --script tests/run-bidi-conformance-tests.lisp
@@ -65,6 +66,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-xkb-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
+  scripts/sbcl --script tests/run-input-method-tests.lisp
   exec scripts/sbcl --script tests/run-x11-close-tests.lisp ;;
  fonts) exec scripts/sbcl --script tests/run-font-tests.lisp ;;
  bidi)

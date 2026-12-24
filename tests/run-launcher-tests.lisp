@@ -66,6 +66,19 @@
            (eq :none (getf (lispterm::launcher-options nil) :decorations)))
     (check :command-line-overrides-decorations
            (eq :auto (getf (lispterm::launcher-options '("--decorations" "auto")) :decorations))))
+  (check :input-method-by-default (getf (lispterm::launcher-options nil) :input-method t))
+  (loop for (name value) in '(("on" t) ("off" nil))
+        do (check (list :input-method name)
+                  (eq value (getf (lispterm::launcher-options (list "--input-method" name)) :input-method :unset))))
+  (check :unknown-input-method-setting
+         (handler-case (progn (lispterm::launcher-options '("--input-method" "fcitx")) nil)
+           (error () t)))
+  (let ((lispterm::*configuration* nil))
+    (lispterm:configure :input-method nil)
+    (check :configured-input-method
+           (null (getf (lispterm::launcher-options nil) :input-method :unset)))
+    (check :command-line-overrides-input-method
+           (eq t (getf (lispterm::launcher-options '("--input-method" "on")) :input-method))))
   (check :default-window-class
          (equal "common-term" (getf (lispterm::launcher-options nil) :window-class)))
   (multiple-value-bind (options autolith argv)
