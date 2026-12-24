@@ -279,6 +279,8 @@ window size already updated."
 input and the window again.")
 (defparameter *feed-piece* 4096
   "Octets fed between two looks at the clock.")
+(defparameter *most-read* 65536
+  "The most octets asked of the PTY at once.")
 (defparameter *least-read* 4096
   "The fewest octets asked of the PTY at once. A read that brings as many as were asked
 for is followed by another in the same slice: the program writes faster than it is read.")
@@ -313,8 +315,8 @@ fed, or :EOF or NIL when there were none."
       (let* ((saved (session-output-bytes session))
              (bytes (unless (session-geometry-paused-p session)
                       (or saved
-                          (let ((bytes (lispterm.pty:pty-read
-                                        pty :timeout 0 :size (session-read-size session))))
+                          (let ((bytes (let ((lispterm.pty:*read-size* (session-read-size session)))
+                                         (lispterm.pty:pty-read pty :timeout 0))))
                             (when (vectorp bytes)
                               (lispterm.trace:trace-event :pty-read :bytes (length bytes)))
                             bytes))))
@@ -352,9 +354,9 @@ fed, or :EOF or NIL when there were none."
           ;; stays a matter of milliseconds whatever the speed of the engine.
           (cond ((and left-p (not (session-geometry-paused-p session)))
                  (setf (session-read-size session)
-                       (max *least-read* (min fed lispterm.pty:*read-size*))))
+                       (max *least-read* (min fed *most-read*))))
                 ((and full-p time-p)
-                 (setf (session-read-size session) (min lispterm.pty:*read-size* (* 2 size)))))
+                 (setf (session-read-size session) (min *most-read* (* 2 size)))))
           (unless (and (session-queue-responses session) full-p time-p (not left-p)
                        (not (session-geometry-paused-p session)))
             (return result)))))))

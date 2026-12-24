@@ -57,7 +57,7 @@
                    ((/= (%errno) sb-posix:eintr) (%fail 'pty-io-error :poll)))
           when (zerop (%remaining deadline)) return nil)))
 (defparameter *read-size* 65536
-  "The most octets one PTY-READ returns.")
+  "The most octets one PTY-READ returns. A caller that wants fewer binds it.")
 (defun %read-available (fd buffer size)
   "Read what FD has now into BUFFER, up to SIZE octets, in as many reads as that takes.
 Return the count, or what the first read returned when it gave nothing."
@@ -67,9 +67,10 @@ Return the count, or what the first read returned when it gave nothing."
             do (let ((n (%read fd (cffi:inc-pointer buffer total) (- size total))))
                  (if (plusp n) (incf total n) (return)))))
     total))
-(defun pty-read (pty &key (timeout 0.1) (size *read-size*))
-  "The octets PTY has within TIMEOUT seconds, at most SIZE of them, :EOF, or NIL for none."
-  (let ((deadline (%deadline timeout)) (size (max 1 (min size *read-size*))))
+(defun pty-read (pty &key (timeout 0.1))
+  "The octets PTY has within TIMEOUT seconds, at most *READ-SIZE* of them, :EOF, or NIL
+for none."
+  (let ((deadline (%deadline timeout)) (size (max 1 (min *read-size* 262144))))
     (%ensure-open pty)
     (cffi:with-foreign-object (buffer :unsigned-char size)
       (loop

@@ -186,10 +186,10 @@ simple array, so that every cell takes the general loop."
                  while (< total wanted)
                  do (when (> (get-internal-real-time) deadline) (error "PTY read test timed out"))
                     (let* ((size (pick state 1 100 4096 5000 20000 65536 100000))
-                           (bytes (lispterm.pty:pty-read pty :timeout 1 :size size)))
+                           (bytes (let ((lispterm.pty:*read-size* size))
+                                    (lispterm.pty:pty-read pty :timeout 1))))
                       (when (vectorp bytes)
-                        (check :read-within-the-size-asked
-                               (<= 1 (length bytes) (min size lispterm.pty:*read-size*)))
+                        (check :read-within-the-size-asked (<= 1 (length bytes) size))
                         (check :read-octets-intact (every (lambda (octet) (= octet 120)) bytes))
                         (setf largest (max largest (length bytes)))
                         (incf total (length bytes))
@@ -248,7 +248,7 @@ at once; a slice ends on time; and what is asked of the PTY follows what a slice
       (lispterm.engine:feed (lispterm::session-screen whole) output)
       (call-with-functions
        (list (cons 'lispterm.pty:pty-read
-                   (lambda (pty &key timeout (size lispterm.pty:*read-size*))
+                   (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
                      (declare (ignore pty timeout))
                      (push size sizes)
                      ;; Sometimes the program has written less than is asked for.
@@ -282,7 +282,7 @@ at once; a slice ends on time; and what is asked of the PTY follows what a slice
       (check :every-octet-counted-once
              (= (length output) (lispterm::session-bytes-received session)))
       (check :reads-within-bounds
-             (every (lambda (size) (<= lispterm::*least-read* size lispterm.pty:*read-size*)) sizes))
+             (every (lambda (size) (<= lispterm::*least-read* size lispterm::*most-read*)) sizes))
       (when (plusp piece-cost)
         ;; A slice feeds until its time is over and not one piece longer.
         (check :slice-ends-on-time
@@ -305,7 +305,7 @@ FLOOD stands in for. Feeding a piece and drawing a frame take its virtual time."
          (lispterm::*owner-clock* clock) (lispterm::*read-clock* clock))
     (call-with-functions
      (list (cons 'lispterm.pty:pty-read
-                 (lambda (pty &key timeout (size lispterm.pty:*read-size*))
+                 (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
                    (declare (ignore pty timeout))
                    (cond ((flood-flooding-p flood)
                           (make-array size :element-type '(unsigned-byte 8) :initial-element 120))
@@ -468,7 +468,7 @@ window draws of the same output."
            (lispterm::*owner-clock* clock) (lispterm::*read-clock* clock))
       (call-with-functions
        (list (cons 'lispterm.pty:pty-read
-                   (lambda (pty &key timeout (size lispterm.pty:*read-size*))
+                   (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
                      (declare (ignore pty timeout))
                      (let ((count (min size (- (length output) offset))))
                        (when (plusp count)
