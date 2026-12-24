@@ -9,14 +9,23 @@
           (ash (clamp (or green 0) 0 255) 8)
           (clamp (or blue 0) 0 255)))
 
+(declaim (inline %sgr-number))
+
+(defun %sgr-number (parameter)
+  "The number PARAMETER stands for where SGR expects one: itself, the leading value
+   of a parameter with sub-parameters, as xterm reads it, or 0 when there is none."
+  (cond ((consp parameter) (or (first parameter) 0))
+        ((integerp parameter) parameter)
+        (t 0)))
+
 (declaim (inline %set-truecolor))
 
 (defun %set-truecolor (screen setter parameter-list)
   "Store the true-colour triple in PARAMETER-LIST and return its unconsumed tail."
   (funcall setter
-           (%encode-truecolor-rgb (third parameter-list)
-                                  (fourth parameter-list)
-                                  (fifth parameter-list))
+           (%encode-truecolor-rgb (%sgr-number (third parameter-list))
+                                  (%sgr-number (fourth parameter-list))
+                                  (%sgr-number (fifth parameter-list)))
            screen)
   (nthcdr 5 parameter-list))
 
@@ -24,7 +33,7 @@
 
 (defun %consume-256-color-param (screen setter parameter-tail)
   "Store a 256-colour parameter and return its unconsumed tail."
-  (funcall setter (clamp (third parameter-tail) 0 255) screen)
+  (funcall setter (clamp (%sgr-number (third parameter-tail)) 0 255) screen)
   (cdddr parameter-tail))
 
 (defun %sgr-lead-setter (lead)

@@ -99,7 +99,7 @@
 
   ((and (null intermed) (char= final #\b))
    (let ((preceding-char (screen-last-char screen))
-         (count          (if params (first params) 1)))
+         (count          (if params (%csi-leading-int (first params)) 1)))
      (when preceding-char
        (dotimes (_ count) (write-char-at-cursor screen preceding-char)))))
 

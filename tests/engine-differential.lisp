@@ -3,6 +3,15 @@
 ;;;; checkout and against the engine of a reference commit and compares what the two
 ;;;; print.  Only what both engines export alike is used here.
 ;;;;
+;;;; A full reset (RIS) returns the reference engine to 80 columns and leaves this
+;;;; one at its width unless it is in 132-column mode.  That difference is meant, and
+;;;; the engine's own tests hold it; here the host gives the screen a size drawn for
+;;;; the step right after every full reset, so that both engines go on at one size.
+;;;;
+;;;; Each case prints its number, its digest, whether a step signalled an error,
+;;;; which ends the case, and how many full resets were followed by such a resize.  The gate lets no case of this checkout signal, and compares the digests
+;;;; of the cases in which the reference did not.
+;;;;
 ;;;; The environment gives DIFFERENTIAL_SEED and DIFFERENTIAL_CASES.  With
 ;;;; DIFFERENTIAL_DUMP the state of that one case is printed in full after each step
 ;;;; instead of the digests.
@@ -345,6 +354,42 @@
   (let ((octets (make-array (between 1 12) :element-type '(unsigned-byte 8))))
     (map-into octets (lambda () (below 256)))))
 
+(defun long-noise ()
+  "Octets of any value, with those that begin and carry control sequences more often
+than chance has them."
+  (let ((octets (make-array (between 1 300) :element-type '(unsigned-byte 8))))
+    (map-into octets (lambda ()
+                       (case (below 10)
+                         ((0 1) (pick '(#x1B #x5B #x5D #x50 #x3B #x3A #x9B #x90 #x9D #x9C #x07
+                                        #x18 #x3F #x3E #x24 #x20 #x22 #x5C #x5F #x58 #x5E)))
+                         ((2 3) (between #x30 #x39))
+                         (4 (between #x40 #x7E))
+                         (t (below 256)))))))
+
+(defun hostile-number ()
+  "A parameter no program should send.  None lies between 65536 and the largest fixnum:
+the reference engine carries such a number out, and repeats a character that often."
+  (pick '("" 0 1 65535 65536 4611686018427387904 18446744073709551616
+          123456789012345678901234567890 "1:2" ":" "::::" "1:99999999999999999999" "5:5:5:5:5:5:5:5")))
+
+(defun hostile-control ()
+  "A control sequence, a device control string or an operating system command with
+parameters no program should send."
+  (let ((numbers (format nil "~{~A~^;~}" (loop repeat (between 0 6) collect (hostile-number)))))
+    (case (below 6)
+      ((0 1 2) (format nil "~C[~A~A~A~A" #\Escape (pick '("" "" "" "?" ">" "=" "<"))
+                       numbers (pick '("" "" "" " " "$" "\"" "'" "!" "#" "*" "+"))
+                       (code-char (between #x40 #x7E))))
+      (3 (format nil "~CP~A~A~A~C\\" #\Escape numbers (pick '("q" "$q" "+q" "{" "|" "p" "$t" "!z"))
+                 (pick '("" "m" "#1;2;999999999999999999999;0;0" "\"1;1;99999999999999999999;1" "0;0;0"))
+                 #\Escape))
+      (4 (format nil "~C]~A;~A~C" #\Escape (pick '(0 4 8 10 12 52 104 133 1337 99999999999999999999 ""))
+                 (pick '("" "?" "99999999999999999999;rgb:ff/ff/ff" "rgb:fffffffffffffffff/0/0"
+                         "c;!!!!" "id=99999999999999999999;x"))
+                 (code-char 7)))
+      (t (format nil "~C~A~A" #\Escape (pick '("#" "(" ")" "%" " " "Y" "&"))
+                 (code-char (between #x20 #x7E)))))))
+
 (defun utf-8 (string)
   (let ((octets (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0)))
     (loop for character across string
@@ -372,6 +417,7 @@
                     do (decf roll weight))))
     (case kind
       (noise (noise))
+      (long-noise (long-noise))
       (broken-utf-8 (broken-utf-8))
       (t (utf-8 (funcall kind))))))
 
@@ -393,7 +439,10 @@
     ((broken-utf-8 . 40) (dense-text . 25) (broken-control . 15) (scroll . 10) (addressing . 10))
     ((dense-sgr . 14) (addressing . 14) (dense-text . 14) (margin-wide . 8) (cluster-probe . 10)
      (broken-utf-8 . 8) (broken-control . 6) (text-run . 8) (scroll . 6) (margins . 4)
-     (erase . 4) (screens . 2) (bidi-marks . 2) (sized-text . 2) (other . 4) (noise . 1))))
+     (erase . 4) (screens . 2) (bidi-marks . 2) (sized-text . 2) (other . 4) (noise . 1))
+    ((long-noise . 1))
+    ((long-noise . 40) (hostile-control . 30) (text-run . 15) (scroll . 15))
+    ((hostile-control . 60) (dense-text . 15) (dense-sgr . 10) (addressing . 10) (scroll . 5))))
 
 (defun stream-octets (mix)
   (let ((pieces (loop repeat (between 1 60) collect (piece mix))))
@@ -506,20 +555,46 @@
 
 ;;; The cases
 
+(defvar *reset-resizes* 0)
+
+(defun reset-end (octets start end)
+  "The index after the first c between START and END that may end a full reset: one
+that follows ESC with nothing but C0 controls between, which the parser carries out
+and reads on.  NIL when there is none."
+  (loop for index from start below end
+        when (and (= (aref octets index) #x63)
+                  (loop for before from (1- index) downto 0
+                        for octet = (aref octets before)
+                        do (cond ((= octet #x1B) (return t))
+                                 ((>= octet #x20) (return nil)))))
+          return (1+ index)))
+
 (defun feed-in-chunks (screen octets)
   (loop with size = (pick '(nil nil nil 1 1 2 3 5000))
+        with columns = (between 1 50)
+        with rows = (between 1 16)
         with start = 0
         while (< start (length octets))
-        do (let ((end (min (length octets)
-                           (+ start (cond (size (if (chance 3) (between 1 9) size))
-                                          ((chance 50) (between 1 9))
-                                          (t (between 1 400)))))))
+        do (let* ((chunk-end (min (length octets)
+                                  (+ start (cond (size (if (chance 3) (between 1 9) size))
+                                                 ((chance 50) (between 1 9))
+                                                 (t (between 1 400))))))
+                  (end (or (reset-end octets start chunk-end) chunk-end))
+                  (resets (ty:screen-reset-generation screen)))
              (when *dump*
-               (format *dump* "fed ~S~%" (coerce (subseq octets start end) 'list)))
+               (format *dump* "fed ~S~%" (coerce (subseq octets start end) 'list))
+               (finish-output *dump*))
              (nerimux/terminal/emulator::screen-process-bytes screen octets :start start :end end)
+             (when (/= resets (ty:screen-reset-generation screen))
+               (incf *reset-resizes*)
+               (when *dump*
+                 (format *dump* "full reset, then ~D columns and ~D rows~%" columns rows))
+               (ac::resize-screen-window screen columns rows))
              (when *dump*
                (note-state screen))
              (setf start end))))
+
+(defvar *signals* 0)
 
 (defun run-case (index)
   (let* ((width (if (chance 15) (between 1 6) (between 7 44)))
@@ -530,7 +605,7 @@
                       (nerimux/terminal/profile:make-profile :default)))
          (screen (ty:make-screen width height :profile profile))
          (mix (pick *mixes*)))
-    (setf *digest* 0)
+    (setf *digest* 0 *signals* 0 *reset-resizes* 0)
     (note "case" (list index width height limit))
     (dotimes (step (between 1 8))
       (handler-case
@@ -542,8 +617,13 @@
         ((or undefined-function unbound-variable program-error) (condition)
           (error condition))
         (error (condition)
-          (format *error-output* "case ~D: ~A~%" index condition)
-          (note "error" (type-of condition))))
+          (incf *signals*)
+          (format *error-output* "case ~D: ~A~%" index
+                  (substitute #\Space #\Newline (princ-to-string condition)))
+          (note "error" (type-of condition))
+          ;; An engine that signalled is in the middle of a sequence with what it had
+          ;; read so far; the case counts as signalled and is not fed further.
+          (return-from run-case *digest*)))
       (note "step" step)
       (note-state screen))
     *digest*))
@@ -555,7 +635,8 @@
     (let ((*dump* (and (eql index dump-case) *standard-output*)))
       (when (or (null dump-case) (eql index dump-case))
         (let ((digest (run-case index)))
-          (unless dump-case (format t "~D ~16,'0X~%" index digest))))))
+          (unless dump-case (format t "~D ~16,'0X ~D ~D~%" index digest *signals* *reset-resizes*)
+            (finish-output))))))
   (finish-output))
 
 (flet ((setting (name)

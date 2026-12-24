@@ -36,6 +36,12 @@
   #x3D
   "ECMA-48 private-parameter marker '=' (e.g. CSI = c, tertiary DA / DA3).")
 
+(defconstant +csi-parameter-maximum+
+  65535
+  "The largest value a CSI parameter or sub-parameter takes; more digits leave it
+   there.  It is xterm's MAX_I_PARAM, and it keeps every parameter a small integer
+   whatever a program sends.")
+
 (defconstant +csi-intermed-low+
   #x20
   "Lowest CSI intermediate byte (SPACE).")
@@ -134,7 +140,8 @@
        (make-csi-k params param-accumulator intermed private subparams))
       ((and (>= byte +csi-digit-low+) (<= byte +csi-digit-high+))
        (make-csi-k params
-                   (+ (* (or param-accumulator 0) 10) (- byte +csi-digit-low+))
+                   (min +csi-parameter-maximum+
+                        (+ (* (or param-accumulator 0) 10) (- byte +csi-digit-low+)))
                    intermed private subparams))
       ((= byte +csi-colon+)
        (make-csi-k params nil intermed private

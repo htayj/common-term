@@ -118,3 +118,40 @@
                (check-cursor s column 0))
       (feed s (string #\Tab))
       (check-cursor s 79 0))))
+
+(describe "terminal-suite/reset-and-width"
+
+  (it "RIS keeps the width of a screen that is not in 132-column mode, and asks the host for nothing"
+    (with-screen (s 160 50)
+      (feed s (format nil "text~C[10;100Hfar" #\Escape))
+      (let ((generation (nerimux/terminal/types:screen-geometry-generation s)))
+        (multiple-value-bind (next paused-p)
+            (screen-process-bytes s (lispterm.engine.compat:string-to-octets (format nil "~Cc" #\Escape))
+                                  :defer-geometry t)
+          (expect (= 2 next))
+          (expect (null paused-p)))
+        (expect (= generation (nerimux/terminal/types:screen-geometry-generation s))))
+      (expect (= 160 (nerimux/terminal/types:screen-width s)))
+      (expect (= 50 (nerimux/terminal/types:screen-height s)))
+      (check-cursor s 0 0)
+      (expect (char= #\Space (cell-char (screen-cell s 0 0))))
+      (expect (char= #\Space (cell-char (screen-cell s 99 9))))
+      (feed s (format nil "~C[1;999H" #\Escape))
+      (check-cursor s 159 0)))
+
+  (it "RIS brings a screen in 132-column mode back to 80 columns"
+    (with-screen (s 160 50)
+      (feed s (format nil "~C[?3h" #\Escape))
+      (expect (= 132 (nerimux/terminal/types:screen-width s)))
+      (feed s (format nil "~Cc" #\Escape))
+      (expect (= 80 (nerimux/terminal/types:screen-width s)))
+      (expect (not (nerimux/terminal/types:screen-column-mode s)))))
+
+  (it "RIS keeps a width given after 132-column mode was left"
+    (with-screen (s 160 50)
+      (feed s (format nil "~C[?3h~C[?3l" #\Escape #\Escape))
+      (expect (= 80 (nerimux/terminal/types:screen-width s)))
+      (screen-resize s 120 40)
+      (feed s (format nil "~Cc" #\Escape))
+      (expect (= 120 (nerimux/terminal/types:screen-width s)))
+      (expect (= 40 (nerimux/terminal/types:screen-height s))))))

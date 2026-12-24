@@ -14,8 +14,9 @@
         (screen-geometry-rows screen) rows)
   (incf (screen-geometry-generation screen)))
 
-(defun set-column-mode (screen wide-p &key keep-screen-p)
-  (request-page-size screen (if wide-p 132 80) (screen-height screen))
+(defun set-column-mode (screen wide-p &key keep-screen-p keep-size-p)
+  (unless keep-size-p
+    (request-page-size screen (if wide-p 132 80) (screen-height screen)))
   ;; Apply the reset in CSI parameter order without changing the stride.
   (setf (screen-column-mode screen) wide-p
         (screen-scroll-top screen) 0

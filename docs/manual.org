@@ -318,6 +318,10 @@ is only cut or extended, and so is a page size a program asks for (DECCOLM, DECS
 Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
 to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
 
+A full reset (RIS, =ESC c=, which =reset= sends) keeps the width of the window. Only
+when a program has switched to 132 columns (DECCOLM, DECSCPP) does it go back to 80,
+as in xterm.
+
 * Colours
 #+begin_src lisp
 (common-term:configure :theme :gruvbox-dark :cursor-color "#fe8019")
