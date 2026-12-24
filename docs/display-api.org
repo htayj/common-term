@@ -18,8 +18,10 @@ Backends own transport, window handles and input translation.
 - reopen-display display returns a new display with the saved configuration.
 - poll-events display &key timeout returns a list of events (timeout seconds).
 - draw-cells display row column cells; draw-frame display grid &key cursor-row
-  cursor-col cursor-visible cursor-shape. Grid is a rank-two array indexed [row,column].
-- set-cursor display row column &key visible shape (:block, :underline or :bar); present display submits damage.
+  cursor-col cursor-visible cursor-shape cursor-color. Grid is a rank-two array indexed [row,column].
+- set-cursor display row column &key visible shape (:block, :underline or :bar) color,
+  NIL for that of the text; present display submits damage.
+- paint-margins display color fills what the window has outside its grid.
 - set-title display title; set-icon-name display name names the minimised window
   where the window system has such a name (X11). display-iconified-p display is
   true while an X11 window is unmapped; Wayland does not tell clients.

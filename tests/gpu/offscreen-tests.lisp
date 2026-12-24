@@ -501,6 +501,54 @@ rendition and with a picture above and below it."
                    (draw (format nil "picture below text ~A" below-text) grid)))))
         (lispterm.gpu:renderer-close renderer)))))
 
+;;; Cursors in a colour of their own, and the strip outside the grid, are painted
+;;; over the cells instead of by them.
+(defun check-cursor-color-scenes (context)
+  "Generated frames whose cursor and margins change colour, shape and place."
+  (loop for (width height) in '((51 35) (89 48) (7 9))
+        for frames = 0
+        do (let* ((cpu (parity-display width height)) (font (lispterm.display::display-font cpu))
+                  (renderer (lispterm.gpu:make-renderer
+                             :context context :width width :height height
+                             :cell-width (lispterm.display::font-width font)
+                             :cell-height (lispterm.display::font-height font))))
+             (unwind-protect
+                  (let ((gpu (parity-gpu-display cpu renderer))
+                        (columns (lispterm.display::display-columns cpu))
+                        (rows (lispterm.display::display-rows cpu)))
+                    (dotimes (seed 120)
+                      (let* ((*random-state* (sb-ext:seed-random-state seed))
+                             (grid (corpus-grid columns rows (floor seed 4)
+                                                (nth (random 4) '(:single :double-width :double-height-top
+                                                                  :double-height-bottom))))
+                             (margin (random #x1000000)) (picture (noise-picture 16 32 seed)))
+                        (when (zerop (random 3))
+                          (setf (lispterm.display:cell-image (aref grid 0 0))
+                                (lispterm.display:make-cell-image
+                                 :pixels (first picture) :width 16 :height 32
+                                 :below-text (zerop (random 2)))))
+                        (dolist (display (list cpu gpu))
+                          (let ((*random-state* (sb-ext:seed-random-state seed)))
+                            (lispterm.display:paint-margins display margin)
+                            (lispterm.display:draw-frame
+                             display grid
+                             :cursor-row (random rows) :cursor-col (random columns)
+                             :cursor-visible (plusp (random 5))
+                             :cursor-shape (nth (random 3) '(:block :underline :bar))
+                             :cursor-color (when (plusp (random 4)) (random #x1000000))
+                             :reverse-screen (zerop (random 4)) :blink-phase (zerop (random 2)))
+                            (loop repeat (random 3)
+                                  do (lispterm.display:set-cursor
+                                      display (random rows) (random columns)
+                                      :shape (nth (random 3) '(:block :underline :bar))
+                                      :color (when (plusp (random 4)) (random #x1000000))))))
+                        (let ((*standard-output* (make-broadcast-stream)))
+                          (assert-parity cpu renderer (format nil "CURSOR-COLOR ~Dx~D seed ~D"
+                                                              width height seed)))
+                        (incf frames)))
+                    (format t "CURSOR-COLOR ~Dx~D: ~D exact frames~%" width height frames))
+               (lispterm.gpu:renderer-close renderer)))))
+
 (defun gpu-offscreen-check ()
   (let ((context (lispterm.gpu:open-context)) (renderer nil) (frames 0) (pixels 0))
     (unwind-protect
@@ -510,6 +558,7 @@ rendition and with a picture above and below it."
            (check-cell-scenes context)
            (check-picture-scenes context)
            (check-antialiased-scenes context)
+           (check-cursor-color-scenes context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))
