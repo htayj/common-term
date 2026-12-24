@@ -74,9 +74,19 @@
        (not (text-line-wrapped-p (aref lines index)))
        (%same-widths-p (aref lines index) (aref lines (1+ index)))))
 
+(defun %rigid-line-p (line)
+  "Whether LINE holds a row of a text block more than one row high.  Such a line
+   stays as it is, so that the rows of the block stay one above the other."
+  (some (lambda (cell)
+          (let ((part (cell-block cell)))
+            (and part (> (text-block-scale (block-part-block part)) 1))))
+        (text-line-cells line)))
+
 (defun %row-continues-p (row next)
   "Whether NEXT holds more of the text of ROW, in the same size."
   (and (text-line-wrapped-p (car (last row)))
+       (notany #'%rigid-line-p row)
+       (notany #'%rigid-line-p next)
        (equal (mapcar #'text-line-size row) (mapcar #'text-line-size next))
        (notevery #'%blank-line-p next)))
 
@@ -102,7 +112,8 @@
           -1)))
 
 (defun %starts-wide-p (line)
-  (= 2 (cell-width (aref (text-line-cells line) 0))))
+  (let ((cell (aref (text-line-cells line) 0)))
+    (or (= 2 (cell-width cell)) (cell-block cell))))
 
 (defun %row-length (row next)
   "How many cells of ROW belong to the text.  Padding does not, unless the wide
@@ -199,17 +210,38 @@
                              (and (null more)
                                   (or (not last-p) (paragraph-continued-p paragraph)))))))
 
+(defun %cut-line (line width)
+  "LINE at WIDTH columns, losing what lies beyond them."
+  (let ((cells (make-array width :initial-element *display-blank-cell*)))
+    (replace cells (text-line-cells line))
+    (%make-text-line cells (text-line-size line) (text-line-wrapped-p line))))
+
 (defun %reflowed-lines (paragraph rows width)
-  "The new lines of PARAGRAPH, which was ROWS.  A line that fits is kept as it is."
+  "The new lines of PARAGRAPH, which was ROWS.  A line that fits is kept as it is,
+   and a rigid one is cut."
   (let ((line (first (first rows))))
-    (if (and (null (rest rows)) (null (rest (first rows)))
-             (null (text-line-size line))
-             (<= (length (first (paragraph-tracks paragraph))) width)
-             (= (length (text-line-cells line)) width))
-        (list line)
-        (progn
-          (%break-paragraph paragraph (%size-columns (first (paragraph-sizes paragraph)) width))
-          (%paragraph-lines paragraph width)))))
+    (cond ((and (null (rest rows)) (null (rest (first rows)))
+                (null (text-line-size line))
+                (<= (length (first (paragraph-tracks paragraph))) width)
+                (= (length (text-line-cells line)) width))
+           (list line))
+          ((some #'%rigid-line-p (first rows))
+           (mapcar (lambda (line) (%cut-line line width)) (first rows)))
+          (t
+           (%break-paragraph paragraph (%size-columns (first (paragraph-sizes paragraph)) width))
+           (%paragraph-lines paragraph width)))))
+
+(defun %repair-line-blocks (lines width)
+  "Blank what is left in LINES, WIDTH columns long, of every text block that the
+   new width cut or took apart."
+  (repair-block-cells
+   (lambda (column row)
+     (and (< -1 column width) (< -1 row (length lines))
+          (aref (text-line-cells (aref lines row)) column)))
+   (lambda (column row cell)
+     (setf (aref (text-line-cells (aref lines row)) column)
+           (make-cell :bg (cell-bg cell))))
+   0 (length lines) width))
 
 (defun %reflow-lines (lines end width)
   "Wrap the first END of LINES again at WIDTH.  Return the new lines and a function
@@ -383,6 +415,8 @@
                                           (= (second saved) cursor-y)))))
          (end (%content-end screen lines cursor-line)))
     (multiple-value-bind (new move) (%reflow-lines lines end width)
+      (when (screen-text-blocks-used screen)
+        (%repair-line-blocks new width))
       (multiple-value-bind (new-cursor-line new-cursor-x)
           (funcall move cursor-line
                    (if (and (not alternate-p) (screen-pending-wrap screen))
@@ -394,6 +428,7 @@
           (screen-resize screen width height)
           (%install-scrollback screen new top)
           (%install-primary-grid screen new top)
+          (note-text-blocks screen)
           (%place-primary-cursor screen (- new-cursor-line top) new-cursor-x after-text-p)
           (when own-saved-p
             (%move-saved-cursor screen

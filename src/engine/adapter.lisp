@@ -99,6 +99,23 @@ a function from a line number and a column to where their text is now."
 (defun cell-combining (cell)
   "The characters that joined CELL-CHARACTER in its cluster, in order."
   (nerimux/terminal:cell-combining cell))
+(defun cell-text-block (cell)
+  "The sized text (OSC 66) that CELL is one cell of, or NIL: a list of its text as
+clusters, each (STRING . WIDTH) with the width in scaled cells; its scale, which
+is its rows; its columns; the numerator and denominator of the fraction to draw
+it at; its vertical and horizontal alignment; and the column and row of CELL in it."
+  (let* ((part (nerimux/terminal/types:cell-block cell))
+         (block (and part (nerimux/terminal/types:block-part-block part))))
+    (when block
+      (list (nerimux/terminal/types:text-block-clusters block)
+            (nerimux/terminal/types:text-block-scale block)
+            (nerimux/terminal/types:text-block-columns block)
+            (nerimux/terminal/types:text-block-numerator block)
+            (nerimux/terminal/types:text-block-denominator block)
+            (nerimux/terminal/types:text-block-vertical block)
+            (nerimux/terminal/types:text-block-horizontal block)
+            (nerimux/terminal/types:block-part-column part)
+            (nerimux/terminal/types:block-part-row part)))))
 (defun cell-glyph (cell)
   "The downloaded dot matrix that shows CELL, a bit array of rows and columns, or NIL."
   (nerimux/terminal:cell-glyph cell))
