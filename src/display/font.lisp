@@ -15,8 +15,8 @@
   "SIZE is the height asked for and OPENED-SIZE the one that gave. REGULAR is a
 FONT-SOURCE and FACES a plist of the LOOKUPs of the faces, of which those named in
 EAGER-FACES are opened at once. FALLBACKS are LOOKUPs, SYSTEM one of the fonts of
-the system or NIL, and ON-OPEN is called with each font opened later."
-  size opened-size regular faces eager-faces fallbacks system on-open)
+the system or NIL, EMOJI that of the font of coloured glyphs or NIL, and ON-OPEN is called with each font opened later."
+  size opened-size regular faces eager-faces fallbacks system emoji on-open)
 
 (defun font-scalable-p (font)
   (and (typep font 'freetype-font) (face-scalable-p (freetype-font-face font))))
@@ -49,7 +49,9 @@ of one size gives way to a font of SIZE that lies beside it."
       (if (deferred-font-p fallback)
           (close-deferred fallback)
           (mapc #'close-deferred (mapcar #'cdr (system-fallback-entries fallback)))))
+    (when (font-emoji font) (close-deferred (font-emoji font)))
     (typecase font
+      (emoji-font (close-emoji-font font))
       (freetype-font (close-freetype-font font))
       (fitted-font (close-font (fitted-font-inner font))))))
 
@@ -83,7 +85,11 @@ stand on its baseline, whatever its own measures."
               (append (loop for lookup in (font-recipe-fallbacks recipe)
                             collect (make-deferred-font lookup #'fitted))
                       (when (font-recipe-system recipe)
-                        (list (make-system-fallback (font-recipe-system recipe) #'fitted)))))))
+                        (list (make-system-fallback (font-recipe-system recipe) #'fitted))))))
+      (when (font-recipe-emoji recipe)
+        (setf (font-emoji font)
+              (make-deferred-font (font-recipe-emoji recipe)
+                                  (lambda (source) (open-emoji-font source font))))))
     font))
 
 (defun default-font-name (size)
@@ -94,13 +100,14 @@ stand on its baseline, whatever its own measures."
               (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb" size)))
       (error "Set COMTERM_FONT (or LISPTERM_FONT) to a font file or family")))
 
-(defun load-font (name size &key bold italic bold-italic fallbacks system-fallback on-open)
+(defun load-font (name size &key bold italic bold-italic fallbacks system-fallback emoji-font on-open)
   "The font NAME, a file or a family, or the configured one, SIZE pixels high, or as
 high as COMTERM_FONT_SIZE says, or 16. A Terminus OpenType bitmap font is read
 here; FreeType reads every other kind. BOLD, ITALIC and BOLD-ITALIC name the faces
 to draw such text from; without one, that of the family is used, or the regular face
 is struck twice or slanted. The list FALLBACKS names the fonts for characters this
-one lacks, and with SYSTEM-FALLBACK those of the system come after them. None of
+one lacks, and with SYSTEM-FALLBACK those of the system come after them. EMOJI-FONT names
+the one that draws emoji in colour, which with SYSTEM-FALLBACK the system has. None of
 these is opened before a character needs it; ON-OPEN is called with each that is."
   (let ((size (or size (configured-font-size) 16)))
     (multiple-value-bind (regular family) (locate-font (or name (default-font-name size)) size)
@@ -125,6 +132,10 @@ these is opened before a character needs it; ON-OPEN is called with each that is
             :fallbacks (mapcar #'named (if (listp fallbacks) fallbacks (list fallbacks)))
             :system (when system-fallback
                       (make-lookup "the fonts of the system" (lambda () (system-fonts size))))
+            :emoji (cond (emoji-font (named emoji-font))
+                         (system-fallback
+                          (make-lookup "the emoji font of the system"
+                                       (lambda () (system-emoji-font size)))))
             :on-open on-open)))))))
 
 ;;; Other sizes.
@@ -338,6 +349,11 @@ thin line cannot fall between two samples."
     (if (deferred-font-p face)
         (open-deferred-font face (font-recipe-on-open (font-recipe font)))
         face)))
+
+(defun font-emoji-font (font)
+  "The font of the coloured glyphs of FONT, opened now if need be, or NIL."
+  (let ((emoji (font-emoji font)))
+    (when emoji (open-deferred-font emoji (font-recipe-on-open (font-recipe font))))))
 
 (defun glyph-face (font characters bold italic)
   "The face of FONT that draws CHARACTERS when BOLD or ITALIC, and whether their

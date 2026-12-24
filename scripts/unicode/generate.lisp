@@ -81,6 +81,7 @@
         `((,+pictographic+ "emoji/emoji-data.txt" "Extended_Pictographic")
           (,+emoji-modifier+ "emoji/emoji-data.txt" "Emoji_Modifier")
           (,+emoji-modifier-base+ "emoji/emoji-data.txt" "Emoji_Modifier_Base")
+          (,+emoji-presentation+ "emoji/emoji-data.txt" "Emoji_Presentation")
           (,+variation-base+ "emoji/emoji-variation-sequences.txt")
           (,+spacing-mark+ "extracted/DerivedGeneralCategory.txt" "Mc")
           (,+virama+ "IndicSyllabicCategory.txt" "Virama")
