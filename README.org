@@ -60,7 +60,19 @@ character needs it. A fallback is drawn in the cells of the first font, on its
 baseline, and smaller where a glyph would not fit; its bold and italic are always
 struck twice and slanted. With =--system-fallback=, the fonts fontconfig knows are
 tried last. That is off by default: without it no font is used that you did not name.
-Pictures in colour, such as emoji from a bitmap font, are not drawn.
+
+=--emoji-font FONT= names the font that draws emoji in colour. Its glyphs may be
+bitmaps, as in Noto Color Emoji, or the plain coloured layers of COLR version 0; COLR
+version 1 and SVG are not drawn, and a font that has only those is reported and not
+used. Without the option there is no emoji font, except that =--system-fallback= uses
+the one fontconfig prefers for the family =emoji=, if it is in colour. The font is
+opened by the first emoji. A glyph is made as large as fits in its cells. Sequences
+(skin tones, families and other joined emoji, flags, keycaps) are one glyph where the
+font has it, and otherwise their first glyph, or the letters of the flag. A character
+that is both text and emoji is shown as Unicode has it: U+FE0E after it asks for text
+and U+FE0F for the emoji. One asked for as text that no other font has is drawn in
+colour. Bold, italic and the colour of the text do not change an emoji; faint makes it
+paler.
 
 Control+Shift with =+=, =-= and Backspace draws the text larger, smaller, and as it
 was at first. An outline font changes by a pixel, between 4 and 256. A bitmap font
@@ -94,13 +106,14 @@ command line overrides both.
  :bold-font "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf"
  :fallback-fonts '("Noto Sans Mono CJK JP" "/usr/share/fonts/unifont.otf")
  :system-fallback t
+ :emoji-font "Noto Color Emoji"
  :rows 40 :columns 120
  :profile :xterm
  :settings '(:scroll-on-key nil :scrollback-keys t))
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
-=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:rows=, =:columns=, =:backend=,
+=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=, =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
 =:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],

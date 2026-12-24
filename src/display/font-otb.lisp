@@ -18,6 +18,7 @@ directly, and INDEX says which font of that file it is. SIZE is its height in
 pixels, by which it was chosen. FACES is a plist of the fonts, some still DEFERRED,
 to draw :BOLD, :ITALIC and :BOLD-ITALIC text from, where there are any. FALLBACKS
 are asked in order for what the font lacks, and CHOICES remembers their answers.
+EMOJI is the font of coloured glyphs, still DEFERRED, or NIL.
 RECIPE is what the font was made from, to make it again in another size. STYLED
 holds the glyphs made of others: clusters, wide, struck twice or slanted."
   width
@@ -31,6 +32,7 @@ holds the glyphs made of others: clusters, wide, struck twice or slanted."
   (recipe nil)
   (faces nil)
   (fallbacks nil)
+  (emoji nil)
   (choices (make-hash-table :test 'equal))
   (styled (make-hash-table :test 'equal)))
 

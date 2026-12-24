@@ -335,7 +335,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
                            :cursor cursor :strike strike :overline overline
                            :underline-color underline-color)
     (checked-mask (renderer-atlas r) mask)
-    (checked-picture picture line-size)
+    (checked-picture picture)
     ;; Subtract new cell coverage from retained background strips. Pixels outside
     ;; the logical grid keep their previous remainder color, exactly as the CPU.
     (renderer-subtract-remainders

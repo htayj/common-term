@@ -62,11 +62,10 @@ under the ink of the text when the picture lies below it, and over everything ot
               ,(picture-over-form :rgb nil)
               ,@(subseq statements (1+ blend))))))))))
 
-(defun checked-picture (picture line-size)
+(defun checked-picture (picture)
   "PICTURE is NIL or (PIXELS WIDTH HEIGHT X Y BELOW-TEXT): octets of red, green, blue
 and alpha, and the pixel of the picture at the top left corner of the cell."
   (when picture
-    (unless (eq line-size :single) (error "A picture needs a line of single size"))
     (destructuring-bind (pixels width height x y below-text) picture
       (declare (ignore below-text))
       (unless (and (typep pixels '(simple-array (unsigned-byte 8) (*)))
@@ -165,9 +164,10 @@ so the tiles of a frame never outnumber its cells."
     (declare (ignore top bottom))
     (loop with picture = (getf cell :picture)
           for side below 2
-          for start = (* (+ column side) cell-width)
+          with drawn-width = (if (eq (getf cell :line-size) :single) cell-width (* 2 cell-width))
+          for start = (* (+ column side) drawn-width)
           collect (when (and (< side (getf cell :span)) (< start right)
-                             (< left (+ start cell-width)))
+                             (< left (+ start drawn-width)))
                     (funcall find-tile picture (+ (fourth picture) (* side cell-width)))))))
 
 (defun picture-layer-assign (layer positions cell-width limit)
