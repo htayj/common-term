@@ -10,10 +10,14 @@ Backends own transport, window handles and input translation.
 
 * Public operations
 - open-display &key backend display-name title columns rows font-path font-size
-  renderer returns a display. Backend :auto selects native Wayland when
+  font-faces fallback-fonts system-fallback shown-font-size renderer returns a display. Backend :auto selects native Wayland when
   available, otherwise X11. Renderer defaults to :auto: try hardware GPU, then
   CPU on clean initialization unavailability. :gpu requires hardware and :cpu
   selects CPU explicitly. Cleanup failures propagate even in :auto mode.
+- change-font-size display direction draws the font a size larger (:up), smaller (:down)
+  or as it was opened (:reset); change-font display &key font-path font-size font-faces
+  fallback-fonts system-fallback draws with another. The window keeps its size. Both
+  return the resize event of the new grid, and change-font-size NIL when nothing changed.
 - close-display display is idempotent; display-open-p display returns a boolean.
 - reopen-display display returns a new display with the saved configuration.
 - poll-events display &key timeout returns a list of events (timeout seconds).
@@ -79,7 +83,9 @@ it resizes renderer storage and the cell cache, marks full damage and returns a
 =resize-event= to include in the backend event list. The session must redraw
 its grid after a resize. Preserve no references to the old framebuffer.
 
-Use =font-width= and =font-height= for cell metrics. The shared renderer reads
+Use =font-width= and =font-height= for cell metrics. A font may draw from others, its
+faces and fallbacks, which are opened when a character first needs them; whatever
+draws it, a glyph is coverage of the cells of the first font. The shared renderer reads
 real OpenType bitmap glyphs from Terminus EBLC/EBDT tables and caches masks.
 Pass =:font-path= or set =COMTERM_FONT= to a Terminus OTB file, including for
 direct Lisp loads. A nonempty =COMTERM_FONT= takes precedence over =LISPTERM_FONT=;
