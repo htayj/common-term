@@ -399,7 +399,7 @@ charsets_native_main() {
         engine/nerimux/src/parser-osc-dispatch.lisp \
         engine/nerimux/src/parser-osc.lisp \
         engine/nerimux/src/emulator.lisp \
-        src/view.lisp src/session.lisp src/renderer.lisp src/window.lisp src/host.lisp \
+        src/view.lisp src/session.lisp src/search.lisp src/scrollbar.lisp src/renderer.lisp src/window.lisp src/host.lisp \
         src/pty/package.lisp \
         src/pty/ffi.lisp \
         src/pty/posix.lisp \
@@ -412,6 +412,7 @@ charsets_native_main() {
         src/display/keys.lisp \
         src/display/protocol.lisp \
         src/display/framebuffer.lisp \
+        src/display/scrollbar.lisp \
         src/display/x11-keyboard.lisp \
         src/display/x11.lisp \
         src/display/wayland-wire.lisp \

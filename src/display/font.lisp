@@ -8,45 +8,167 @@
          (or (ignore-errors (let ((size (parse-integer text))) (and (plusp size) size)))
              (error "COMTERM_FONT_SIZE must be a positive number of pixels, not ~S" text)))))
 
-(defun read-font-file (path size)
-  (if (equalp "otb" (pathname-type (pathname path)))
-      (read-otb path)
-      (read-freetype-font path size)))
+;;; Opening a font. A recipe holds what was asked for, with families already found,
+;;; so that the same font can be made in another size without looking again.
 
-(defun font-face (font path size)
-  "The font in the file PATH as a face of FONT: its glyphs are drawn in the cells
-of FONT and stand on its baseline, whatever its own measures."
-  (let ((face (read-font-file path size)))
+(defstruct font-recipe
+  "SIZE is the height asked for and OPENED-SIZE the one that gave. REGULAR is a
+FONT-SOURCE and FACES a plist of the LOOKUPs of the faces, of which those named in
+EAGER-FACES are opened at once. FALLBACKS are LOOKUPs, SYSTEM one of the fonts of
+the system or NIL, EMOJI that of the font of coloured glyphs or NIL, and ON-OPEN is called with each font opened later."
+  size opened-size regular faces eager-faces fallbacks system emoji on-open)
+
+(defun font-scalable-p (font)
+  (and (typep font 'freetype-font) (face-scalable-p (freetype-font-face font))))
+
+(defun read-font-source (source size &key (bytes-p t))
+  (let ((path (uiop:parse-native-namestring (font-source-path source))))
+    (if (equalp "otb" (pathname-type path))
+        (read-otb path)
+        (read-freetype-font path size :index (font-source-index source) :bytes-p bytes-p))))
+
+(defun open-font-source (source size &key another-size-p (bytes-p t))
+  "The font of SOURCE, SIZE pixels high or nearly. With ANOTHER-SIZE-P, a bitmap font
+of one size gives way to a font of SIZE that lies beside it."
+  (let* ((font (read-font-source source size :bytes-p bytes-p))
+         (sibling (when (and another-size-p (not (font-scalable-p font)) (/= size (font-size font)))
+                    (cdr (assoc size (sibling-fonts (font-source-path source) (font-size font)))))))
+    (cond (sibling
+           (close-font font)
+           (read-font-source (make-font-source sibling) size :bytes-p bytes-p))
+          (t font))))
+
+(defun close-font (font)
+  "Free what FONT and the fonts it draws from hold outside Lisp. It cannot draw after."
+  (flet ((close-deferred (deferred)
+           (let ((font (shiftf (deferred-font-font deferred) nil)))
+             (when font (close-font font)))))
+    (loop for (nil face) on (font-faces font) by #'cddr
+          do (if (deferred-font-p face) (close-deferred face) (close-font face)))
+    (dolist (fallback (font-fallbacks font))
+      (if (deferred-font-p fallback)
+          (close-deferred fallback)
+          (mapc #'close-deferred (mapcar #'cdr (system-fallback-entries fallback)))))
+    (when (font-emoji font) (close-deferred (font-emoji font)))
+    (typecase font
+      (emoji-font (close-emoji-font font))
+      (freetype-font (close-freetype-font font))
+      (fitted-font (close-font (fitted-font-inner font))))))
+
+(defun font-face (font source size another-size-p)
+  "The font of SOURCE as a face of FONT: its glyphs are drawn in the cells of FONT and
+stand on its baseline, whatever its own measures."
+  (let ((face (open-font-source source size :another-size-p another-size-p)))
     (setf (font-width face) (font-width font) (font-height face) (font-height font)
           (font-ascent face) (font-ascent font))
     face))
 
-(defun load-font (path size &key bold italic bold-italic)
-  "The font in the file PATH, or the configured one, SIZE pixels high, or as high
-as COMTERM_FONT_SIZE says, or 16. A Terminus OpenType bitmap font is read here;
-FreeType reads every other kind. BOLD, ITALIC and BOLD-ITALIC name the files of
-the faces to draw such text from; without one, the regular face is struck twice
-or slanted."
-  (let ((font (load-regular-font path size)))
-    (loop for (name file) on (list :bold bold :italic italic :bold-italic bold-italic)
-            by #'cddr
-          when file
+(defun build-font (recipe &optional another-size)
+  "The font of RECIPE, in the size it asks for or in ANOTHER-SIZE."
+  (let* ((another-size-p (and another-size t))
+         (size (or another-size (font-recipe-size recipe)))
+         (font (open-font-source (font-recipe-regular recipe) size :another-size-p another-size-p)))
+    (handler-bind ((error (lambda (condition) (declare (ignore condition)) (close-font font))))
+      (unless another-size-p (setf (font-recipe-opened-size recipe) (font-size font)))
+      (setf (font-recipe font) recipe)
+      (loop for (name lookup) on (font-recipe-faces recipe) by #'cddr
+            for finish = (lambda (source) (font-face font source size another-size-p))
             do (setf (getf (font-faces font) name)
-                     (font-face font file (or size (configured-font-size) 16))))
+                     (if (member name (font-recipe-eager-faces recipe))
+                         (funcall finish (lookup-value lookup))
+                         (make-deferred-font lookup finish))))
+      (flet ((fitted (source)
+               (fit-font (open-font-source source (font-size font)
+                                           :another-size-p another-size-p :bytes-p nil)
+                         font)))
+        (setf (font-fallbacks font)
+              (append (loop for lookup in (font-recipe-fallbacks recipe)
+                            collect (make-deferred-font lookup #'fitted))
+                      (when (font-recipe-system recipe)
+                        (list (make-system-fallback (font-recipe-system recipe) #'fitted))))))
+      (when (font-recipe-emoji recipe)
+        (setf (font-emoji font)
+              (make-deferred-font (font-recipe-emoji recipe)
+                                  (lambda (source) (open-emoji-font source font))))))
     font))
 
-(defun load-regular-font (path size)
-  (let ((size (or size (configured-font-size) 16))
-        (path (or path
-                  (let ((public (uiop/os:getenv "COMTERM_FONT")))
-                    (and public (plusp (length public)) public))
-                  (uiop/os:getenv "LISPTERM_FONT")
-                  (first
-                   (directory
-                    (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb"
-                            size)))
-                  (error "Set COMTERM_FONT (or LISPTERM_FONT) to a font file"))))
-    (read-font-file path size)))
+(defun default-font-name (size)
+  (or (loop for name in '("COMTERM_FONT" "LISPTERM_FONT")
+            for value = (uiop:getenv name)
+            when (plusp (length value)) return value)
+      (first (directory
+              (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb" size)))
+      (error "Set COMTERM_FONT (or LISPTERM_FONT) to a font file or family")))
+
+(defun load-font (name size &key bold italic bold-italic fallbacks system-fallback emoji-font on-open)
+  "The font NAME, a file or a family, or the configured one, SIZE pixels high, or as
+high as COMTERM_FONT_SIZE says, or 16. A Terminus OpenType bitmap font is read
+here; FreeType reads every other kind. BOLD, ITALIC and BOLD-ITALIC name the faces
+to draw such text from; without one, that of the family is used, or the regular face
+is struck twice or slanted. The list FALLBACKS names the fonts for characters this
+one lacks, and with SYSTEM-FALLBACK those of the system come after them. EMOJI-FONT names
+the one that draws emoji in colour, which with SYSTEM-FALLBACK the system has. None of
+these is opened before a character needs it; ON-OPEN is called with each that is."
+  (let ((size (or size (configured-font-size) 16)))
+    (multiple-value-bind (regular family) (locate-font (or name (default-font-name size)) size)
+      (flet ((named (name)
+               (make-lookup (format nil "the font ~A" name) (lambda () (locate-font name size))))
+             (of-family (bold-p italic-p)
+               (make-lookup (format nil "the~:[~; bold~]~:[~; italic~] face of ~A"
+                                    bold-p italic-p family)
+                            (lambda () (find-family-face family size regular bold-p italic-p)))))
+        (let ((eager '()))
+          (build-font
+           (make-font-recipe
+            :size size :regular regular
+            :faces (loop for (face name bold-p italic-p)
+                           in `((:bold ,bold t nil) (:italic ,italic nil t)
+                                (:bold-italic ,bold-italic t t))
+                         when name
+                           do (push face eager)
+                           and append (list face (found-lookup (locate-font name size)))
+                         else when family append (list face (of-family bold-p italic-p)))
+            :eager-faces eager
+            :fallbacks (mapcar #'named (if (listp fallbacks) fallbacks (list fallbacks)))
+            :system (when system-fallback
+                      (make-lookup "the fonts of the system" (lambda () (system-fonts size))))
+            :emoji (cond (emoji-font (named emoji-font))
+                         (system-fallback
+                          (make-lookup "the emoji font of the system"
+                                       (lambda () (system-emoji-font size)))))
+            :on-open on-open)))))))
+
+;;; Other sizes.
+
+(defparameter *smallest-font-size* 4)
+(defparameter *largest-font-size* 256)
+
+(defun resized-font (font size)
+  "FONT made again SIZE pixels high. In its first size it is what it was at first."
+  (let ((recipe (font-recipe font)))
+    (build-font recipe (unless (eql size (font-recipe-opened-size recipe)) size))))
+
+(defun font-sizes (font)
+  "The sizes a bitmap font comes in, those in its file or those of the files beside it."
+  (let ((strikes (when (typep font 'freetype-font)
+                   (face-strike-sizes (freetype-font-face font)))))
+    (if (rest strikes)
+        (sort (remove-duplicates strikes) #'<)
+        (mapcar #'car (sibling-fonts (font-path font) (font-size font))))))
+
+(defun next-font-size (font direction)
+  "The size after that of FONT, :UP or :DOWN, or its first with :RESET, or NIL when
+that is the one it has or there is none."
+  (let ((size (font-size font)))
+    (ecase direction
+      (:reset (let ((first (font-recipe-opened-size (font-recipe font))))
+                (unless (= first size) first)))
+      (:up (if (font-scalable-p font)
+               (when (< size *largest-font-size*) (1+ size))
+               (find-if (lambda (other) (> other size)) (font-sizes font))))
+      (:down (if (font-scalable-p font)
+                 (when (> size *smallest-font-size*) (1- size))
+                 (find-if (lambda (other) (< other size)) (font-sizes font) :from-end t))))))
 
 (defvar *loaded-font-sequence* 0
   "Process-local number of the last loaded-font evidence record attempted.")
@@ -85,8 +207,8 @@ or nil when unset or on any error."
                  (base (uiop:ensure-directory-pathname
                         (uiop:parse-native-namestring directory)))
                  (name (format nil "load-~d" n))
-                 (bytes (font-bytes font))
-                 (path (font-path font)))
+                 (path (font-path font))
+                 (bytes (or (font-bytes font) (read-octets path))))
             (let ((s (create-loaded-font-file
                       (make-pathname :name name :type "octets" :defaults base)
                       '(unsigned-byte 8))))
@@ -103,13 +225,16 @@ or nil when unset or on any error."
 
 (defun glyph-bitmap (font char &optional (span 1))
   "The dots of CHAR in SPAN cells of FONT side by side, by rows: bits, or octets of
-coverage from a font that is drawn antialiased."
+coverage from a font that is drawn antialiased. A fallback draws what FONT lacks."
   (let ((key (if (= span 1) char (- -1 (char-code char)))))
     (or (gethash key (font-cache font))
         (setf (gethash key (font-cache font))
-              (etypecase font
-                (bitmap-font (otb-glyph font char span))
-                (freetype-font (freetype-glyph font char span)))))))
+              (let ((drawn-by (drawing-font font (list char))))
+                (cond ((not (eq drawn-by font)) (glyph-bitmap drawn-by char span))
+                      (t (etypecase font
+                           (bitmap-font (otb-glyph font char span))
+                           (freetype-font (freetype-glyph font char span))
+                           (fitted-font (fitted-glyph font char span))))))))))
 
 (defun coverage (glyph index)
   "How much of pixel INDEX of GLYPH is ink, from 0 to 255."
@@ -119,22 +244,68 @@ coverage from a font that is drawn antialiased."
 (defun font-draws-p (font char)
   (etypecase font
     (bitmap-font (plusp (font-glyph-index font (char-code char))))
-    (freetype-font (freetype-draws-p font char))))
+    (freetype-font (freetype-draws-p font char))
+    (fitted-font (font-draws-p (fitted-font-inner font) char))))
 
 (defun mark-p (char)
   "Whether CHAR is drawn over the character before it."
   (member (sb-unicode:general-category char) '(:mn :me)))
 
+(defun cluster-text (draws-p char combining)
+  "The characters of a cluster, the first composed with its marks where DRAWS-P is
+true of the result."
+  (let* ((text (coerce (cons char combining) 'string))
+         (composed (sb-unicode:normalize-string text :nfc)))
+    (if (funcall draws-p (char composed 0)) composed text)))
+
 (defun cluster-characters (font char combining)
   "The characters of a cluster that FONT can show in one cell: the first, composed
 with its marks where the font has the result, and then the marks to strike over it.
 Joined letters and pictographs need shapes a character bitmap font does not have."
-  (let* ((text (coerce (cons char combining) 'string))
-         (composed (sb-unicode:normalize-string text :nfc))
-         (shown (if (font-draws-p font (char composed 0)) composed text)))
+  (let ((shown (cluster-text (lambda (char) (font-draws-p font char)) char combining)))
     (cons (char shown 0)
           (loop for mark across (subseq shown 1)
                 when (and (mark-p mark) (font-draws-p font mark)) collect mark))))
+
+(defun chosen-font (font key suits-p)
+  "FONT if it suits, or else the first of its fallbacks that does, or NIL, as SUITS-P
+says of a predicate of the characters a font draws. The answer is kept under KEY."
+  (multiple-value-bind (choice found-p) (gethash key (font-choices font))
+    (if found-p
+        choice
+        (progn
+          (when (> (hash-table-count (font-choices font)) 65536) (clrhash (font-choices font)))
+          (setf (gethash key (font-choices font))
+                (if (funcall suits-p (lambda (char) (font-draws-p font char)))
+                    font
+                    (find-fallback font suits-p (font-recipe-on-open (font-recipe font)))))))))
+
+(defun drawing-font (font characters)
+  "The font to draw CHARACTERS together from: FONT, a fallback that has them all, or
+FONT again when none does."
+  (or (and (font-fallbacks font)
+           (chosen-font font characters
+                        (lambda (draws-p)
+                          (every (lambda (char) (or (inkless-p char) (funcall draws-p char)))
+                                 characters))))
+      font))
+
+(defun cluster-font (font char combining)
+  "The font to draw a cluster from: the first with its character and all its marks, or
+the first with its character."
+  (flet ((suits (marks-p)
+           (lambda (draws-p)
+             (let ((shown (cluster-text draws-p char combining)))
+               (and (or (inkless-p (char shown 0)) (funcall draws-p (char shown 0)))
+                    (or (not marks-p)
+                        (loop for mark across (subseq shown 1)
+                              always (or (not (mark-p mark)) (inkless-p mark)
+                                         (funcall draws-p mark)))))))))
+    (if (font-fallbacks font)
+        (or (chosen-font font (list* :whole char (copy-list combining)) (suits t))
+            (chosen-font font (list* :first char (copy-list combining)) (suits nil))
+            font)
+        font)))
 
 (defun overstrike (font characters &optional (span 1))
   (let ((glyphs (mapcar (lambda (char) (glyph-bitmap font char span)) characters)))
@@ -172,11 +343,23 @@ thin line cannot fall between two samples."
                                           do (setf bits (+ (* 2 bits) (aref glyph row column)))
                                           finally (return bits)))))))))
 
+(defun named-face (font name)
+  "The face NAME of FONT, or NIL. One that its family has is opened now."
+  (let ((face (getf (font-faces font) name)))
+    (if (deferred-font-p face)
+        (open-deferred-font face (font-recipe-on-open (font-recipe font)))
+        face)))
+
+(defun font-emoji-font (font)
+  "The font of the coloured glyphs of FONT, opened now if need be, or NIL."
+  (let ((emoji (font-emoji font)))
+    (when emoji (open-deferred-font emoji (font-recipe-on-open (font-recipe font))))))
+
 (defun glyph-face (font characters bold italic)
   "The face of FONT that draws CHARACTERS when BOLD or ITALIC, and whether their
 dots have still to be struck twice and to be slanted to look so."
   (flet ((face (name)
-           (let ((face (getf (font-faces font) name)))
+           (let ((face (named-face font name)))
              (and face (every (lambda (char) (font-draws-p face char)) characters) face))))
     (let ((both (and bold italic (face :bold-italic)))
           (heavy (and bold (face :bold)))
@@ -184,7 +367,7 @@ dots have still to be struck twice and to be slanted to look so."
       (cond (both (values both nil nil))
             (heavy (values heavy nil italic))
             (leaning (values leaning bold nil))
-            (t (values font bold italic))))))
+            (t (values (drawing-font font characters) bold italic))))))
 
 (defun struck-twice (glyph width)
   "GLYPH, in rows of WIDTH dots, with each dot repeated one place to its right."
@@ -247,7 +430,8 @@ weight and slant, and a string that names them among cells of that width and sty
          (span (max 1 (cell-width cell)))
          (bold (and (cell-bold cell) t)) (italic (and (cell-italic cell) t))
          (characters (cond (glyph nil)
-                           (combining (cluster-characters font char combining))
+                           (combining (cluster-characters (cluster-font font char combining)
+                                                          char combining))
                            (t (list char))))
          (name (if glyph (soft-glyph-key glyph) (coerce characters 'string))))
     (values

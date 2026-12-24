@@ -106,7 +106,7 @@ background: first row, last row, first column, last column, or NIL without any."
   (loop for small in one for large in three for limit in (list ch ch cw cw)
         do (assert (<= (abs (- large (* 3 small))) 4))
            (assert (< -1 large (* 3 limit))))
-  (assert (outline-font-p font))
+  (assert (font-scalable-p font))
   (assert (find-if (lambda (pixel)
                      (not (member (logand pixel #xffffff)
                                   (list *default-foreground* *default-background*))))

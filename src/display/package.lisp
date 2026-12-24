@@ -1,7 +1,7 @@
 (defpackage #:lispterm.display
  (:use #:cl) (:nicknames #:ltd #:common-term.display)
  (:export #:open-display #:close-display #:reopen-display #:display-open-p #:poll-events
- #:draw-cells #:draw-frame #:set-cursor #:present #:set-title #:display-metrics
+ #:draw-cells #:draw-frame #:scrollbar-thumb #:scrollbar-width #:set-cursor #:present #:set-title #:display-metrics
  #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline #:cell-underline-color #:cell-italic #:cell-faint #:cell-strike #:cell-overline #:cell-conceal #:cell-combining #:cell-glyph #:cell-image #:cell-block
  #:make-cell-image #:cell-image-p #:cell-image-pixels #:cell-image-width #:cell-image-height #:cell-image-x #:cell-image-y #:cell-image-below-text
  #:palette-color #:paint-margins #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-shifted-key #:key-event-base-key #:key-event-action #:key-event-bytes #:key-modifier
@@ -15,7 +15,7 @@
  #:backend-open #:backend-close #:backend-poll #:backend-blit #:backend-set-title #:backend-metrics
  #:set-icon-name #:backend-set-icon-name #:display-iconified-p
   #:configure-authoritative-p
- #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
+ #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:font-size #:change-font #:change-font-size #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
  #:display-window-class
  #:display-renderer-request #:display-renderer-kind #:display-renderer-fallback-reason
  #:synchronize-display-renderer #:renderer-unavailable

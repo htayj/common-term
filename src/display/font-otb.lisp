@@ -12,17 +12,28 @@
       n))
 
 (defstruct font
-  "What every kind of font has. BYTES are the octets of its file and PATH the
-namestring it was read from, or NIL for a font built directly. FACES is a plist of
-the fonts to draw :BOLD, :ITALIC and :BOLD-ITALIC text from, where there are any.
-STYLED holds the glyphs made of others: clusters, wide, struck twice or slanted."
+  "What every kind of font has. BYTES are the octets of its file, or NIL when they
+were not kept, PATH the namestring it was read from, or NIL for a font built
+directly, and INDEX says which font of that file it is. SIZE is its height in
+pixels, by which it was chosen. FACES is a plist of the fonts, some still DEFERRED,
+to draw :BOLD, :ITALIC and :BOLD-ITALIC text from, where there are any. FALLBACKS
+are asked in order for what the font lacks, and CHOICES remembers their answers.
+EMOJI is the font of coloured glyphs, still DEFERRED, or NIL.
+RECIPE is what the font was made from, to make it again in another size. STYLED
+holds the glyphs made of others: clusters, wide, struck twice or slanted."
   width
   height
   ascent
   bytes
   (cache (make-hash-table))
   (path nil)
+  (index 0)
+  (size nil)
+  (recipe nil)
   (faces nil)
+  (fallbacks nil)
+  (emoji nil)
+  (choices (make-hash-table :test 'equal))
   (styled (make-hash-table :test 'equal)))
 
 (defstruct (bitmap-font (:include font))
@@ -51,7 +62,8 @@ STYLED holds the glyphs made of others: clusters, wide, struck twice or slanted.
         (let* ((p (+ cm 4 (* i 8))) (o (+ cm (be32 v (+ p 4)))))
           (when (= 4 (be16 v o)) (setf cmap o))))
       (unless cmap (error "Font requires a format 4 Unicode cmap"))
-      (make-bitmap-font :bytes v :width (aref v (+ s 18)) :height (aref v (+ s 45)) :ascent
+      (make-bitmap-font :bytes v :width (aref v (+ s 18)) :height (aref v (+ s 45))
+       :size (aref v (+ s 45)) :ascent
        (signed8 (aref v (+ s 16))) :cmap-offset cmap :eblc b :ebdt (gethash "EBDT" tables)
        :path (and path (namestring path))))))
 

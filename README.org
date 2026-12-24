@@ -37,19 +37,50 @@ the window. The pinned runtime includes Terminus OTB and libxkbcommon. See
 [[file:docs/packaging.org][packaging]] for overrides and the installed Autolith dependency closure.
 
 * Fonts
-=--font FILE= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
-and =COMTERM_FONT_SIZE= do the same from the environment. The default is
+=--font FONT= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
+and =COMTERM_FONT_SIZE= do the same from the environment. A font, here and below,
+is a file or the name of a family that fontconfig knows, as ="DejaVu Sans Mono"=. A
+name with a slash, or of a file that exists, is a file. The default is
 Terminus at 16 pixels. FreeType reads every file but a Terminus =.otb=: outline
 fonts (TrueType, OpenType/CFF), drawn antialiased at the size asked for, and
 bitmap fonts such as PCF, shown at the size they have nearest to it. The cell is
 as wide as the font's digits, so use a monospaced font. A double-width character
 is drawn across both its cells when the font has a glyph that wide.
 
-=--bold-font FILE=, =--italic-font FILE= and =--bold-italic-font FILE= name the
-files of those faces. A face is drawn in the cells of the regular font, on its
-baseline. Without one, and for a character the face lacks, bold is the regular
+=--bold-font FONT=, =--italic-font FONT= and =--bold-italic-font FONT= name those
+faces. A font named by its family uses the faces of the family by itself; one named
+by its file has only those you name. A face is drawn in the cells of the regular
+font, on its baseline. Without one, and for a character the face lacks, bold is the regular
 face struck twice, one pixel apart, and italic is it slanted; the lines and
 blocks of boxes are never slanted.
+
+=--fallback-font FONT=, which may be repeated, names a font for the characters the
+first one lacks. They are tried in the order given, and each is opened only when a
+character needs it. A fallback is drawn in the cells of the first font, on its
+baseline, and smaller where a glyph would not fit; its bold and italic are always
+struck twice and slanted. With =--system-fallback=, the fonts fontconfig knows are
+tried last. That is off by default: without it no font is used that you did not name.
+
+=--emoji-font FONT= names the font that draws emoji in colour. Its glyphs may be
+bitmaps, as in Noto Color Emoji, or the plain coloured layers of COLR version 0; COLR
+version 1 and SVG are not drawn, and a font that has only those is reported and not
+used. Without the option there is no emoji font, except that =--system-fallback= uses
+the one fontconfig prefers for the family =emoji=, if it is in colour. The font is
+opened by the first emoji. A glyph is made as large as fits in its cells. Sequences
+(skin tones, families and other joined emoji, flags, keycaps) are one glyph where the
+font has it, and otherwise their first glyph, or the letters of the flag. A character
+that is both text and emoji is shown as Unicode has it: U+FE0E after it asks for text
+and U+FE0F for the emoji. One asked for as text that no other font has is drawn in
+colour. Bold, italic and the colour of the text do not change an emoji; faint makes it
+paler.
+
+Control+Shift with =+=, =-= and Backspace draws the text larger, smaller, and as it
+was at first. An outline font changes by a pixel, between 4 and 256. A bitmap font
+goes to the next size in its file, or to that of a file beside it whose name differs
+only in the size, as =ter-u16n.otb= and =ter-u18n.otb=. The window keeps its size and
+the grid changes to fill it, as when you resize the window, and programs are told. A
+size that would put more than 500 columns or 300 rows in the window is not used.
+Control+Shift+- is the key that Emacs sees as =C-_=; bind it to =nil= to have it back.
 
 * Renditions
 Besides bold, inverse and blink, a cell shows italic (SGR 3), faint (SGR 2: the
@@ -102,19 +133,21 @@ command line overrides both.
 
 #+begin_src lisp
 (common-term:configure
- :font "/usr/share/fonts/dejavu/DejaVuSansMono.ttf" :font-size 18
+ :font "DejaVu Sans Mono" :font-size 18
  :bold-font "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf"
- :italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-Oblique.ttf"
- :bold-italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-BoldOblique.ttf"
+ :fallback-fonts '("Noto Sans Mono CJK JP" "/usr/share/fonts/unifont.otf")
+ :system-fallback t
+ :emoji-font "Noto Color Emoji"
  :rows 40 :columns 120
  :profile :xterm
  :settings '(:scroll-on-key nil :scrollback-keys t))
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
-=:bold-italic-font=, =:rows=, =:columns=, =:backend=,
+=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=, =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
+=:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],
 =:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
 the shell's =TERM= name common-term's own terminfo entry, where the default is
 =xterm-256color=; a remote host then needs the entry too. An error in a file is
@@ -122,9 +155,12 @@ reported and the rest of that file skipped. =--no-init=, or a nonempty =COMTERM_
 neither file.
 
 Ctrl+Shift+F5, or the signal =SIGUSR1=, has the open windows read both files again.
-Colours, key bindings and profile settings change at once, but =:terminal-id= and
+Colours, key bindings, the scrollbar and profile settings change at once, but =:terminal-id= and
 =:operating-level= stay as they were, and settings that say how the terminal starts
-count from its next reset. The font and the window options are for new windows.
+count from its next reset. If the font options changed, the window draws with the new
+font in the size they give, and keeps its own size; if not, a size chosen with the
+keys stays. A font that cannot be used leaves the old one. The window options are for
+new windows.
 What the command line set stays, and an error in either file leaves everything as it
 was.
 
@@ -192,6 +228,41 @@ those invert the text. The built-in themes are =default=, =solarized-dark=,
 them all. The sequences that reset colours (OSC 104, 110, 111 and 112) return to the
 configured ones.
 
+=(common-term:configure :scrollbar t)= shows a thin scrollbar over the right edge of
+the last column while there is a scrollback. It takes no room from the text, so
+programs see the same window size. Drag it with the left button, or press beside it
+to go there; an application that tracks the mouse gets those clicks instead, unless
+Shift is held.
+
+* Searching
+Ctrl+Shift+F opens a prompt over the bottom row and finds what you type in the
+scrollback and on the screen, the newest match above the bottom of the view first.
+Every match is marked and the one shown has a colour of its own; the prompt says which
+of how many it is, counted from the newest. Case matters only when the pattern has an
+upper case letter. Lines that wrap are searched as one, and an accented letter is found
+however it is composed. Nothing you type there is sent to the application, and output
+does not move the view meanwhile. While the match shown is on the last line of the
+screen, the prompt is over the top row.
+
+| Key in the prompt                 | Effect                                            |
+|-----------------------------------+---------------------------------------------------|
+| Return or Up                      | go to the next match, further back                |
+| =S-Return= or Down                  | go to the previous match, further forward         |
+| =C-Return=                          | leave, staying at the match, in selection mode    |
+| Escape                            | leave, and return to where the view was           |
+| Backspace, =C-u=                    | delete a character, or all of them                |
+| =M-r=                               | take the pattern as a regular expression, or not  |
+
+Both directions go round at the ends. The usual keys copy the match and paste into the
+pattern. After =C-Return= the match is selected in [[*Keys][selection mode]], where =n= and =N= go on
+to the next and the previous match and =y= copies it. A search opened from selection
+mode, there also with =/=, goes back to it with Return, as in vi.
+
+Regular expressions are those of Perl, by [[https://edicl.github.io/cl-ppcre/][CL-PPCRE]]. =(common-term:configure
+:search-regexp t)= starts every search with them. One that takes longer than half a
+second, or as much more as there are more than 10000 lines, is given up, and the prompt
+says so.
+
 * Pictures
 Programs can show pictures in three ways: Sixel, the kitty graphics protocol (raw
 pixels or PNG, plain or zlib-compressed) and the inline images of iTerm2
@@ -246,7 +317,11 @@ count either way.
 | =:paste= the clipboard                                | =C-S-v=             |
 | =:paste-primary=                                      | =S-Insert=          |
 | =:selection-mode=                                     | =C-S-Space=         |
+| =:search= the scrollback, or go to the next match     | =C-S-f=             |
 | =:scroll-half-page-up=, =:scroll-half-page-down=        | =S-Prior=, =S-Next= |
+| =:font-size-up=                                       | =C-+=, =C-==, =C-Kp-Add= |
+| =:font-size-down=                                     | =C--=, =C-Kp-Minus=     |
+| =:font-size-reset=                                    | =C-0=               |
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
@@ -265,6 +340,8 @@ the application gets no keys. Output does not scroll the view meanwhile.
 | =0 $=, Home and End               | go to the start or end of the line             |
 | =g G=                             | go to the oldest or newest line                |
 | =v= or Space, =V=, =C-v=            | select characters, lines or a rectangle, or stop |
+| =/=                               | search, see [[*Searching][Searching]]                         |
+| =n N=                             | select the next or previous match of the last search |
 | =y= or Return                     | copy the selection to the clipboard and leave  |
 | =q=, Escape or =C-S-Space=        | leave                                          |
 

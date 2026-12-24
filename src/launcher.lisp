@@ -7,23 +7,29 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
+                    fallback-fonts system-fallback emoji-font
                     rows columns backend renderer title window-class
                     profile settings keys term theme foreground background cursor-color
-                    selection-foreground selection-background palette)
+                    selection-foreground selection-background palette
+                    scrollbar search-regexp)
   "Set what a window opens with unless the command line says otherwise. FONT is
-the path of a font file and FONT-SIZE its height in pixels. BOLD-FONT,
-ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. PROFILE names a
+a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FONT,
+ITALIC-FONT and BOLD-ITALIC-FONT are those faces, which a family has by itself.
+FALLBACK-FONTS lists the fonts to try in order for a character FONT lacks, and with
+SYSTEM-FALLBACK those fontconfig knows come after them. EMOJI-FONT draws emoji in
+colour; with SYSTEM-FALLBACK the system's does unless one is named. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
 as \"common-term\". THEME names a theme, and FOREGROUND, BACKGROUND, CURSOR-COLOR,
 SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of up
 to 256, that replace the theme's. Later calls add to earlier ones, but one with a
-THEME forgets the colours of those."
+THEME forgets the colours of those. SCROLLBAR is true to show a scrollbar, and
+SEARCH-REGEXP to have searches begin as regular expressions."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   rows columns backend renderer title window-class profile term
+                   fallback-fonts system-fallback emoji-font rows columns backend renderer title window-class profile term
                    theme foreground background cursor-color selection-foreground
-                   selection-background palette))
+                   selection-background palette scrollbar search-regexp))
   (when (member :theme options)
     (dolist (name *color-options*) (remf *configuration* name)))
   (loop for (name value) on options by #'cddr
@@ -74,7 +80,8 @@ whether there was none."
 (defun launcher-options (arguments)
   (let ((options (list :backend :auto :renderer :auto :rows 30 :columns 100
                        :window-class "common-term"))
-        (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '()))
+        (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '())
+        (fallback-fonts '()))
     (loop for (name value) on *configuration* by #'cddr
           unless (member name (list* :profile :settings :term :theme *color-options*))
             do (setf (getf options name) value))
@@ -121,6 +128,10 @@ whether there was none."
            (setf (getf options :italic-font) (value argument)))
           ((string= argument "--bold-italic-font")
            (setf (getf options :bold-italic-font) (value argument)))
+          ((string= argument "--fallback-font") (push (value argument) fallback-fonts))
+          ((string= argument "--system-fallback") (setf (getf options :system-fallback) t))
+          ((string= argument "--emoji-font")
+           (setf (getf options :emoji-font) (value argument)))
           ((string= argument "--font-size")
            (setf (getf options :font-size) (positive argument)))
           ((string= argument "--no-init"))
@@ -135,10 +146,11 @@ whether there was none."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--bold-font FILE] [--italic-font FILE] [--bold-italic-font FILE]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --bold-font, --italic-font and --bold-italic-font~%name the files of those faces; without one the regular face is struck twice or~%slanted. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))
+    (when fallback-fonts (setf (getf options :fallback-fonts) (reverse fallback-fonts)))
     (when (configured-profile-p profile-name profile-overrides)
       (let ((settings (copy-list (getf *configuration* :settings))))
         (loop for (name text) in (reverse profile-overrides)
@@ -150,6 +162,22 @@ whether there was none."
                      (or profile-name (getf *configuration* :profile) :default)
                      settings))))
     (values options autolith-p argv)))
+
+(defvar *command-line* '() "The arguments this program was started with.")
+
+(defun follow-font-configuration (host settings)
+  "A function of *SETTINGS-HOOKS*: draw the window of HOST with the font configured
+now, or with that of the command line, which still has the last word."
+  (declare (ignore settings))
+  ;; What is wrong with the other options was reported when the files were read.
+  (let ((options (let ((*error-output* (make-broadcast-stream)))
+                   (launcher-options *command-line*))))
+    (handler-bind ((error (lambda (condition)
+                            (format *error-output* "common-term: the font stays as it was: ~A~%"
+                                    condition))))
+      (window-change-font host options))))
+
+(pushnew 'follow-font-configuration *settings-hooks*)
 
 (defun export-terminal-name ()
   "Name the configured terminfo entry, or the default one, in TERM. A configured
@@ -173,7 +201,9 @@ still have the last word. An error in a file leaves everything as it was."
             (let ((options (launcher-options arguments)))
               (values *configuration* *key-bindings* *user-themes*
                       (list :profile (getf options :profile :default)
-                            :colors (getf options :colors))))))
+                            :colors (getf options :colors)
+                            :scrollbar (getf options :scrollbar)
+                            :search-regexp (getf options :search-regexp))))))
       (when settings
         (setf *configuration* configuration *key-bindings* bindings *user-themes* themes)
         settings))))
@@ -293,6 +323,7 @@ The shell ends this process with status 1 after a display or close error."
               (plusp (length (uiop:getenv "COMTERM_NO_INIT"))))
     (load-configuration)
     (setf *reload-function* (configuration-reader arguments)))
+  (setf *command-line* arguments)
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
     (unless (eq argv :help)
       (if autolith-p

@@ -16,7 +16,8 @@ the cell's column and row in it, or NIL), cell-foreground, cell-background, cell
 cell-inverse-p, cell-underline-p, cell-italic-p, cell-faint-p, cell-concealed-p,
 cell-strikethrough-p, cell-overline-p, cell-underline-style (NIL, :single, :double,
 :curly, :dotted or :dashed) and cell-underline-color. Colours are NIL defaults or RGB integers.
-dirty-p screen and clear-damage screen. Adapter exposes engine cells read-only;
+text-line screen number and text-lines screen number give the lines of the scrollback
+and the grid, the second all of them from a number on. dirty-p screen and clear-damage screen. Adapter exposes engine cells read-only;
 renderers copy the values into display cells. No backend objects enter engine.
 
 * Reproducible foundation tests

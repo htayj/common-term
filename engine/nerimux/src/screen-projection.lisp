@@ -72,6 +72,20 @@
                               (gethash row (screen-line-sizes screen))
                               (%line-wrapped-p screen row))))))
 
+(defun screen-text-lines (screen first)
+  "The TEXT-LINEs from the one numbered FIRST on, oldest first, in time proportional
+   to their number."
+  (let* ((top (screen-top-line screen))
+         (first (max first (screen-first-line screen)))
+         (lines (loop for line from (max first top) below (+ top (screen-height screen))
+                      collect (screen-text-line screen line))))
+    (loop repeat (- top first)
+          for cells in (screen-scrollback screen)
+          for size in (screen-scrollback-sizes screen)
+          for wrapped-p in (screen-scrollback-wrapped screen)
+          do (push (%make-text-line cells size wrapped-p) lines))
+    lines))
+
 (defun text-line-cell (line column)
   "The cell at COLUMN, blank beyond the width LINE was written at."
   (if (< column (length (text-line-cells line)))

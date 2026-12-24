@@ -1,0 +1,5 @@
+(load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
+(asdf:load-system "lispterm")
+(load (merge-pathnames "view-tests.lisp" *load-truename*))
+(load (merge-pathnames "search-tests.lisp" *load-truename*))
+(lispterm.search.tests:run-tests)

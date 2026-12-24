@@ -5,7 +5,7 @@
            #:word-conjunct-class #:word-flag-p #:class-case
            #:+break-classes+ #:+conjunct-classes+
            #:+pictographic+ #:+variation-base+ #:+emoji-modifier+
-           #:+emoji-modifier-base+ #:+spacing-mark+ #:+virama+ #:+consonant+))
+           #:+emoji-modifier-base+ #:+emoji-presentation+ #:+spacing-mark+ #:+virama+ #:+consonant+))
 (in-package #:lispterm.engine.unicode)
 
 ;;; Each code point has one 16-bit property word.  The generator writes these
@@ -33,3 +33,4 @@
 (defconstant +spacing-mark+ #x1000)
 (defconstant +virama+ #x2000 "Virama or Invisible_Stacker.")
 (defconstant +consonant+ #x4000)
+(defconstant +emoji-presentation+ #x8000)

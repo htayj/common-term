@@ -8,7 +8,7 @@
 (defun scaled-length (length factor)
   (floor (+ (* length factor) 1/2)))
 
-(defun resampled (glyph width height new-width new-height)
+(defun resized-dots (glyph width height new-width new-height)
   "The coverage GLYPH, WIDTH by HEIGHT, as octets NEW-WIDTH by NEW-HEIGHT. Every new
 pixel takes the most ink of the old ones it covers, so that whole multiples repeat
 each dot and a thin line survives shrinking."
@@ -25,44 +25,27 @@ each dot and a thin line survives shrinking."
                           maximize (loop for column from left below right
                                          maximize (coverage glyph (+ column (* row width)))))))))))))
 
-(defun outline-font-p (font)
-  "Whether FreeType can draw FONT at any size."
-  (and (freetype-font-p font)
-       (logtest +ft-face-scalable+ (face-flags (freetype-font-face font)))))
-
 (defun outline-glyph (font char width height factor)
   "The coverage of CHAR drawn at FACTOR times the size of FONT, in WIDTH by HEIGHT
 pixels with the baseline as much lower."
-  (let ((out (make-array (* width height) :element-type '(unsigned-byte 8) :initial-element 0))
-        (face (freetype-font-face font))
-        (size (freetype-font-size font)))
+  (let ((out (blank-coverage width height))
+        (face (freetype-font-face font)))
     (unwind-protect
-         (when (and (zerop (%ft-set-pixel-sizes face 0 (max 1 (scaled-length size factor))))
+         (when (and (zerop (%ft-set-pixel-sizes face 0 (max 1 (scaled-length (font-size font) factor))))
                     (load-face-glyph face (char-code char)))
-           (let* ((slot (face-slot face)) (buffer (slot-buffer slot)) (pitch (slot-pitch slot))
-                  (mode (slot-pixel-mode slot)) (left (slot-left slot))
-                  (top (- (scaled-length (font-ascent font) factor) (slot-top slot))))
-             (when (member mode '(1 2))
-               (dotimes (y (slot-rows slot))
-                 (dotimes (x (slot-width slot))
-                   (let ((dx (+ left x)) (dy (+ top y)))
-                     (when (and (< -1 dx width) (< -1 dy height))
-                       (setf (aref out (+ dx (* dy width)))
-                             (if (= mode 1)
-                                 (if (logbitp (- 7 (mod x 8))
-                                              (cffi:mem-ref buffer :unsigned-char
-                                                            (+ (* y pitch) (floor x 8))))
-                                     255 0)
-                                 (cffi:mem-ref buffer :unsigned-char (+ (* y pitch) x)))))))))))
-      (%ft-set-pixel-sizes face 0 size))
+           (let ((slot (face-slot face)))
+             (draw-slot slot out width height (slot-left slot)
+                        (- (scaled-length (font-ascent font) factor) (slot-top slot)))))
+      (%ft-set-pixel-sizes face 0 (font-size font)))
     out))
 
 (defun scaled-glyph (font char span factor width height)
-  "The coverage of CHAR, SPAN cells wide, at FACTOR times its size: an outline is
-drawn at that size and a bitmap has its dots resized."
-  (if (outline-font-p font)
+  "The coverage of CHAR, SPAN cells wide, at FACTOR times its size: an outline of
+FONT itself is drawn at that size, and a bitmap or what a fallback draws has its
+dots resized."
+  (if (and (font-scalable-p font) (eq font (drawing-font font (list char))))
       (outline-glyph font char width height factor)
-      (resampled (glyph-bitmap font char span) (* span (font-width font)) (font-height font)
+      (resized-dots (glyph-bitmap font char span) (* span (font-width font)) (font-height font)
                  width height)))
 
 (defun scaled-cluster (font text span factor width height bold italic)

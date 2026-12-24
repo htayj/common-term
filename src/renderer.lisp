@@ -34,8 +34,8 @@
                    (first-row-p (or (null block) (zerop (ninth block))))
                    (last-row-p (or (null block) (= (ninth block) (1- (second block))))))
               (setf (aref grid row column)
-                    (ltd:make-cell :char (lispterm.engine:cell-character cell)
-                      :combining (lispterm.engine:cell-combining cell)
+                    (ltd:make-cell :char (if block #\Space (lispterm.engine:cell-character cell))
+                      :combining (unless block (lispterm.engine:cell-combining cell))
                       :glyph (lispterm.engine:cell-glyph cell)
                       ;; A picture would hide the inversion, so highlighted cells show none.
                       :image (unless highlighted (screen-cell-image cell))
@@ -87,7 +87,7 @@
             thereis (line-blink-p screen (shown-line screen offset row)))
       (screen-visible-blink-p screen)))
 
-(defstruct frame grid cursor reverse-screen blink appearance)
+(defstruct frame grid cursor reverse-screen blink appearance scrollbar)
 
 (defun screen-cursor-state (screen &optional (offset 0))
   "Where and how to draw the cursor. Scrolling back by OFFSET moves it down, and off
@@ -125,14 +125,18 @@ the window in the end."
     grid))
 
 (defun view-grid (session)
-  (let ((view (session-view session)) (screen (session-screen session)))
-    (color-highlight
-     session
-     (multiple-value-call #'screen-grid screen (view-offset view screen) (view-highlight view screen)))))
+  (let* ((view (session-view session)) (screen (session-screen session))
+         (grid (color-highlight
+                session
+                (multiple-value-call #'screen-grid screen (view-offset view screen)
+                  (view-highlight view screen)))))
+    (if (view-search view) (draw-search view screen grid) grid)))
 
 (defun view-cursor-state (session)
-  (screen-cursor-state (session-screen session)
-                       (view-offset (session-view session) (session-screen session))))
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (if (view-search view)
+        (search-cursor-state view screen)
+        (screen-cursor-state screen (view-offset view screen)))))
 
 (defun cursor-look (session cursor now)
   "Whether CURSOR is lit at NOW, and its colour. It stays lit while it moves."
@@ -154,7 +158,8 @@ the window in the end."
     (make-frame :grid (view-grid session) :cursor (view-cursor-state session)
                 :reverse-screen (lispterm.engine:reverse-screen-p screen)
                 :blink (view-blink-p screen (view-offset view screen))
-                :appearance (view-appearance view screen))))
+                :appearance (view-appearance view screen)
+                :scrollbar (and (view-scrollbar-p view) (view-scrollbar view screen)))))
 
 (defparameter *synchronized-output-timeout* 1
   "Seconds a synchronized update may withhold frames before it is ended.")
@@ -245,6 +250,8 @@ that has lasted too long, so that it cannot freeze the window."
                 :cursor-color (second look)
                 :reverse-screen (if held (frame-reverse-screen held)
                                     (lispterm.engine:reverse-screen-p screen))
+                :scrollbar (cond (held (frame-scrollbar held))
+                                 ((view-scrollbar-p view) (view-scrollbar view screen)))
                 :blink-phase phase))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)
