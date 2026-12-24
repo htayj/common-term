@@ -422,7 +422,8 @@ character drawn there was written under it, and those columns are underlined."
 
 (defun check-grid (label plain rows columns)
   "Each row of the window is the row as sent, with its cells where the order puts
-them and with nothing changed but the characters that have a mirror image."
+them and with nothing changed but the characters that have a mirror image and the
+mark of the cells that read right to left."
   (let ((grid (grid)))
     (dotimes (row rows)
       (let ((order (order row)))
@@ -432,6 +433,8 @@ them and with nothing changed but the characters that have a mirror image."
                  (mirror (and (engine:column-rtl-p order (engine:logical-column order column))
                               (lispterm.engine.bidi:mirrored-character (ltd:cell-char sent)))))
             (when mirror (setf (ltd:cell-char sent) mirror))
+            (setf (ltd:cell-rtl sent)
+                  (and (engine:column-rtl-p order (engine:logical-column order column)) t))
             (unless (equalp shown sent)
               (check (list label :row row :column column) sent shown))))
         (check (list label :wide-pairs row) t

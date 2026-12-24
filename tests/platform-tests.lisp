@@ -88,6 +88,26 @@
                       :terminus-of-the-true-size scale)))
     (check (ltd::enlarged-font-p (ltd::font-for-scale font 13/10)) :no-such-size-is-stretched)))
 
+(defun fallback-tests ()
+  "An outline fallback of a stretched bitmap font is drawn in its cells and shaped."
+  (let* ((name (asdf:system-relative-pathname
+                "lispterm" ".build/test-tools/share/fonts/truetype/DejaVuSansMono.ttf"))
+         (font (ltd::load-font nil 16 :fallbacks (list (namestring name))))
+         (shown (ltd::font-for-scale font 13/10))
+         (word '(#x628 #x64a #x62a))
+         (cells (map 'vector (lambda (code) (ltd:make-cell :char (code-char code) :rtl t))
+                     (reverse word)))
+         (drawer (ltd::drawing-font shown (list (code-char #x628)))))
+    (check (ltd::enlarged-font-p shown) :font-with-fallback-is-stretched)
+    (check (ltd::fitted-font-p drawer) :fallback-draws-what-it-lacks)
+    (check (and (= (ltd:font-width shown) (ltd:font-width drawer))
+                (= (ltd:font-height shown) (ltd:font-height drawer)))
+           :fallback-has-the-stretched-cells)
+    (check (eq shown (ltd::drawing-font shown (list #\A))) :own-characters-are-its-own)
+    (check (some #'identity (ltd::row-shapes shown cells nil)) :fallback-is-shaped)
+    (ltd::close-font shown)
+    (ltd::close-font font)))
+
 (defun emoji-tests ()
   "Coloured emoji fill the cells of a stretched bitmap font."
   (let* ((name (asdf:system-relative-pathname
@@ -562,7 +582,7 @@
 (defun run-tests ()
   (setf *checks* 0)
   (let ((*requests* nil) (*events* nil))
-    (dolist (test '(scale-tests glyph-tests emoji-tests frame-tests drop-tests wire-tests fractional-tests
+    (dolist (test '(scale-tests glyph-tests fallback-tests emoji-tests frame-tests drop-tests wire-tests fractional-tests
                     decoration-tests drag-machine-tests))
       (funcall test)
       (format t "~&~(~A~) ok~%" test)))

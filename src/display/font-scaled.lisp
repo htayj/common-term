@@ -8,19 +8,17 @@ Wayland fractional scale protocol has it."
   (floor (+ (* length scale) 1/2)))
 
 (defun enlarge-font (source scale)
-  "SOURCE, which then belongs to the result, with cells SCALE times as large."
-  (let* ((recipe (font-recipe source))
-         (font (make-enlarged-font
-                :source source :recipe recipe :bytes (font-bytes source)
-                :path (font-path source) :index (font-index source)
-                :size (max 1 (scale-length (font-size source) scale))
-                :width (max 1 (scale-length (font-width source) scale))
-                :height (max 1 (scale-length (font-height source) scale))
-                :ascent (scale-length (font-ascent source) scale))))
-    (when (and recipe (font-recipe-emoji recipe))
-      (setf (font-emoji font)
-            (make-deferred-font (font-recipe-emoji recipe)
-                                (lambda (source) (open-emoji-font source font)))))
+  "SOURCE, which then belongs to the result and must not have drawn yet, with cells SCALE
+times as large. Other fonts draw in these cells what it lacks."
+  (let ((font (make-enlarged-font
+               :source source :recipe (font-recipe source) :bytes (font-bytes source)
+               :path (font-path source) :index (font-index source)
+               :size (max 1 (scale-length (font-size source) scale))
+               :width (max 1 (scale-length (font-width source) scale))
+               :height (max 1 (scale-length (font-height source) scale))
+               :ascent (scale-length (font-ascent source) scale))))
+    (setf (font-fallbacks source) nil (font-emoji source) nil)
+    (when (font-recipe font) (add-other-fonts font t))
     font))
 
 (defun enlarged-face (font name)

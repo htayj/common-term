@@ -114,6 +114,23 @@
   (check :emoji-font-option
          (equal "Noto Color Emoji"
                 (getf (lispterm::launcher-options (list "--emoji-font" "Noto Color Emoji")) :emoji-font)))
+  (check :font-feature-options-replace-the-configured-ones-in-order
+         (let ((lispterm::*configuration* (list :font-features '("zero") :ligatures :never)))
+           (and (equal '("zero") (getf (lispterm::launcher-options nil) :font-features))
+                (eq :never (getf (lispterm::launcher-options nil) :ligatures))
+                (equal '("-liga" "ss01")
+                       (getf (lispterm::launcher-options
+                              (list "--font-feature" "-liga" "--font-feature" "ss01"))
+                             :font-features))
+                (eq :always (getf (lispterm::launcher-options (list "--ligatures" "always"))
+                                  :ligatures)))))
+  (check :ligatures-option-names-a-mode
+         (and (null (getf (lispterm::launcher-options nil) :ligatures))
+              (handler-case (progn (lispterm::launcher-options (list "--ligatures" "sometimes")) nil)
+                (error () t))))
+  (check :font-configuration-carries-features-and-ligatures
+         (equal '(:font-features ("ss01") :ligatures :cursor)
+                (lispterm::font-configuration '(:font-features ("ss01") :ligatures :cursor))))
   (check :system-fallback-option
          (getf (lispterm::launcher-options (list "--system-fallback")) :system-fallback))
   (check :no-font-option-by-default

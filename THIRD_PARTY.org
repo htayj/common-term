@@ -77,7 +77,11 @@ and no user Quicklisp initialization is needed.
   through CFFI for every font file but a Terminus OTB.
 - HarfBuzz 13.2.1: separately packaged native shaping dependency, under the Old MIT
   License. Upstream: https://harfbuzz.github.io/ . common-term calls it through CFFI
-  for the glyphs of emoji sequences.
+  for the glyphs of emoji sequences, for ligatures, and for the forms and places of
+  the glyphs of scripts that join, reorder or stack marks.
+- Fira Code 6.2 and Lohit Devanagari 2.95.4 are in the verification closure only,
+  both under the SIL Open Font License 1.1 (OFL-1.1). Upstream:
+  https://github.com/tonsky/FiraCode and https://pagure.io/lohit .
 - Noto Color Emoji 2.051 is in the verification closure only, under the SIL Open Font
   License 1.1 (OFL-1.1). Upstream: https://github.com/googlefonts/noto-emoji .
 - libxkbcommon 1.13.2: separately packaged native keyboard dependency, MIT.
