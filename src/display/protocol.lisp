@@ -22,13 +22,16 @@
 (defstruct display
   (epoch (next-display-epoch))
   backend backend-state name title configuration font framebuffer-storage damage
-  (window-class "common-term")
+  (window-class "common-term") (decorations :auto)
   (renderer-request :cpu) (renderer-kind :cpu) renderer-context renderer-state
   renderer-fallback-reason (renderer-pending-p nil) (readback-pending-p nil)
   (process-id (sb-unix:unix-getpid))
   (columns 80) (rows 24) (width 0) (height 0) (open-p nil)
   ;; Kept by backends that are told when the window is minimised.
   (iconified-p nil)
+  ;; The scale of the output, and the framebuffer pixels drawn for a logical pixel.
+  ;; UNSCALED-FONT is the font asked for when FONT is another made for that scale.
+  (scale 1) (density 1) (unscaled-font nil)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
@@ -57,6 +60,13 @@
 (defmethod backend-metrics (backend display)
   (declare (ignore backend display))
   nil)
+
+(defgeneric backend-font-changed (backend display)
+  (:documentation "Take note of a new font and density. Return the width and height the
+framebuffer has with them, in the window as it is."))
+(defmethod backend-font-changed (backend display)
+  (declare (ignore backend))
+  (values (display-width display) (display-height display)))
 
 (defun assert-owner (display)
   (unless (eq (display-owner display) sb-thread:*current-thread*)
@@ -188,25 +198,45 @@
         font
         (unwind-protect (resized-font font shown-size) (close-font font)))))
 
-(defun font-suits-window-p (display font)
+(defun base-font (display)
+  "The font DISPLAY was given, of which DISPLAY-FONT is the one for the output's scale."
+  (or (display-unscaled-font display) (display-font display)))
+
+(defun show-font (display font shown density)
+  "Draw with SHOWN, which stands for the base font FONT and takes DENSITY framebuffer
+pixels for each logical pixel."
+  (setf (display-font display) shown
+        (display-unscaled-font display) (unless (eq shown font) font)
+        (display-density display) density))
+
+(defun font-suits-window-p (display font &optional (density (display-density display)))
   "Whether the window of DISPLAY holds a grid of FONT no larger than a grid may be."
-  (and (<= (floor (display-width display) (font-width font)) 500)
-       (<= (floor (display-height display) (font-height font)) 300)))
+  (let ((change (/ density (display-density display))))
+    (and (<= (floor (* change (display-width display)) (font-width font)) 500)
+         (<= (floor (* change (display-height display)) (font-height font)) 300))))
+
+(defun close-display-fonts (font shown)
+  (unless (eq font shown) (close-font shown))
+  (close-font font))
 
 (defun replace-font (display font)
   "Draw with FONT from now on, in the window as it is, and free the font before it.
 Return the event of the new grid. On an error the old font stays."
-  (let ((old (display-font display)) (done-p nil))
+  (let ((old (base-font display)) (old-shown (display-font display))
+        (old-density (display-density display)) (shown font) (density 1) (done-p nil))
     (unwind-protect
          (progn
-           (unless (font-suits-window-p display font)
+           (multiple-value-setq (shown density) (font-for-scale font (display-scale display)))
+           (unless (font-suits-window-p display shown density)
              (error 'display-error :detail "The font is too small for the window"))
-           (setf (display-font display) font)
-           (prog1 (resize-display display (display-width display) (display-height display))
+           (show-font display font shown density)
+           (prog1 (multiple-value-call #'resize-display display
+                    (backend-font-changed (display-backend display) display))
              (setf done-p t)))
-      (cond (done-p (close-font old))
-            (t (setf (display-font display) old)
-               (close-font font))))))
+      (cond (done-p (close-display-fonts old old-shown))
+            (t (show-font display old old-shown old-density)
+               (backend-font-changed (display-backend display) display)
+               (close-display-fonts font shown))))))
 
 (defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback
                               emoji-font font-features ligatures)
@@ -223,16 +253,21 @@ Return the event of the new grid. On an error the old font stays."
 with :RESET. Return the event of the new grid, or NIL when there is no such size or
 the window would hold too many cells of it."
   (assert-owner display)
-  (let* ((old (display-font display)) (size (next-font-size old direction)))
+  (let* ((old (base-font display)) (size (next-font-size old direction)))
     (when size
-      (let ((font (resized-font old size)))
-        (cond ((font-suits-window-p display font)
-               (record-loaded-font font (display-title display))
-               (replace-font display font))
-              (t (close-font font) nil))))))
+      (let ((font (resized-font old size)) (event nil))
+        (unwind-protect
+             (multiple-value-bind (shown density) (font-for-scale font (display-scale display))
+               (unwind-protect
+                    (when (font-suits-window-p display shown density)
+                      (record-loaded-font font (display-title display))
+                      (setf event t))
+                 (unless (eq shown font) (close-font shown))))
+          (unless event (close-font font)))
+        (when event (replace-font display font))))))
 
 (defun open-display (&key (backend :auto) display-name (title "common-term")
-                          (window-class "common-term")
+                          (window-class "common-term") (decorations :auto)
                           (columns 80) (rows 24) font-path font-size font-faces
                           fallback-fonts system-fallback emoji-font shown-font-size
                           font-features (ligatures :cursor)
@@ -243,7 +278,11 @@ those of the system come last. EMOJI-FONT is the font of coloured emoji. A font 
 the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to.
 FONT-FEATURES are strings that turn OpenType features on or off, as \"ss01\" or \"-liga\",
 and LIGATURES is :NEVER, :ALWAYS, or :CURSOR to join characters in the ligatures of the
-font except under the cursor."
+font except under the cursor.
+DECORATIONS says who draws the title bar on Wayland: the compositor or else the
+window (:AUTO), the window (:CLIENT) or nobody (:NONE)."
+  (unless (member decorations '(:auto :client :none))
+    (error 'display-error :detail "Decorations must be :auto, :client, or :none"))
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
   (check-type columns (integer 1 10000))
@@ -254,11 +293,11 @@ font except under the cursor."
          (display
            (make-display
             :backend backend :name display-name :title title :renderer-request renderer
-            :window-class window-class
+            :window-class window-class :decorations decorations
             :columns columns :rows rows :owner sb-thread:*current-thread*
             :configuration (list :backend backend :display-name display-name
                                  :title title :columns columns :rows rows
-                                 :window-class window-class
+                                 :window-class window-class :decorations decorations
                                  :font-path font-path :font-size font-size
                                  :font-faces font-faces :fallback-fonts fallback-fonts
                                  :system-fallback system-fallback :emoji-font emoji-font

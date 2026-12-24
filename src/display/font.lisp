@@ -57,7 +57,8 @@ of one size gives way to a font of SIZE that lies beside it."
     (typecase font
       (emoji-font (close-emoji-font font))
       (freetype-font (close-freetype-font font))
-      (fitted-font (close-font (fitted-font-inner font))))))
+      (fitted-font (close-font (fitted-font-inner font)))
+      (enlarged-font (close-font (enlarged-font-source font))))))
 
 (defun font-face (font source size another-size-p)
   "The font of SOURCE as a face of FONT: its glyphs are drawn in the cells of FONT and
@@ -66,6 +67,23 @@ stand on its baseline, whatever its own measures."
     (setf (font-width face) (font-width font) (font-height face) (font-height font)
           (font-ascent face) (font-ascent font))
     face))
+
+(defun add-other-fonts (font another-size-p)
+  "Give FONT the fallbacks and the emoji of its recipe, unopened, to draw in its cells."
+  (let ((recipe (font-recipe font)))
+    (flet ((fitted (source)
+             (fit-font (open-font-source source (font-size font)
+                                         :another-size-p another-size-p :bytes-p nil)
+                       font)))
+      (setf (font-fallbacks font)
+            (append (loop for lookup in (font-recipe-fallbacks recipe)
+                          collect (make-deferred-font lookup #'fitted))
+                    (when (font-recipe-system recipe)
+                      (list (make-system-fallback (font-recipe-system recipe) #'fitted))))
+            (font-emoji font)
+            (when (font-recipe-emoji recipe)
+              (make-deferred-font (font-recipe-emoji recipe)
+                                  (lambda (source) (open-emoji-font source font))))))))
 
 (defun build-font (recipe &optional another-size)
   "The font of RECIPE, in the size it asks for or in ANOTHER-SIZE."
@@ -81,19 +99,7 @@ stand on its baseline, whatever its own measures."
                      (if (member name (font-recipe-eager-faces recipe))
                          (funcall finish (lookup-value lookup))
                          (make-deferred-font lookup finish))))
-      (flet ((fitted (source)
-               (fit-font (open-font-source source (font-size font)
-                                           :another-size-p another-size-p :bytes-p nil)
-                         font)))
-        (setf (font-fallbacks font)
-              (append (loop for lookup in (font-recipe-fallbacks recipe)
-                            collect (make-deferred-font lookup #'fitted))
-                      (when (font-recipe-system recipe)
-                        (list (make-system-fallback (font-recipe-system recipe) #'fitted))))))
-      (when (font-recipe-emoji recipe)
-        (setf (font-emoji font)
-              (make-deferred-font (font-recipe-emoji recipe)
-                                  (lambda (source) (open-emoji-font source font))))))
+      (add-other-fonts font another-size-p))
     font))
 
 (defun default-font-name (size)
@@ -244,7 +250,8 @@ coverage from a font that is drawn antialiased. A fallback draws what FONT lacks
                       (t (etypecase font
                            (bitmap-font (otb-glyph font char span))
                            (freetype-font (freetype-glyph font char span))
-                           (fitted-font (fitted-glyph font char span))))))))))
+                           (fitted-font (fitted-glyph font char span))
+                           (enlarged-font (enlarged-glyph font char span))))))))))
 
 (defun coverage (glyph index)
   "How much of pixel INDEX of GLYPH is ink, from 0 to 255."
@@ -255,7 +262,8 @@ coverage from a font that is drawn antialiased. A fallback draws what FONT lacks
   (etypecase font
     (bitmap-font (plusp (font-glyph-index font (char-code char))))
     (freetype-font (freetype-draws-p font char))
-    (fitted-font (font-draws-p (fitted-font-inner font) char))))
+    (fitted-font (font-draws-p (fitted-font-inner font) char))
+    (enlarged-font (font-draws-p (enlarged-font-source font) char))))
 
 (defun mark-p (char)
   "Whether CHAR is drawn over the character before it."
@@ -356,9 +364,10 @@ thin line cannot fall between two samples."
 (defun named-face (font name)
   "The face NAME of FONT, or NIL. One that its family has is opened now."
   (let ((face (getf (font-faces font) name)))
-    (if (deferred-font-p face)
-        (open-deferred-font face (font-recipe-on-open (font-recipe font)))
-        face)))
+    (cond ((enlarged-font-p font) (enlarged-face font name))
+          ((deferred-font-p face)
+           (open-deferred-font face (font-recipe-on-open (font-recipe font))))
+          (t face))))
 
 (defun font-emoji-font (font)
   "The font of the coloured glyphs of FONT, opened now if need be, or NIL."

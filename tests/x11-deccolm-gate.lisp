@@ -326,7 +326,8 @@
     (unwind-protect
          (progn
            (setf server (uiop:launch-program
-                         '("Xvfb" "-displayfd" "1" "-screen" "0" "1920x1080x24" "-nolisten" "tcp" "-ac" "-noreset")
+                         (list "Xvfb" (uiop:run-program "tests/free-display" :output '(:string :stripped t))
+                               "-displayfd" "1" "-screen" "0" "1920x1080x24" "-nolisten" "tcp" "-ac" "-noreset")
                          :input "/dev/null" :output :stream
                          :error-output (merge-pathnames "xvfb.stderr" *artifacts*)))
            (let ((number (bounded 8 "Xvfb displayfd" (lambda () (read-line (uiop:process-info-output server) nil)))))

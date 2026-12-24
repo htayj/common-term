@@ -20,7 +20,18 @@
   activation (activation-pending-p nil)
   input-serial (focused-p nil) clipboard-device primary-device (transfers nil)
   (repeat-rate 25) (repeat-delay 600) repeat-key repeat-at
-  (title "common-term") (app-id "org.autolith.common-term"))
+  (title "common-term") (app-id "common-term")
+  ;; Framebuffer pixels per logical pixel. SCALE over this is how often each is
+  ;; repeated in the buffer. The chooser gives the density for a scale, and the
+  ;; logical size that keeps the grid at it.
+  (density 1) (density-chooser (constantly 1)) (size-assigned-p nil)
+  ;; Outer sizes the window chose and committed itself, latest first.
+  (own-sizes nil)
+  fractional-manager fractional-scale viewporter viewport
+  (decorations :auto) decoration-manager decoration-mode pending-decoration-mode
+  subcompositor (title-height 0) (title-font (constantly nil))
+  frame-pieces frame-buffers frame-drawn pointer-piece pointer-region pointer-serial pointer-pressed
+  committed-scale)
 (defun protocol-pump (state &optional (timeout 0))
   (let ((wire (wayland-state-wire state)))
     (wire-poll wire timeout) (wire-dispatch wire)))
@@ -36,15 +47,24 @@
       (protocol-pump state .05))))
 (defun protocol-emit (state type &rest values)
   (funcall (wayland-state-event-sink state) (cons type values)))
+(defun protocol-set-scale (state scale)
+  (unless (= scale (wayland-state-scale state))
+    (setf (wayland-state-scale state) scale (wayland-state-redraw-p state) t)
+    (incf (wayland-state-generation state))
+    (multiple-value-bind (density width height)
+        (funcall (wayland-state-density-chooser state) scale)
+      (setf (wayland-state-density state) density)
+      (when (and width (not (wayland-state-size-assigned-p state))
+                 (not (wayland-state-geometry-request state)))
+        (setf (wayland-state-width state) width (wayland-state-height state) height)))
+    (funcall (wayland-state-resize-sink state)
+             (wayland-state-width state) (wayland-state-height state) scale)))
 (defun protocol-scale (state)
+  "Take the scale from the outputs, unless the compositor tells the surface its own."
   (let ((scale (loop for id in (wayland-state-entered-outputs state)
                      maximize (getf (gethash id (wayland-state-outputs state)) :scale 1) into n
                      finally (return (max 1 (or n 1))))))
-    (unless (= scale (wayland-state-scale state))
-      (setf (wayland-state-scale state) scale (wayland-state-redraw-p state) t)
-      (incf (wayland-state-generation state))
-      (funcall (wayland-state-resize-sink state)
-               (wayland-state-width state) (wayland-state-height state) scale))))
+    (unless (wayland-state-fractional-scale state) (protocol-set-scale state scale))))
 (defun registry-bind (state name interface version handler)
   (let* ((wire (wayland-state-wire state)) (id (wire-id wire interface handler)))
     (wire-send wire (wayland-state-registry state) 0 name (wl-string interface) version id) id))
@@ -101,10 +121,15 @@
                      (when (= opcode 2) (protocol-scale state))))))
          (setf (gethash id (wayland-state-outputs state)) (list :global name :scale 1)))))))
 (defun protocol-open (&key name (width 800) (height 480) (title "common-term")
+                           (app-id "common-term") (decorations :auto) (title-height 0)
+                           (title-font (constantly nil)) (density-chooser (constantly 1))
                            (event-sink (constantly nil)) (resize-sink (constantly nil)))
   (let* ((wire (wire-connect name))
          (state (make-wayland-state :wire wire :width width :height height
-                                   :title title :event-sink event-sink :resize-sink resize-sink)))
+                                   :title title :event-sink event-sink :resize-sink resize-sink
+                                   :app-id app-id :decorations decorations
+                                   :title-height title-height :title-font title-font
+                                   :density-chooser density-chooser)))
     (handler-case
         (progn
           (setf (gethash 1 (wire-handlers wire))
@@ -148,6 +173,7 @@
                                (remove (bytes-u32 payload 0) (wayland-state-entered-outputs state)))))
                     (protocol-scale state))))
           (wire-send wire (wayland-state-compositor state) 0 (wayland-state-surface state))
+          (open-surface-scale state)
           (setf (wayland-state-xdg-surface state)
                 (wire-id wire :xdg-surface
                   (lambda (id opcode payload)
@@ -180,6 +206,7 @@
           (wire-send wire (wayland-state-xdg-surface state) 1 (wayland-state-toplevel state))
           (wire-send wire (wayland-state-toplevel state) 2 (wl-string title))
           (wire-send wire (wayland-state-toplevel state) 3 (wl-string (wayland-state-app-id state)))
+          (open-decoration state)
           ;; An empty commit requests the initial configure; no buffer may precede its ACK.
           (wire-send wire (wayland-state-surface state) 6)
           (loop with end = (+ (get-internal-real-time) (* 5 internal-time-units-per-second))
@@ -195,19 +222,34 @@
     (incf (wayland-state-generation state)))
   (setf (wayland-state-redraw-p state) t)
   (funcall (wayland-state-resize-sink state) width height (wayland-state-scale state)))
+(defun own-size-p (state width height states)
+  "Whether the compositor only repeats a size the window chose. It may be one from
+before the scale or the title bar changed, which must not take the grid along."
+  (and (not (wayland-state-size-assigned-p state))
+       (not (wayland-state-geometry-request state))
+       (not (intersection states '(1 2 3)))
+       (member (list width height) (wayland-state-own-sizes state) :test #'equal)))
 (defun protocol-configure (state serial)
   (let* ((r (or (wayland-state-geometry-next state) (wayland-state-geometry-request state)))
          (w (wayland-state-pending-width state)) (h (wayland-state-pending-height state))
-         (states (copy-list (wayland-state-pending-states state))))
+         (states (copy-list (wayland-state-pending-states state)))
+         (echo-p (own-size-p state w h states)))
     (setf (wayland-state-configure-serial state) serial
           (wayland-state-states state) states
+          (wayland-state-decoration-mode state) (wayland-state-pending-decoration-mode state)
           (wayland-state-configured-p state) t)
     (incf (wayland-state-configure-generation state))
+    (cond (echo-p (setf w (wayland-state-width state) h (wayland-state-height state)))
+          ((and h (plusp h)) (setf h (max 1 (- h (title-inset state))))))
+    (cond ((not (and w (plusp w) h (plusp h))) (setf (wayland-state-size-assigned-p state) nil))
+          ((or (intersection states '(1 2 3))
+               (/= w (wayland-state-width state)) (/= h (wayland-state-height state)))
+           (setf (wayland-state-size-assigned-p state) t)))
     (protocol-size state
                    (if (and w (plusp w)) w
-                       (if r (lispterm.display:geometry-request-width r) (wayland-state-width state)))
+                       (if r (geometry-logical-size state r) (wayland-state-width state)))
                    (if (and h (plusp h)) h
-                       (if r (lispterm.display:geometry-request-height r) (wayland-state-height state))))
+                       (if r (nth-value 1 (geometry-logical-size state r)) (wayland-state-height state))))
     (protocol-emit state :resize
                    :width (wayland-state-width state) :height (wayland-state-height state)
                    :serial serial :states states :scale (wayland-state-scale state)
@@ -217,6 +259,16 @@
         (lispterm.display:cancel-size-request display
           (if (member 3 states) :cancelled :refused))))))
 
+(defun geometry-logical-size (state request)
+  "The smallest surface whose framebuffer holds the grid REQUEST asks for."
+  (let ((density (wayland-state-density state)))
+    (values (values (ceiling (lispterm.display:geometry-request-width request) density))
+            (values (ceiling (lispterm.display:geometry-request-height request) density)))))
+(defun geometry-size-p (state request)
+  "Whether the surface has the size REQUEST asks for, and may keep it."
+  (multiple-value-bind (width height) (geometry-logical-size state request)
+    (and (= width (wayland-state-width state)) (= height (wayland-state-height state))
+         (not (intersection (wayland-state-states state) '(1 2 3))))))
 (defun protocol-geometry-hints (state min-w min-h max-w max-h)
   ;; Clear the old pair before installing conflicting dimensions: min <= max
   ;; must hold for every intermediate request, not only the final commit.
@@ -246,11 +298,7 @@
                                   (wayland-state-geometry-phase state) nil)
                             (when (and settled-p (lispterm.display:geometry-active-p display))
                               (let ((compatible
-                                      (and (= (wayland-state-width state)
-                                              (lispterm.display:geometry-request-width r))
-                                           (= (wayland-state-height state)
-                                              (lispterm.display:geometry-request-height r))
-                                           (not (intersection (wayland-state-states state) '(1 2 3))))))
+                                      (geometry-size-p state r)))
                                 (lispterm.display:geometry-result display r
                                   (if compatible :settled :refused)
                                   (if compatible :surface-compatible :configure-after-frame))))
@@ -265,15 +313,16 @@
       (if (intersection (wayland-state-states state) '(1 2 3))
           (lispterm.display:geometry-result display r
                                            :refused :constrained-toplevel)
-          (let ((w (lispterm.display:geometry-request-width r))
-                (h (lispterm.display:geometry-request-height r)))
-            (setf (wayland-state-geometry-request state) r
+          (multiple-value-bind (w h) (geometry-logical-size state r)
+            (setf (wayland-state-own-sizes state) nil
+                  (wayland-state-geometry-request state) r
                   (wayland-state-geometry-phase state) :await-frame)
-            (protocol-geometry-hints state w h w h)
+            (let ((outer (+ h (title-inset state))))
+              (protocol-geometry-hints state w outer w outer))
             ;; A floating client may choose a new surface size without waiting
             ;; for a configure that the compositor is not required to send.
             (protocol-size state w h)
-            (wire-send (wayland-state-wire state) (wayland-state-xdg-surface state) 3 0 0 w h)
+            (send-window-geometry state)
             (wire-send (wayland-state-wire state) (wayland-state-surface state) 6)
             (lispterm.display:geometry-result display r
                                              :surface-ready))))))
@@ -283,11 +332,9 @@
              (eq request (wayland-state-geometry-request state))
              (eq :await-frame (wayland-state-geometry-phase state)))
     (let* ((display (wayland-state-geometry-display state))
-           (compatible (and (= width (lispterm.display:geometry-request-width request))
-                            (= height (lispterm.display:geometry-request-height request))
-                            (= width (wayland-state-width state))
+           (compatible (and (= width (wayland-state-width state))
                             (= height (wayland-state-height state))
-                            (not (intersection (wayland-state-states state) '(1 2 3))))))
+                            (geometry-size-p state request))))
       (when compatible
         (incf (lispterm.display:display-presentation-generation display))
         (lispterm.display:geometry-result display request :closing))

@@ -180,7 +180,7 @@ them finds the real ones. Call under SESSION-LOCK."
           (let ((event (ltd:change-font-size display change)))
             (when event
               (setf (host-shown-font-size host)
-                    (unless (eq change :reset) (ltd:font-size (ltd:display-font display))))
+                    (unless (eq change :reset) (ltd:font-size (ltd:base-font display))))
               (window-font-changed host display event)))
         (error (condition) (host-record-error host :font condition))))))
 

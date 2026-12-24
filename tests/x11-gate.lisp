@@ -3,6 +3,7 @@
 (asdf:load-system "xclhb")
 (load (merge-pathnames "../src/display/x11-keyboard.lisp" *load-truename*))
 (load (merge-pathnames "../src/display/x11.lisp" *load-truename*))
+(load (merge-pathnames "../src/display/x11-window.lisp" *load-truename*))
 (in-package #:lispterm.display)
 (let* ((name (or (uiop:getenv "LISPTERM_TEST_DISPLAY") ":100"))
        (server nil) (d nil)

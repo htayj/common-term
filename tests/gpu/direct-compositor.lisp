@@ -14,7 +14,7 @@
          (progn
            (ensure-directories-exist directory)
            (with-open-file (s config :direction :output :if-exists :error)
-             (format s "output HEADLESS-1 mode 320x240~%default_border none~%default_floating_border none~%seat seat0 fallback true~%"))
+             (format s "xwayland disable~%output HEADLESS-1 mode 320x240~%default_border none~%default_floating_border none~%seat seat0 fallback true~%"))
            (setf process
                  (uiop:launch-program
                   (list "env" "-u" "DISPLAY" "-u" "WAYLAND_DISPLAY" "-u" "WAYLAND_SOCKET"

@@ -96,7 +96,7 @@ charsets_read_request() {
 charsets_placement_rule() {
     local action
     case $1 in floating) action='floating enable';; origin) action='move position 0 0';; *) return 1;; esac
-    printf 'for_window [app_id="^org[.]autolith[.]lispterm$" title="^%s$"] %s\n' "$owned_title" "$action"
+    printf 'for_window [app_id="^common-term$" title="^%s$"] %s\n' "$owned_title" "$action"
 }
 charsets_rule_success() { "$jq" -e 'type=="array" and length==1 and all(.[]; .success==true and .parse_error!=true and .error==null)' "$1" >/dev/null; }
 charsets_register_placement() {
@@ -113,7 +113,7 @@ charsets_output_valid() {
     "$jq" -e --argjson s "$run_scale" 'length==1 and .[0].name=="HEADLESS-1" and .[0].scale==$s and .[0].active==true and .[0].rect=={"x":0,"y":0,"width":1280,"height":800}' "$1" >/dev/null
 }
 charsets_owned_node() {
-    "$jq" -ce --argjson pid "$2" --arg title "$owned_title" '[.. | objects | select(.pid?==$pid and .type?=="floating_con")] | if length==1 and .[0].app_id=="org.autolith.common-term" and .[0].name==$title then .[0] else error("ambiguous/missing/foreign owned surface") end' "$1"
+    "$jq" -ce --argjson pid "$2" --arg title "$owned_title" '[.. | objects | select(.pid?==$pid and .type?=="floating_con")] | if length==1 and .[0].app_id=="common-term" and .[0].name==$title then .[0] else error("ambiguous/missing/foreign owned surface") end' "$1"
 }
 charsets_rect_valid() {
     "$jq" -e --argjson width "$2" --argjson height "$3" '
@@ -451,8 +451,9 @@ charsets_native_main() {
         sha256sum "$tool" >> "$native/tools.sha256"
     done
     if [[ $backend == x11 ]]; then
-        printf '%q ' "$xvfb" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp > "$native/server.command"
-        "$xvfb" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$native/display-number" </dev/null > "$native/server.stdout" 2> "$native/server.stderr" & server=$!
+        local display; display=$(tests/free-display) || return 1
+        printf '%q ' "$xvfb" "$display" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp > "$native/server.command"
+        "$xvfb" "$display" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$native/display-number" </dev/null > "$native/server.stdout" 2> "$native/server.stderr" & server=$!
         started=T; charsets_remember "$server"
         local i number
         for ((i=0;i<100;i++)); do charsets_is_owned "$server" || return 1; [[ ! -s $native/display-number ]] || break; sleep .05; done

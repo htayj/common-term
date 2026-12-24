@@ -9,8 +9,9 @@
 ;;; is zwp_primary_selection_device_manager_v1, which numbers its requests differently.
 (defstruct selection-device
   selection manager id
+  (version 1)
   ;; Offers by object ID, each with its MIME types; OFFER is the current one.
-  (offers nil) offer drag-offer
+  (offers nil) offer drag
   ;; Whether the compositor announced a selection since SOURCE was set.
   source (announced-p nil))
 ;; One pipe being filled or drained by poll. DELIVER takes the text read, or NIL.
@@ -30,17 +31,20 @@
     (when (or (minusp flags) (minusp (%fcntl fd 4 :int (logior flags #x800))))
       (wire-error "fcntl"))))
 
+;; Something held over the window. TYPE is what it is read as, or NIL when it has no
+;; text, and ACTION what the compositor says a drop would do, 0 for nothing.
+(defstruct drag offer type (action 0))
+
 (defun primary-device-p (device) (eq :primary (selection-device-selection device)))
 
 (defun bind-selection-manager (state name interface version)
-  (declare (ignore version))
-  (flet ((bind (selection)
+  (flet ((bind (selection &optional (version 1))
            (make-selection-device
-            :selection selection
-            :manager (registry-bind state name interface 1 (constantly nil)))))
+            :selection selection :version version
+            :manager (registry-bind state name interface version (constantly nil)))))
     (cond ((and (string= interface "wl_data_device_manager")
                 (not (wayland-state-clipboard-device state)))
-           (setf (wayland-state-clipboard-device state) (bind :clipboard)))
+           (setf (wayland-state-clipboard-device state) (bind :clipboard (min 3 version))))
           ((and (string= interface "zwp_primary_selection_device_manager_v1")
                 (not (wayland-state-primary-device state)))
            (setf (wayland-state-primary-device state) (bind :primary))))))
@@ -60,7 +64,43 @@
     (setf (gethash id (wire-handlers (wayland-state-wire state)))
           (lambda (id opcode payload)
             (declare (ignore id))
-            (when (= opcode 0) (push (payload-string payload 0) (rest offer)))))))
+            (case opcode
+              (0 (push (payload-string payload 0) (rest offer)))
+              (2 (let ((drag (selection-device-drag device)))
+                   (when (and drag (eql (first offer) (drag-offer drag)))
+                     (setf (drag-action drag) (bytes-u32 payload 0))))))))))
+
+(defun begin-drag (state device serial offer)
+  "Say whether OFFER, held over the window, can be dropped on it."
+  (let ((wire (wayland-state-wire state))
+        (type (lispterm.display::dropped-type
+               (rest (assoc offer (selection-device-offers device))))))
+    (setf (selection-device-drag device)
+          ;; Before version 3 there are no actions: accepting a type is all.
+          (make-drag :offer offer :type type
+                     :action (if (< (selection-device-version device) 3) 1 0)))
+    (wire-send wire offer 0 serial (if type (wl-string type) 0))
+    (when (and type (>= (selection-device-version device) 3))
+      (wire-send wire offer 4 1 1)))) ; copy, and prefer to copy
+
+(defun leave-drag (state device)
+  (let ((drag (shiftf (selection-device-drag device) nil)))
+    (when drag (destroy-offer state device (drag-offer drag)))))
+
+(defun drop-drag (state device)
+  "Paste what was dropped."
+  (let* ((drag (shiftf (selection-device-drag device) nil))
+         (offer (and drag (drag-offer drag))) (type (and drag (drag-type drag))))
+    (cond ((null drag))
+          ((or (null type) (zerop (drag-action drag))) (destroy-offer state device offer))
+          (t (receive-offer
+              state offer 1 type
+              (lambda (text)
+                (let ((paste (and text (lispterm.display::dropped-text type text))))
+                  (when paste (protocol-emit state :paste :text paste)))
+                (when (and text (>= (selection-device-version device) 3))
+                  (wire-send (wayland-state-wire state) offer 3))
+                (destroy-offer state device offer)))))))
 
 (defun selection-device-event (state device opcode payload)
   (flet ((object (offset)
@@ -71,10 +111,11 @@
              (setf (selection-device-offer device) (object 0)
                    (selection-device-announced-p device) t)
              (destroy-offer state device old)))
-          ;; Drags are not accepted, but their offers still have to be destroyed.
-          ((= opcode 1) (setf (selection-device-drag-offer device) (object 16)))
-          ((member opcode '(2 4))
-           (destroy-offer state device (shiftf (selection-device-drag-offer device) nil))))))
+          ((= opcode 1)
+           (leave-drag state device)
+           (when (object 16) (begin-drag state device (bytes-u32 payload 0) (object 16))))
+          ((= opcode 2) (leave-drag state device))
+          ((= opcode 4) (drop-drag state device)))))
 
 (defun open-selection-devices (state)
   (let ((wire (wayland-state-wire state)))
@@ -160,6 +201,22 @@ had keyboard input, so without any the selection is reported lost at once."
           (confirm-source state device source))
         (protocol-emit state :selection-lost :selection selection))))
 
+(defun receive-offer (state offer opcode type deliver)
+  "Read OFFER as TYPE through its request OPCODE. DELIVER takes the text, or NIL."
+  (cffi:with-foreign-object (fds :int 2)
+    (when (minusp (%pipe2 fds #x80000)) (wire-error "pipe2")) ; O_CLOEXEC
+    (let ((reader (cffi:mem-aref fds :int 0)) (writer (cffi:mem-aref fds :int 1)))
+      (push (make-transfer :fd reader :deadline (new-transfer-deadline) :deliver deliver
+                           :octets (make-array 0 :element-type '(unsigned-byte 8)
+                                                 :adjustable t :fill-pointer t))
+            (wayland-state-transfers state))
+      (unwind-protect
+           (progn
+             (set-nonblocking reader)
+             (wire-send (wayland-state-wire state) offer opcode
+                        (wl-string type) (list :fd writer)))
+        (%close writer)))))
+
 (defun protocol-request-selection (state selection deliver)
   "Start reading SELECTION and return true, or return NIL when it has no text."
   (let* ((device (find-selection-device state selection))
@@ -167,19 +224,7 @@ had keyboard input, so without any the selection is reported lost at once."
          (types (rest (assoc offer (selection-device-offers device))))
          (type (find-if (lambda (type) (member type types :test #'string=)) *text-mime-types*)))
     (when (and offer type)
-      (cffi:with-foreign-object (fds :int 2)
-        (when (minusp (%pipe2 fds #x80000)) (wire-error "pipe2")) ; O_CLOEXEC
-        (let ((reader (cffi:mem-aref fds :int 0)) (writer (cffi:mem-aref fds :int 1)))
-          (push (make-transfer :fd reader :deadline (new-transfer-deadline) :deliver deliver
-                               :octets (make-array 0 :element-type '(unsigned-byte 8)
-                                                     :adjustable t :fill-pointer t))
-                (wayland-state-transfers state))
-          (unwind-protect
-               (progn
-                 (set-nonblocking reader)
-                 (wire-send (wayland-state-wire state) offer (if (primary-device-p device) 0 1)
-                            (wl-string type) (list :fd writer)))
-            (%close writer))))
+      (receive-offer state offer (if (primary-device-p device) 0 1) type deliver)
       t)))
 
 (defun transfer-text (transfer)
@@ -242,11 +287,42 @@ had keyboard input, so without any the selection is reported lost at once."
       (:close (lispterm.display:make-close-event))
       (:selection (apply #'lispterm.display:make-selection-event args))
       (:selection-lost (apply #'lispterm.display:make-selection-lost-event args))
-      (:resize (let ((font (lispterm.display:display-font display)))
+      (:paste (apply #'lispterm.display:make-paste-event args))
+      (:resize (let* ((font (lispterm.display:display-font display))
+                      (state (window-protocol display))
+                      (width (framebuffer-length state (getf args :width)))
+                      (height (framebuffer-length state (getf args :height))))
                  (apply #'lispterm.display:make-resize-event
-                        :columns (max 1 (floor (getf args :width) (lispterm.display:font-width font)))
-                        :rows (max 1 (floor (getf args :height) (lispterm.display:font-height font)))
+                        :columns (max 1 (floor width (lispterm.display:font-width font)))
+                        :rows (max 1 (floor height (lispterm.display:font-height font)))
+                        :width width :height height
                         args))))))
+(defun title-bar-height (display)
+  (+ 8 (lispterm.display:font-height (lispterm.display:base-font display))))
+(defun adopt-scale (display scale)
+  "Take the font for an output of SCALE. Return its density and the logical width and
+height that hold the present grid in it."
+  (let ((base (lispterm.display:base-font display)) (old (lispterm.display:display-font display)))
+    (multiple-value-bind (shown density) (lispterm.display::font-for-scale base scale)
+      (setf (lispterm.display::display-scale display) scale)
+      (lispterm.display::show-font display base shown density)
+      (unless (eq old base) (lispterm.display::close-font old))
+      (flet ((logical (cells cell) (values (ceiling (* cells cell) density))))
+        (values density
+                (logical (lispterm.display:display-columns display) (lispterm.display:font-width shown))
+                (logical (lispterm.display:display-rows display) (lispterm.display:font-height shown)))))))
+(defmethod lispterm.display::backend-font-changed ((backend (eql :wayland)) display)
+  "The window keeps its size, so a title bar of another height leaves the terminal more
+or less of it."
+  (declare (ignore backend))
+  (let* ((state (window-protocol display)) (inset (title-inset state)))
+    (setf (wayland-state-title-height state) (title-bar-height display)
+          (wayland-state-density state) (lispterm.display::display-density display)
+          (wayland-state-height state)
+          (max 1 (+ (wayland-state-height state) (- inset (title-inset state)))))
+    (incf (wayland-state-generation state))
+    (values (framebuffer-length state (wayland-state-width state))
+            (framebuffer-length state (wayland-state-height state)))))
 (defmethod lispterm.display:backend-open ((backend (eql :wayland)) display)
   (declare (ignore backend))
   (let ((window (make-wayland-window)))
@@ -257,9 +333,16 @@ had keyboard input, so without any the selection is reported lost at once."
             :width (lispterm.display:display-width display)
             :height (lispterm.display:display-height display)
             :title (lispterm.display:display-title display)
+            :app-id (lispterm.display:display-window-class display)
+            :decorations (lispterm.display:display-decorations display)
+            :title-height (title-bar-height display)
+            :title-font (lambda () (lispterm.display:display-font display))
+            :density-chooser (lambda (scale) (adopt-scale display scale))
             :event-sink (lambda (event) (push event (wayland-window-events window)))
             :resize-sink (lambda (width height scale)
-                           (lispterm.display:resize-display display width height)
+                           (lispterm.display:resize-display
+                            display (lispterm.display::scale-length width (lispterm.display::display-density display))
+                            (lispterm.display::scale-length height (lispterm.display::display-density display)))
                            (setf (wayland-window-pending-frame-p window) nil)
                            (push (list :resize :width width :height height :scale scale)
                                  (wayland-window-events window)))))
@@ -307,6 +390,7 @@ had keyboard input, so without any the selection is reported lost at once."
           (protocol-pump-transfers state)
           (protocol-collect-buffers state)
           (flush-window display window)
+          (refresh-frame state)
           (mapcar (lambda (event) (convert-event event display))
                   (prog1 (nreverse (wayland-window-events window))
                     (setf (wayland-window-events window) nil))))
@@ -371,11 +455,13 @@ window instead of giving it the focus."
           :committed-buffer-width (wayland-state-committed-buffer-width state)
           :committed-buffer-height (wayland-state-committed-buffer-height state)
           :buffer-generation (wayland-state-generation state)
-          :buffer-width (* (wayland-state-scale state) (wayland-state-width state))
-          :buffer-height (* (wayland-state-scale state) (wayland-state-height state))
+          :buffer-width (buffer-length state (wayland-state-width state))
+          :buffer-height (buffer-length state (wayland-state-height state))
           :geometry-transaction (wayland-state-geometry-phase state)
           :frame-pending-p (wayland-state-frame-pending-p state)
-          :buffer-scale (wayland-state-scale state)
+          :buffer-scale (pixel-repeat state)
+          :output-scale (wayland-state-scale state)
+          :title-bar-height (title-inset state)
           :configured-p (wayland-state-configured-p state)
           :native-wayland-p t
           :direct-presentation (when *direct-metrics-hook*

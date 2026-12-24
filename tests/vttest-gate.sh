@@ -508,7 +508,8 @@ if [[ $backend == x11 ]]; then
   chmod 700 "$runtime"
   export XDG_RUNTIME_DIR=$runtime
   unset WAYLAND_DISPLAY SWAYSOCK DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_PID DBUS_SESSION_BUS_WINDOWID
-  Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$art/display-number" > "$art/xvfb.log" 2>&1 & server=$!
+  display=$(tests/free-display)
+  Xvfb "$display" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$art/display-number" > "$art/xvfb.log" 2>&1 & server=$!
   remember_role server "$server" direct
   for ((i=0;i<100;i++)); do
     is_owned "$server" || { echo 'Owned Xvfb failed' >&2; exit 1; }

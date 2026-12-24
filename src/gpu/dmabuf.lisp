@@ -453,6 +453,8 @@ holds neither BUFFER nor its target. At disconnect the entry is removed."
 
 (defun dma-commit (state buffer width height)
   (let* ((wire (wayland-state-wire state))
+         (logical-width (wayland-state-width state))
+         (logical-height (wayland-state-height state))
          (request (wayland-state-geometry-request state))
          (callback (wire-id wire :callback
                      (lambda (id opcode payload)
@@ -465,22 +467,23 @@ holds neither BUFFER nor its target. At disconnect the entry is removed."
                              (and request (lispterm.display:geometry-request-id request))
                              (wayland-state-frame-epoch state)
                              (and request (lispterm.display::geometry-request-epoch request)))
-                       (protocol-geometry-frame state request width height)))))
+                       (protocol-geometry-frame state request logical-width logical-height)))))
     (wire-send wire (wayland-state-surface state) 3 callback)
-    (wire-send wire (wayland-state-surface state) 8 1)
-    (wire-send wire (wayland-state-xdg-surface state) 3 0 0 width height)
+    (size-surface state)
+    (update-frame state)
     (dma-trace state :attach-commit :buffer (dma-trace-serial buffer) :id (dma-buffer-id buffer)
                :busy-before (dma-buffer-busy-p buffer) :buffer-gen (dma-buffer-generation buffer)
                :uses (dma-buffer-uses buffer) :commit (list width height) :frame-callback callback)
     (wire-send wire (wayland-state-surface state) 1 (dma-buffer-id buffer) 0 0)
-    (wire-send wire (wayland-state-surface state) 2 0 0 width height)
+    (wire-send wire (wayland-state-surface state) 2 0 0 logical-width logical-height)
     (setf (dma-buffer-busy-p buffer) t)
     (wire-send wire (wayland-state-surface state) 6)
     (lispterm.trace:trace-event :commit :path :dma :buffer (dma-buffer-id buffer)
       :callback callback :generation (1+ (wayland-state-commit-generation state)))
     (incf (wayland-state-commit-generation state))
-    (setf (wayland-state-committed-width state) width
-          (wayland-state-committed-height state) height
+    (setf (wayland-state-committed-width state) logical-width
+          (wayland-state-committed-height state) logical-height
+          (wayland-state-committed-scale state) (wayland-state-scale state)
           (wayland-state-committed-buffer-width state) width
           (wayland-state-committed-buffer-height state) height
           (wayland-state-committed-request-id state)
@@ -502,7 +505,7 @@ holds neither BUFFER nor its target. At disconnect the entry is removed."
     (unless (and (eq (lispterm.display::display-renderer-kind display) :gpu)
                  dma (not *dma-force-unsupported*)
                  (not (dma-protocol-disabled-reason dma))
-                 (= 1 (wayland-state-scale state)))
+                 (= 1 (pixel-repeat state)))
       (return-from dma-present :unsupported))
     (unless (and (wayland-state-configured-p state)
                  (not (wayland-state-frame-pending-p state)))

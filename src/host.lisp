@@ -54,7 +54,8 @@ when the owner is supervising a display retained by failed startup."
     (sb-thread:with-mutex ((host-lock host)) (setf (host-thread host) nil))))
 
 (defun open (&rest options &key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
-                  (window-class "common-term") (rows 24) (columns 80) profile
+                  (window-class "common-term") (decorations :auto)
+                  (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font
                   fallback-fonts system-fallback emoji-font font-features ligatures
                   colors scrollbar search-regexp)
@@ -65,7 +66,8 @@ default. BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are those faces, and the li
 FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those of
 the system come after them. EMOJI-FONT is the font that draws emoji in colour.
 FONT-FEATURES are strings that turn OpenType features of the fonts on or off, and
-LIGATURES is :NEVER, :CURSOR or :ALWAYS, as in CONFIGURE. COLORS
+LIGATURES is :NEVER, :CURSOR or :ALWAYS, as in CONFIGURE. DECORATIONS is
+:AUTO, :CLIENT or :NONE; see OPEN-DISPLAY. COLORS
 is a plist of *COLOR-OPTIONS*, with colours as numbers. SCROLLBAR is true to show one,
 and SEARCH-REGEXP to begin searches as regular expressions."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
@@ -76,6 +78,8 @@ and SEARCH-REGEXP to begin searches as regular expressions."
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
     (error 'host-error :operation :open :detail "Renderer must be :auto, :gpu, or :cpu"))
+  (unless (member decorations '(:auto :client :none))
+    (error 'host-error :operation :open :detail "Decorations must be :auto, :client, or :none"))
   (unless (and (typep rows '(integer 1 300)) (typep columns '(integer 1 500)))
     (error 'host-error :operation :open :detail "Grid exceeds 500 columns or 300 rows"))
   (when (and pty argv)
@@ -90,7 +94,7 @@ and SEARCH-REGEXP to begin searches as regular expressions."
                           :session (make-session pty rows columns profile)
                           :configuration `(:backend ,backend :renderer ,renderer
                                                :display-name ,display-name :title ,title
-                                               :window-class ,window-class
+                                               :window-class ,window-class :decorations ,decorations
                                                ,@(font-configuration options))))
          (startup (make-host-command
                    :operation :startup

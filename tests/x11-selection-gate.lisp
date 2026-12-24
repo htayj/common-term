@@ -487,9 +487,10 @@
     *pictures*))
 
 (defun start-server ()
-  "Start an Xvfb that picks its own display number; return its process and name."
+  "Start an Xvfb on a free display; return its process and name."
   (let* ((process (uiop:launch-program
-                   (list "Xvfb" "-displayfd" "1" "-screen" "0" "1024x768x24" "-nolisten" "tcp")
+                   (list "Xvfb" (uiop:run-program "tests/free-display" :output '(:string :stripped t))
+                         "-displayfd" "1" "-screen" "0" "1024x768x24" "-nolisten" "tcp")
                    :output :stream))
          (number (read-line (uiop:process-info-output process))))
     (values process (format nil ":~A" number))))

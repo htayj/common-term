@@ -17,6 +17,13 @@
       (%munmap (shm-buffer-pointer buffer) (shm-buffer-size buffer))
       (setf (shm-buffer-pointer buffer) nil))))
 (defun make-protocol-buffer (state width height)
+  "A buffer for the terminal's surface at its present size."
+  (let ((buffer (allocate-shm-buffer state width height)))
+    (push buffer (wayland-state-buffers state))
+    buffer))
+(defun allocate-shm-buffer (state width height &optional (released (constantly nil)))
+  "A buffer whose pixels are all clear. RELEASED is called with it once the
+compositor has let go of it."
   ;; Bound hostile compositor configure sizes before multiplication/allocation.
   (unless (and (<= 1 width 16384) (<= 1 height 16384) (<= (* width height) 67108864))
     (wire-error "unsafe shm dimensions" nil))
@@ -35,7 +42,8 @@
                         (declare (ignore id))
                         (unless (and (= opcode 0) (zerop (length payload)))
                           (wire-error "invalid wl_buffer.release event" nil))
-                        (setf (shm-buffer-busy-p buffer) nil)))))
+                        (setf (shm-buffer-busy-p buffer) nil)
+                        (unless (shm-buffer-destroyed-p buffer) (funcall released buffer))))))
             (setf buffer (make-shm-buffer :id id :pointer pointer :size size
                                          :width width :height height
                                          :generation (wayland-state-generation state)))
@@ -43,7 +51,6 @@
             (wire-send wire pool 0 id 0 width height (* 4 width) 0) ; WL_SHM_FORMAT_ARGB8888
             (wire-send wire pool 1) ; Server keeps buffer mapping after pool destruction.
             (remhash pool (wire-handlers wire))
-            (push buffer (wayland-state-buffers state))
             (setf pointer nil) buffer))
       (%close fd)
       (when pointer (%munmap pointer size)))))
@@ -62,7 +69,8 @@ per size generation. Busy old buffers survive resize until compositor release."
   (when (wayland-state-frame-pending-p state)
     (lispterm.trace:trace-event :present-deferred :path :shm :reason :frame-pending)
     (return-from protocol-present nil))
-  (let* ((scale (wayland-state-scale state))
+  (let* ((scale (pixel-repeat state))
+         (logical-width (wayland-state-width state)) (logical-height (wayland-state-height state))
          (bw (* width scale)) (bh (* height scale))
          (generation (wayland-state-generation state))
          (current (remove-if-not (lambda (b) (= generation (shm-buffer-generation b)))
@@ -79,9 +87,10 @@ per size generation. Busy old buffers survive resize until compositor release."
     (unless buffer
       (lispterm.trace:trace-event :present-deferred :path :shm :reason :no-buffer)
       (return-from protocol-present nil))
-    (unless (and (= width (wayland-state-width state)) (= height (wayland-state-height state)))
+    (unless (and (= width (framebuffer-length state logical-width))
+                 (= height (framebuffer-length state logical-height)))
       (wire-error "framebuffer and surface dimensions differ" nil))
-    ;; Integer nearest-neighbour buffer scale. CPU font rasterization stays logical-size.
+    ;; Dots of a bitmap font are repeated here at a whole scale. Otherwise SCALE is 1.
     (dotimes (y bh)
       (dotimes (x bw)
         (setf (cffi:mem-aref (shm-buffer-pointer buffer) :uint32 (+ x (* y bw)))
@@ -101,19 +110,21 @@ per size generation. Busy old buffers survive resize until compositor release."
                              (and geometry-request (lispterm.display:geometry-request-id geometry-request))
                              (wayland-state-frame-epoch state)
                              (and geometry-request (lispterm.display::geometry-request-epoch geometry-request)))
-                       (protocol-geometry-frame state geometry-request width height)))))
+                       (protocol-geometry-frame state geometry-request
+                                                logical-width logical-height)))))
       (wire-send wire (wayland-state-surface state) 3 callback)
-      (wire-send wire (wayland-state-surface state) 8 scale)
-      (wire-send wire (wayland-state-xdg-surface state) 3 0 0 width height)
+      (size-surface state)
+      (update-frame state)
       (wire-send wire (wayland-state-surface state) 1 (shm-buffer-id buffer) 0 0)
-      (wire-send wire (wayland-state-surface state) 2 0 0 width height)
+      (wire-send wire (wayland-state-surface state) 2 0 0 logical-width logical-height)
       (setf (shm-buffer-busy-p buffer) t)
       (wire-send wire (wayland-state-surface state) 6)
       (lispterm.trace:trace-event :commit :path :shm :buffer (shm-buffer-id buffer)
         :callback callback :generation (1+ (wayland-state-commit-generation state)))
       (incf (wayland-state-commit-generation state))
-      (setf (wayland-state-committed-width state) width
-            (wayland-state-committed-height state) height
+      (setf (wayland-state-committed-width state) logical-width
+            (wayland-state-committed-height state) logical-height
+            (wayland-state-committed-scale state) (wayland-state-scale state)
             (wayland-state-committed-buffer-width state) bw
             (wayland-state-committed-buffer-height state) bh
             (wayland-state-committed-request-id state)
@@ -127,6 +138,8 @@ per size generation. Busy old buffers survive resize until compositor release."
   (when state
     (wire-close (wayland-state-wire state))
     (dolist (buffer (wayland-state-buffers state))
+      (destroy-shm-buffer state buffer t))
+    (dolist (buffer (shiftf (wayland-state-frame-buffers state) nil))
       (destroy-shm-buffer state buffer t))
     (setf (wayland-state-buffers state) nil (wayland-state-closed-p state) t)
     (when (wayland-state-xkb state) (xkb-close (wayland-state-xkb state))

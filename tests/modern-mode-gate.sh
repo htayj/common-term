@@ -20,7 +20,8 @@ finish() {
 trap finish EXIT
 if [[ $backend == x11 ]]; then
   for tool in Xvfb xdotool xclip xprop; do need "$tool"; done
-  Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp -ac -noreset \
+  display=$(tests/free-display)
+  Xvfb "$display" -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp -ac -noreset \
     3> "$artifacts/display" 2> "$artifacts/xvfb.log" & server=$!
   for ((i=0;i<100;i++)); do [[ -s $artifacts/display ]] && break; sleep .05; done
   DISPLAY=:$(cat "$artifacts/display"); export DISPLAY
