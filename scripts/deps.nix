@@ -8,6 +8,7 @@ let
     alexandria babel bordeaux-threads cffi fiveam zpng
   ]);
 in pkgs.symlinkJoin {
+  passthru = { inherit pkgs; };
   name = if verification then "lispterm-test-tools" else "lispterm-runtime";
   paths = [ lisp pkgs.terminus_font pkgs.unscii pkgs.freetype pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
     ++ pkgs.lib.optionals verification (with pkgs; [

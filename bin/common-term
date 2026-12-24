@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+export LISPTERM_TERMINFO=${COMTERM_TERMINFO:-$root/.build/terminfo}
 autolith=0
 for argument in "$@"; do
  [[ $argument != -- ]] || break
@@ -16,10 +17,15 @@ if ((autolith)); then
   --eval '(common-term:main (uiop:command-line-arguments))' \
   --end-toplevel-options "$@"
 else
- export LISPTERM_SBCL=${COMTERM_SBCL:-${LISPTERM_SBCL:-${COMTERM_RUNTIME:-${LISPTERM_RUNTIME:-$root/.build/deps}}/bin/sbcl}}
- exec "$root/scripts/sbcl" --non-interactive \
-  --load "$root/scripts/bootstrap.lisp" \
-  --eval '(asdf:load-system "common-term/launcher")' \
+ source "$root/scripts/select-image"
+ export LISPTERM_SBCL=$sbcl
+ if [[ $image ]]; then
+  program=(--core "$image" --non-interactive)
+ else
+  program=(--non-interactive --load "$root/scripts/bootstrap.lisp"
+   --eval '(asdf:load-system "common-term/launcher")')
+ fi
+ exec "$root/scripts/sbcl" "${program[@]}" \
   --eval '(common-term:main (uiop:command-line-arguments))' \
   --end-toplevel-options "$@"
 fi

@@ -78,6 +78,7 @@
    #:profile-erase-display-saves-screen
    #:profile-scrollback-keys
    #:profile-scroll-on-key
+   #:profile-default-keys
    #:profile-scroll-on-output))
 
 (in-package #:nerimux/terminal/profile)
@@ -309,6 +310,10 @@
   (scrollback-keys :boolean t
    "Whether Shift with Page Up and Page Down scrolls the window through the
     scrollback, as in xterm.  False sends those keys to the application, as kitty does.")
+  (default-keys (:member :all :paste-only :none) :all
+   "Which of the window's default key bindings are in force: all of them; only
+    Shift-Insert, which pastes the primary selection, as in xterm; or none, so
+    that every key goes to the application.  Bindings the user makes always count.")
   (scroll-on-key :boolean t
    "Whether a key that sends something returns a scrolled window to the bottom
     (xterm scrollKey, which xterm itself leaves off).")

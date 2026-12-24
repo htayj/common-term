@@ -12,14 +12,7 @@
   (when (plusp offset)
     (lispterm.engine:text-line screen (+ (- (lispterm.engine:top-line screen) offset) row))))
 
-(defun highlighted-columns (number start end)
-  "The first column of line NUMBER in the text from START to END, and the one after it."
-  (if (and start (<= (car start) number (car end)))
-      (values (if (= number (car start)) (cdr start) 0)
-              (if (= number (car end)) (cdr end) most-positive-fixnum))
-      (values 0 0)))
-
-(defun screen-grid (screen &optional (offset 0) highlight-start highlight-end)
+(defun screen-grid (screen &optional (offset 0) highlight-start highlight-end highlight-block-p)
   "The cells a view scrolled back by OFFSET shows, with the highlighted text inverted."
   (let ((grid (make-array (list (lispterm.engine:rows screen)
                                (lispterm.engine:columns screen))))
@@ -29,7 +22,8 @@
              (line-size (if line (lispterm.engine:text-line-size line)
                             (lispterm.engine:line-size screen row))))
         (multiple-value-bind (from to)
-            (highlighted-columns (+ top row) highlight-start highlight-end)
+            (selected-columns screen (+ top row) highlight-start highlight-end
+                              highlight-block-p)
           (dotimes (column (array-dimension grid 1))
             (let ((cell (if line (lispterm.engine:text-line-cell line column)
                             (lispterm.engine:cell-at screen row column)))
@@ -99,7 +93,7 @@ the window in the end."
 
 (defun view-grid (session)
   (let ((view (session-view session)) (screen (session-screen session)))
-    (multiple-value-call #'screen-grid screen (view-offset view screen) (view-highlight view))))
+    (multiple-value-call #'screen-grid screen (view-offset view screen) (view-highlight view screen))))
 
 (defun view-cursor-state (session)
   (screen-cursor-state (session-screen session)
