@@ -7,7 +7,7 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
-                    rows columns backend renderer title window-class
+                    rows columns backend renderer title window-class decorations
                     profile settings keys term)
   "Set what a window opens with unless the command line says otherwise. FONT is
 the path of a font file and FONT-SIZE its height in pixels. BOLD-FONT,
@@ -15,9 +15,12 @@ ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
-as \"common-term\". Later calls add to earlier ones."
+as \"common-term\". DECORATIONS says who draws the title bar on Wayland: the
+compositor or else the window (:auto), the window (:client) or nobody (:none).
+Later calls add to earlier ones."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   rows columns backend renderer title window-class profile term))
+                   rows columns backend renderer title window-class decorations
+                   profile term))
   (loop for (name value) on options by #'cddr
         do (case name
              (:settings
@@ -92,6 +95,13 @@ directory. An error in a file is reported and the rest of that file skipped."
            (setf (getf options :title) (value argument)))
           ((string= argument "--class")
            (setf (getf options :window-class) (value argument)))
+          ((string= argument "--decorations")
+           (let ((name (value argument)))
+             (setf (getf options :decorations)
+                   (cond ((string= name "auto") :auto)
+                         ((string= name "client") :client)
+                         ((string= name "none") :none)
+                         (t (error "Unknown decorations ~S" name))))))
           ((string= argument "--rows")
            (setf (getf options :rows) (positive argument)))
           ((string= argument "--columns")
@@ -118,7 +128,7 @@ directory. An error in a file is reported and the rest of that file skipped."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--bold-font FILE] [--italic-font FILE] [--bold-italic-font FILE]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --bold-font, --italic-font and --bold-italic-font~%name the files of those faces; without one the regular face is struck twice or~%slanted. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--decorations auto|client|none]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--bold-font FILE] [--italic-font FILE] [--bold-italic-font FILE]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --bold-font, --italic-font and --bold-italic-font~%name the files of those faces; without one the regular face is struck twice or~%slanted. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--class is the window class on X11 and the app-id on Wayland. --decorations says~%who draws the title bar on Wayland: the compositor or else common-term, common-term,~%or nobody.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))

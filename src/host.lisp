@@ -54,16 +54,20 @@ when the owner is supervising a display retained by failed startup."
     (sb-thread:with-mutex ((host-lock host)) (setf (host-thread host) nil))))
 
 (defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
-                  (window-class "common-term") (rows 24) (columns 80) profile
+                  (window-class "common-term") (decorations :auto)
+                  (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
 the path of a font file and FONT-SIZE its height in pixels; NIL is the default.
-BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
+BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces.
+DECORATIONS is :AUTO, :CLIENT or :NONE; see OPEN-DISPLAY."
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
     (error 'host-error :operation :open :detail "Renderer must be :auto, :gpu, or :cpu"))
+  (unless (member decorations '(:auto :client :none))
+    (error 'host-error :operation :open :detail "Decorations must be :auto, :client, or :none"))
   (unless (and (typep rows '(integer 1 300)) (typep columns '(integer 1 500)))
     (error 'host-error :operation :open :detail "Grid exceeds 500 columns or 300 rows"))
   (when (and pty argv)
@@ -78,7 +82,7 @@ BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
                           :session (make-session pty rows columns profile)
                           :configuration `(:backend ,backend :renderer ,renderer
                                                :display-name ,display-name :title ,title
-                                               :window-class ,window-class
+                                               :window-class ,window-class :decorations ,decorations
                                                ,@(when font (list :font-path font))
                                                ,@(when font-size (list :font-size font-size))
                                                ,@(when (or bold-font italic-font bold-italic-font)

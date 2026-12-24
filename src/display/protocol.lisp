@@ -22,7 +22,7 @@
 (defstruct display
   (epoch (next-display-epoch))
   backend backend-state name title configuration font framebuffer-storage damage
-  (window-class "common-term")
+  (window-class "common-term") (decorations :auto)
   (renderer-request :cpu) (renderer-kind :cpu) renderer-context renderer-state
   renderer-fallback-reason (renderer-pending-p nil) (readback-pending-p nil)
   (process-id (sb-unix:unix-getpid))
@@ -167,11 +167,34 @@
     (assert-owner display))
   (setf (display-framebuffer-storage display) pixels))
 
+(defun load-display-font (display &optional (scale 1))
+  "The font DISPLAY was opened with, SCALE times as large."
+  (destructuring-bind (&key font-path font-size font-faces &allow-other-keys)
+      (display-configuration display)
+    (apply #'load-font font-path
+           (if (= scale 1) font-size
+               (max 1 (scale-length (or font-size (configured-font-size) 16) scale)))
+           font-faces)))
+
+(defun font-for-scale (display font scale)
+  "The font to draw on an output of SCALE in place of FONT, which is for one of
+scale 1, and how many pixels of the framebuffer it takes for each logical pixel.
+Outlines are drawn at the true size. A bitmap font keeps its dots, which a whole
+SCALE enlarges when the framebuffer is copied, and is fitted to any other."
+  (cond ((= scale 1) (values font 1))
+        ((font-any-size-p font) (values (load-display-font display scale) scale))
+        ((integerp scale) (values font 1))
+        (t (values (fit-font font scale) scale))))
+
 (defun open-display (&key (backend :auto) display-name (title "common-term")
-                          (window-class "common-term")
+                          (window-class "common-term") (decorations :auto)
                           (columns 80) (rows 24) font-path font-size font-faces
                           (renderer :auto))
-  "FONT-FACES is a plist of the font files for :BOLD, :ITALIC and :BOLD-ITALIC text."
+  "FONT-FACES is a plist of the font files for :BOLD, :ITALIC and :BOLD-ITALIC text.
+DECORATIONS says who draws the title bar on Wayland: the compositor or else the
+window (:AUTO), the window (:CLIENT) or nobody (:NONE)."
+  (unless (member decorations '(:auto :client :none))
+    (error 'display-error :detail "Decorations must be :auto, :client, or :none"))
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
   (check-type columns (integer 1 10000))
@@ -182,16 +205,16 @@
          (display
            (make-display
             :backend backend :name display-name :title title :renderer-request renderer
-            :window-class window-class
+            :window-class window-class :decorations decorations
             :columns columns :rows rows :owner sb-thread:*current-thread*
             :configuration (list :backend backend :display-name display-name
                                  :title title :columns columns :rows rows
-                                 :window-class window-class
+                                 :window-class window-class :decorations decorations
                                  :font-path font-path :font-size font-size
                                  :font-faces font-faces :renderer renderer))))
     (handler-case
         (progn
-          (setf (display-font display) (apply #'load-font font-path font-size font-faces))
+          (setf (display-font display) (load-display-font display))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))

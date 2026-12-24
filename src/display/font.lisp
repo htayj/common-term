@@ -109,7 +109,8 @@ coverage from a font that is drawn antialiased."
         (setf (gethash key (font-cache font))
               (etypecase font
                 (bitmap-font (otb-glyph font char span))
-                (freetype-font (freetype-glyph font char span)))))))
+                (freetype-font (freetype-glyph font char span))
+                (scaled-font (scaled-glyph font char span)))))))
 
 (defun coverage (glyph index)
   "How much of pixel INDEX of GLYPH is ink, from 0 to 255."
@@ -119,7 +120,8 @@ coverage from a font that is drawn antialiased."
 (defun font-draws-p (font char)
   (etypecase font
     (bitmap-font (plusp (font-glyph-index font (char-code char))))
-    (freetype-font (freetype-draws-p font char))))
+    (freetype-font (freetype-draws-p font char))
+    (scaled-font (font-draws-p (scaled-font-source font) char))))
 
 (defun mark-p (char)
   "Whether CHAR is drawn over the character before it."

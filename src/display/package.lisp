@@ -16,7 +16,7 @@
  #:set-icon-name #:backend-set-icon-name #:display-iconified-p
   #:configure-authoritative-p
  #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
- #:display-window-class
+ #:display-window-class #:display-decorations
  #:display-renderer-request #:display-renderer-kind #:display-renderer-fallback-reason
  #:synchronize-display-renderer #:renderer-unavailable
  #:cell-p #:key-event-p #:text-event-p #:resize-event-p #:close-event-p #:focus-event-p #:paste-event-p #:display-error-detail
