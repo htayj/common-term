@@ -108,18 +108,27 @@ layers of COLR version 0" (font-path font)))))
   "A glyph as FreeType drew it, its corner at LEFT and TOP from its origin, y upwards."
   pixels width height left top advance)
 
+(defun copy-blue-first (buffer pitch pixels width height)
+  "Fill PIXELS from BUFFER, whose pixels are blue, green, red and alpha, in rows of PITCH."
+  (declare (type octets pixels) (type (unsigned-byte 16) width height)
+           (type (signed-byte 32) pitch) (optimize speed (safety 1)))
+  (dotimes (y height)
+    (dotimes (x width)
+      (let ((from (+ (* y pitch) (* 4 x))) (to (* 4 (+ x (* y width)))))
+        (flet ((copy (source channel)
+                 (declare (type (integer 0 3) source channel))
+                 (setf (aref pixels (+ to channel))
+                       (cffi:mem-ref buffer :unsigned-char (+ from source)))))
+          (declare (inline copy))
+          (copy 2 0) (copy 1 1) (copy 0 2) (copy 3 3))))))
+
 (defun color-layer (face glyph)
   "Glyph number GLYPH of FACE, or NIL if it has no colours."
   (when (zerop (%ft-load-glyph face glyph (logior +ft-load-render+ +ft-load-color+)))
     (let* ((slot (face-slot face)) (width (slot-width slot)) (height (slot-rows slot)))
       (when (and (= 7 (slot-pixel-mode slot)) (plusp width) (plusp height))
-        (let ((pixels (make-pixels width height)) (buffer (slot-buffer slot)))
-          (dotimes (y height)
-            (dotimes (x width)
-              (loop with from = (+ (* y (slot-pitch slot)) (* 4 x)) with to = (* 4 (+ x (* y width)))
-                    for source in '(2 1 0 3) for channel from 0
-                    do (setf (aref pixels (+ to channel))
-                             (cffi:mem-ref buffer :unsigned-char (+ from source))))))
+        (let ((pixels (make-pixels width height)))
+          (copy-blue-first (slot-buffer slot) (slot-pitch slot) pixels width height)
           (make-layer :pixels pixels :width width :height height :left (slot-left slot)
                       :top (slot-top slot) :advance (pixels (slot-advance slot))))))))
 
@@ -243,10 +252,6 @@ letters of a flag and otherwise the first glyph alone."
           (setf (gethash key pictures) (or glyph :none))))))
 
 ;;; Cells.
-
-(defun font-emoji-font (font)
-  (let ((emoji (font-emoji font)))
-    (when emoji (open-deferred-font emoji (font-recipe-on-open (font-recipe font))))))
 
 (defun cell-color-glyph (font cell)
   "The COLOR-GLYPH that shows CELL, or NIL when it is drawn as text. An emoji shown as text

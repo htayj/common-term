@@ -350,6 +350,11 @@ thin line cannot fall between two samples."
         (open-deferred-font face (font-recipe-on-open (font-recipe font)))
         face)))
 
+(defun font-emoji-font (font)
+  "The font of the coloured glyphs of FONT, opened now if need be, or NIL."
+  (let ((emoji (font-emoji font)))
+    (when emoji (open-deferred-font emoji (font-recipe-on-open (font-recipe font))))))
+
 (defun glyph-face (font characters bold italic)
   "The face of FONT that draws CHARACTERS when BOLD or ITALIC, and whether their
 dots have still to be struck twice and to be slanted to look so."
