@@ -4,7 +4,13 @@
   "Feed BYTES[START..END). With DEFER-GEOMETRY, stop after the byte requesting
    a grid without resizing. Return the next byte index and whether we stopped."
   (let ((nerimux/terminal/actions::*defer-column-resize* defer-geometry)
-        (generation (screen-geometry-generation screen)))
+        (generation (screen-geometry-generation screen))
+        (left-p nil))
+   ;; Whatever is signalled while the octets are read, the parser is not left in the
+   ;; middle of a sequence, where it would take the next output for the rest of it.
+   (unwind-protect
+    (multiple-value-prog1
+     (block process
     (when (and (< start end) (screen-rows-below screen))
       (setf (screen-rows-below screen) nil)
       (note-text-blocks screen)
@@ -20,7 +26,7 @@
                        (funcall (screen-parser screen) screen (aref bytes i)))
                  (when (and defer-geometry
                             (/= generation (screen-geometry-generation screen)))
-                   (return-from screen-process-bytes (values (1+ i) t)))))
+                   (return-from process (values (1+ i) t)))))
           (declare (inline parse))
           (macrolet ((text (index)
                        ;; The general run; an octet it cannot take goes to the parser.
@@ -66,5 +72,9 @@
         (loop for i from start below end
               do (setf (screen-parser screen) (funcall (screen-parser screen) screen (aref bytes i)))
               when (and defer-geometry (/= generation (screen-geometry-generation screen)))
-                do (return-from screen-process-bytes (values (1+ i) t)))))
-  (values end nil))
+                do (return-from process (values (1+ i) t))))
+      (values end nil))
+     (setf left-p t))
+    (unless left-p
+      (nerimux/terminal/actions:forget-run screen)
+      (setf (screen-parser screen) #'nerimux/terminal/parser:ground-state)))))

@@ -14,8 +14,8 @@
 (defconstant +direct-parameter-limit+ 32
   "How many parameters DIRECT-CSI reads before it leaves a sequence to the parser.")
 
-(defconstant +direct-parameter-maximum+ 99999999
-  "The largest parameter DIRECT-CSI reads before it leaves a sequence to the parser.")
+(defconstant +direct-parameter-maximum+ 65535
+  "The largest value of a parameter, as the parser's +CSI-PARAMETER-MAXIMUM+.")
 
 (deftype direct-parameters ()
   `(simple-array fixnum (,+direct-parameter-limit+)))
@@ -88,10 +88,8 @@
       (let ((byte (aref bytes index)))
         (incf index)
         (cond ((<= #x30 byte #x39)
-               (setf value (+ (* value 10) (- byte #x30))
-                     digits-p t)
-               (when (> value +direct-parameter-maximum+)
-                 (return nil)))
+               (setf value (min +direct-parameter-maximum+ (+ (* value 10) (- byte #x30)))
+                     digits-p t))
               ((= byte #x3B)
                (when (>= count (1- +direct-parameter-limit+))
                  (return nil))
