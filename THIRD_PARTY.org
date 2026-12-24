@@ -68,6 +68,11 @@ and no user Quicklisp initialization is needed.
 - FreeType 2.14.3: separately packaged native font dependency, under the FreeType
   License or GPL-2.0. Upstream: https://www.freetype.org/ . common-term calls it
   through CFFI for every font file but a Terminus OTB.
+- HarfBuzz 13.2.1: separately packaged native shaping dependency, under the Old MIT
+  License. Upstream: https://harfbuzz.github.io/ . common-term calls it through CFFI
+  for the glyphs of emoji sequences.
+- Noto Color Emoji 2.051 is in the verification closure only, under the SIL Open Font
+  License 1.1 (OFL-1.1). Upstream: https://github.com/googlefonts/noto-emoji .
 - libxkbcommon 1.13.2: separately packaged native keyboard dependency, MIT.
   Upstream: https://xkbcommon.org/ . common-term uses its keyboard API through
   CFFI; Wayland transport and protocol dispatch are local Lisp implementations.
