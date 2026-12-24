@@ -283,18 +283,21 @@ had keyboard input, so without any the selection is reported lost at once."
     (case kind
       (:key (apply #'lispterm.display:make-key-event args))
       (:focus (apply #'lispterm.display:make-focus-event args))
-      (:mouse (apply #'lispterm.display:make-mouse-event args))
+      (:mouse (let ((repeat (pixel-repeat (window-protocol display))))
+                (apply #'lispterm.display:make-mouse-event
+                       :x (- (getf args :x) (* repeat (lispterm.display:display-origin-x display)))
+                       :y (- (getf args :y) (* repeat (lispterm.display:display-origin-y display)))
+                       args)))
       (:close (lispterm.display:make-close-event))
       (:selection (apply #'lispterm.display:make-selection-event args))
       (:selection-lost (apply #'lispterm.display:make-selection-lost-event args))
       (:paste (apply #'lispterm.display:make-paste-event args))
-      (:resize (let* ((font (lispterm.display:display-font display))
-                      (state (window-protocol display))
+      (:resize (let* ((state (window-protocol display))
                       (width (framebuffer-length state (getf args :width)))
                       (height (framebuffer-length state (getf args :height))))
                  (apply #'lispterm.display:make-resize-event
-                        :columns (max 1 (floor width (lispterm.display:font-width font)))
-                        :rows (max 1 (floor height (lispterm.display:font-height font)))
+                        :columns (lispterm.display:grid-layout display width height)
+                        :rows (nth-value 1 (lispterm.display:grid-layout display width height))
                         :width width :height height
                         args))))))
 (defun title-bar-height (display)
@@ -307,10 +310,10 @@ height that hold the present grid in it."
       (setf (lispterm.display::display-scale display) scale)
       (lispterm.display::show-font display base shown density)
       (unless (eq old base) (lispterm.display::close-font old))
-      (flet ((logical (cells cell) (values (ceiling (* cells cell) density))))
-        (values density
-                (logical (lispterm.display:display-columns display) (lispterm.display:font-width shown))
-                (logical (lispterm.display:display-rows display) (lispterm.display:font-height shown)))))))
+      (multiple-value-bind (width height)
+          (lispterm.display:window-size-for display (lispterm.display:display-columns display)
+                                            (lispterm.display:display-rows display))
+        (values density (values (ceiling width density)) (values (ceiling height density)))))))
 (defmethod lispterm.display::backend-font-changed ((backend (eql :wayland)) display)
   "The window keeps its size, so a title bar of another height leaves the terminal more
 or less of it."
@@ -337,6 +340,7 @@ or less of it."
             :decorations (lispterm.display:display-decorations display)
             :title-height (title-bar-height display)
             :title-font (lambda () (lispterm.display:display-font display))
+            :opaque-test (lambda () (= 255 (lispterm.display:display-alpha display)))
             :density-chooser (lambda (scale) (adopt-scale display scale))
             :event-sink (lambda (event) (push event (wayland-window-events window)))
             :resize-sink (lambda (width height scale)

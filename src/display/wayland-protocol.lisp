@@ -30,6 +30,8 @@
   fractional-manager fractional-scale viewporter viewport
   (decorations :auto) decoration-manager decoration-mode pending-decoration-mode
   subcompositor (title-height 0) (title-font (constantly nil))
+  ;; Whether every pixel of the terminal is opaque, and the size declared to be.
+  (opaque-test (constantly t)) opaque-size
   frame-pieces frame-buffers frame-drawn pointer-piece pointer-region pointer-serial pointer-pressed
   committed-scale)
 (defun protocol-pump (state &optional (timeout 0))
@@ -123,12 +125,14 @@
 (defun protocol-open (&key name (width 800) (height 480) (title "common-term")
                            (app-id "common-term") (decorations :auto) (title-height 0)
                            (title-font (constantly nil)) (density-chooser (constantly 1))
+                           (opaque-test (constantly t))
                            (event-sink (constantly nil)) (resize-sink (constantly nil)))
   (let* ((wire (wire-connect name))
          (state (make-wayland-state :wire wire :width width :height height
                                    :title title :event-sink event-sink :resize-sink resize-sink
                                    :app-id app-id :decorations decorations
                                    :title-height title-height :title-font title-font
+                                   :opaque-test opaque-test
                                    :density-chooser density-chooser)))
     (handler-case
         (progn
