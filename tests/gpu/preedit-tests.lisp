@@ -14,7 +14,7 @@
     screen))
 
 (defun random-preedit (state)
-  (let* ((text (map-into (make-string (random 12 state)) (lambda () (char "かんじxyz é" (random 9 state)))))
+  (let* ((text (map-into (make-string (random 12 state)) (lambda () (char "かんじxyz é" (random 8 state)))))
          (length (length text)) (start (random (1+ length) state)))
     (lispterm.display:make-preedit-event
      :text text :caret (when (plusp (random 4 state)) (random (1+ length) state))
