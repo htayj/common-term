@@ -71,6 +71,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      nil session-paste-selection :primary)
     (:selection-mode "Start selecting with the keyboard, or stop."
      nil session-toggle-selection-mode)
+    (:search "Find text in the scrollback, or go to the next match."
+     t session-search)
     (:scroll-line-up "Scroll back by a line."
      t session-scroll :line 1)
     (:scroll-line-down "Scroll forward by a line."
@@ -100,7 +102,7 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode))
+               "C-S-Space" :selection-mode "C-S-f" :search))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as
@@ -157,6 +159,8 @@ user's own bindings always count."
                  "$" (move :line-end) "End" (move :line-end)
                  "g" (move :top) "S-g" (move :bottom)
                  "v" (toggle :character) "Space" (toggle :character)
+                 "/" '(nil session-search)
+                 "n" '(t session-repeat-search :older) "S-n" '(t session-repeat-search :newer)
                  "S-v" (toggle :line) "C-v" (toggle :block)
                  "y" '(nil session-copy-and-leave) "Return" '(nil session-copy-and-leave)
                  "q" '(nil session-leave-selection-mode)

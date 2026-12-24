@@ -8,16 +8,18 @@ and under :SETTINGS a plist of terminal profile settings.")
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
                     rows columns backend renderer title window-class
-                    profile settings keys term)
+                    profile settings keys term scrollbar search-regexp)
   "Set what a window opens with unless the command line says otherwise. FONT is
 the path of a font file and FONT-SIZE its height in pixels. BOLD-FONT,
 ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
-as \"common-term\". Later calls add to earlier ones."
+as \"common-term\". SCROLLBAR is true to show a scrollbar, and SEARCH-REGEXP to have
+searches begin as regular expressions. Later calls add to earlier ones."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   rows columns backend renderer title window-class profile term))
+                   rows columns backend renderer title window-class profile term
+                   scrollbar search-regexp))
   (loop for (name value) on options by #'cddr
         do (case name
              (:settings

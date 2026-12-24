@@ -83,8 +83,10 @@
 
 (defsystem "lispterm"
  :description "Same-image graphical terminal host"
- :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland")
- :serial t :components ((:file "src/keys") (:file "src/view") (:file "src/session") (:file "src/renderer")
+ :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland"
+              "cl-ppcre")
+ :serial t :components ((:file "src/keys") (:file "src/view") (:file "src/session") (:file "src/search")
+                        (:file "src/scrollbar") (:file "src/renderer")
                         (:file "src/window") (:file "src/host")))
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")
  :serial t :components ((:file "src/pty/package") (:file "src/pty/ffi")
@@ -95,7 +97,7 @@
                        (:file "src/display/font")
                        (:file "src/display/keysyms") (:file "src/display/keys")
                        (:file "src/display/protocol")
-                       (:file "src/display/framebuffer")))
+                       (:file "src/display/framebuffer") (:file "src/display/scrollbar")))
 (defsystem "lispterm/display-x11" :depends-on ("lispterm/display" "sb-bsd-sockets" "xclhb")
  :serial t :components ((:file "src/display/x11-keyboard")
                        (:file "src/display/x11")))

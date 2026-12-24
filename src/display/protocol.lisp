@@ -32,6 +32,8 @@
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (cursor-shape :block)
+  ;; The rectangle the scrollbar was last drawn in, or NIL.
+  scrollbar
   (reverse-screen nil) (blink-phase t))
 
 (defgeneric backend-open (backend display))

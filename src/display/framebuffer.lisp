@@ -24,7 +24,7 @@
       (setf (display-width d) new-width (display-height d) new-height
             (display-columns d) columns (display-rows d) rows
             (display-framebuffer-storage d) storage
-            (display-grid d) grid (display-damage d) damage)
+            (display-grid d) grid (display-damage d) damage (display-scrollbar d) nil)
       (when (eq (display-renderer-kind d) :gpu)
         (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)))
     event))
@@ -289,6 +289,7 @@ On either half of a wide cell it covers both."
                (<= 0 col) (< col (display-columns d)))
       (let ((cell (aref (display-grid d) row col)))
         (when cell (render-cell d row col cell)))))
+  (paint-scrollbar d)
   d)
 
 (defun paint-row-remainder (d row start cell)
@@ -315,9 +316,12 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
     (push (list x y width height) (display-damage d))))
 
 (defun draw-frame (d grid &key cursor-row cursor-col cursor-visible
-                            (cursor-shape :block) reverse-screen (blink-phase t))
-  "Draw logical rows through the common X11/Wayland framebuffer interface."
+                            (cursor-shape :block) reverse-screen (blink-phase t) scrollbar)
+  "Draw logical rows through the common X11/Wayland framebuffer interface. SCROLLBAR
+is (ABOVE SHOWN TOTAL), the lines above those shown, those shown and all there are,
+or NIL to draw none."
   (assert-owner d)
+  (move-scrollbar d scrollbar)
   (let ((global-change (or (not (eql reverse-screen (display-reverse-screen d)))
                            (not (eql blink-phase (display-blink-phase d))))))
     (setf (display-reverse-screen d) reverse-screen (display-blink-phase d) blink-phase)

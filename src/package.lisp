@@ -33,7 +33,7 @@
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
            #:set-cell-pixels #:report-size-change #:set-window-state
            #:title #:icon-label #:name-window
-           #:first-line #:top-line #:text-line #:text-line-size #:text-line-cell
+           #:first-line #:top-line #:text-line #:text-lines #:text-line-size #:text-line-cell #:text-line-cells
            #:text-line-wrapped-p #:text-line-columns #:text-line-last-column
            #:own-selection #:owned-selection #:request-selection
            #:release-selection #:take-selection-requests #:discard-selection-reads

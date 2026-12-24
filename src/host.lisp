@@ -55,11 +55,13 @@ when the owner is supervising a display retained by failed startup."
 
 (defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
                   (window-class "common-term") (rows 24) (columns 80) profile
-                  font font-size bold-font italic-font bold-italic-font)
+                  font font-size bold-font italic-font bold-italic-font
+                  scrollbar search-regexp)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
 the path of a font file and FONT-SIZE its height in pixels; NIL is the default.
-BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
+BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. SCROLLBAR
+is true to show one, and SEARCH-REGEXP to begin searches as regular expressions."
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
@@ -91,6 +93,8 @@ BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
                    :operation :startup
                    :argument (when created-p
                                (or argv (list (or (uiop:getenv "SHELL") "/bin/sh")))))))
+    (let ((view (session-view (host-session host))))
+      (setf (view-scrollbar-p view) scrollbar (view-regexp-p view) search-regexp))
     (handler-case
         (progn
           (start-window-worker host startup)

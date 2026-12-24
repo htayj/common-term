@@ -79,7 +79,7 @@
             thereis (line-blink-p screen (shown-line screen offset row)))
       (screen-visible-blink-p screen)))
 
-(defstruct frame grid cursor reverse-screen blink appearance)
+(defstruct frame grid cursor reverse-screen blink appearance scrollbar)
 
 (defun screen-cursor-state (screen &optional (offset 0))
   "Where and how to draw the cursor. Scrolling back by OFFSET moves it down, and off
@@ -92,19 +92,24 @@ the window in the end."
           (lispterm.engine:cursor-shape screen))))
 
 (defun view-grid (session)
-  (let ((view (session-view session)) (screen (session-screen session)))
-    (multiple-value-call #'screen-grid screen (view-offset view screen) (view-highlight view screen))))
+  (let* ((view (session-view session)) (screen (session-screen session))
+         (grid (multiple-value-call #'screen-grid screen (view-offset view screen)
+                 (view-highlight view screen))))
+    (if (view-search view) (draw-search view screen grid) grid)))
 
 (defun view-cursor-state (session)
-  (screen-cursor-state (session-screen session)
-                       (view-offset (session-view session) (session-screen session))))
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (if (view-search view)
+        (search-cursor-state view screen)
+        (screen-cursor-state screen (view-offset view screen)))))
 
 (defun capture-frame (session)
   (let ((screen (session-screen session)) (view (session-view session)))
     (make-frame :grid (view-grid session) :cursor (view-cursor-state session)
                 :reverse-screen (lispterm.engine:reverse-screen-p screen)
                 :blink (view-blink-p screen (view-offset view screen))
-                :appearance (view-appearance view screen))))
+                :appearance (view-appearance view screen)
+                :scrollbar (and (view-scrollbar-p view) (view-scrollbar view screen)))))
 
 (defparameter *synchronized-output-timeout* 1
   "Seconds a synchronized update may withhold frames before it is ended.")
@@ -190,6 +195,8 @@ that has lasted too long, so that it cannot freeze the window."
                 :cursor-visible (third cursor) :cursor-shape (fourth cursor)
                 :reverse-screen (if held (frame-reverse-screen held)
                                     (lispterm.engine:reverse-screen-p screen))
+                :scrollbar (cond (held (frame-scrollbar held))
+                                 ((view-scrollbar-p view) (view-scrollbar view screen)))
                 :blink-phase phase))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)
