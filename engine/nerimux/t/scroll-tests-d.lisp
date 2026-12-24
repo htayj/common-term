@@ -208,3 +208,30 @@
         (dotimes (_ 3)
           (nerimux/terminal/actions:scroll-up-one s))
         (expect (<= (length (nerimux/terminal/types:screen-scrollback s)) cap))))))
+
+(describe "terminal-suite/wrap-flag-shift"
+
+  (it "shifts the flags of any rows as REPLACE does, in one word and in several"
+    (let ((seed 20261224) (state 20261224))
+      (flet ((below (n)
+               (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
+               (mod (ash state -8) n)))
+        (dotimes (trial 20000)
+          (let* ((length (1+ (below 90)))
+                 (flags (make-array length :element-type 'bit :initial-element 0))
+                 (top (1- (below (+ length 3))))
+                 (bottom (1- (below (+ length 4))))
+                 (screen (make-screen 4 4)))
+            (dotimes (row length)
+              (setf (sbit flags row) (below 2)))
+            (let ((expected (copy-seq flags))
+                  (end (min (1+ bottom) length)))
+              (when (< -1 top end)
+                (replace expected expected :start1 top :start2 (1+ top) :end2 end)
+                (setf (sbit expected (1- end)) 0))
+              (setf (nerimux/terminal/types:screen-wrap-flags screen) flags)
+              (nerimux/terminal/types:%shift-line-wrapped-up screen top bottom)
+              (unless (equal expected (nerimux/terminal/types:screen-wrap-flags screen))
+                (format t "~&wrap-flag-shift: seed ~D trial ~D length ~D top ~D bottom ~D~%"
+                        seed trial length top bottom))
+              (expect (equal expected (nerimux/terminal/types:screen-wrap-flags screen))))))))))
