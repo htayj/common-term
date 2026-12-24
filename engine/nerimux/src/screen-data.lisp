@@ -16,10 +16,11 @@
   (keep-screen-on-column-change nil :type boolean)
   (width    +default-screen-width+  :type fixnum)
   (height   +default-screen-height+ :type fixnum)
-  ;; The cells row after row.  The row at the top of the screen is row ROW-BASE of
-  ;; GRID and the rows above that one follow the last, so that scrolling the whole
-  ;; screen moves no cell.  SCREEN-CELLS gives the rows in the order shown.
-  (grid     #() :type simple-vector)
+  ;; The rows, each a vector of its cells.  The row at the top of the screen is at
+  ;; index ROW-BASE of ROWS and the rows above that index follow the last, so that
+  ;; scrolling the whole screen moves nothing.  SCREEN-ROW gives a row as shown and
+  ;; SCREEN-CELLS all of them in one vector.
+  (rows     #() :type simple-vector)
   (row-base 0 :type fixnum)
   (cursor-x 0 :type fixnum)
   (cursor-y 0 :type fixnum)
@@ -199,8 +200,18 @@
   (c1-transmission :7bit :type (member :7bit :8bit))
   (reported-terminal-id 420 :type (integer 100 525)))
 
-(defun %make-screen (&rest slots &key (cells #()) &allow-other-keys)
-  "A screen with the given slots, whose grid is the vector CELLS."
+(defun %split-cells (cells width height)
+  "The HEIGHT rows of WIDTH cells that CELLS holds one after the other."
+  (let ((rows (make-array height)))
+    (dotimes (row height rows)
+      (setf (svref rows row)
+            (subseq cells (min (length cells) (* row width))
+                    (min (length cells) (* (1+ row) width)))))))
+
+(defun %make-screen (&rest slots &key (cells #()) (width +default-screen-width+)
+                                   (height +default-screen-height+)
+                     &allow-other-keys)
+  "A screen with the given slots, whose grid is the vector CELLS, row after row."
   (let ((slots (copy-list slots)))
     (remf slots :cells)
-    (apply #'%allocate-screen :grid cells slots)))
+    (apply #'%allocate-screen :rows (%split-cells cells width height) slots)))

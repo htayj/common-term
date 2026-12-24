@@ -2,8 +2,7 @@
 
 (defun repair-row (screen row)
   "Blank the wide characters an edit of ROW cut in half."
-  (let ((start (row-start screen row)))
-    (repair-wide-cells (screen-grid screen) start (+ start (screen-width screen)))))
+  (repair-wide-cells (screen-row screen row) 0 (screen-width screen)))
 
 (defun designate-line-size (screen size)
   "Designate the current row, retaining physical cells hidden by double width."
@@ -52,9 +51,7 @@
   "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
    (BCE).  A whole row becomes single width."
   (declare (type screen screen) (type fixnum row left right))
-  (let ((start (row-start screen row)))
-    (declare (type fixnum start left right))
-    (fill (screen-grid screen) (%row-blank screen) :start (+ start left) :end (+ start right 1)))
+  (fill (screen-row screen row) (%row-blank screen) :start left :end (1+ right))
   (when (and (%whole-row-p screen left right)
              (plusp (hash-table-count (screen-line-sizes screen))))
     (remhash row (screen-line-sizes screen))))
@@ -72,16 +69,27 @@
             (loop for row from top to (- bottom count) do (move row (+ row count)))
             (loop for row from bottom downto (- top count) do (move row (+ row count))))))))
 
-(defun %rotate-screen-rows (screen count)
-  "Move every row of the screen up by COUNT rows, or down by a negative COUNT, and
-   blank the rows left behind, without moving a cell."
-  (declare (type screen screen) (type fixnum count))
-  (let ((last (1- (screen-height screen))))
-    (%move-line-sizes screen 0 last count)
-    (rotate-rows screen count)
-    (if (plusp count)
-        (loop for row from (- last count -1) to last do (%clear-row screen row))
-        (loop for row from 0 to (- -1 count) do (%clear-row screen row)))))
+(defun %shift-rows (screen top bottom count)
+  "Move the rows TOP to BOTTOM up by COUNT rows, or down by a negative COUNT,
+   without moving a cell.  The rows that leave at one end come back at the other."
+  (declare (type screen screen) (type fixnum top bottom count))
+  (let ((distance (abs count)))
+    (cond ((and (zerop top) (= bottom (1- (screen-height screen))))
+           (rotate-rows screen count))
+          ((plusp count)
+           (let ((leaving (loop for row from top below (+ top distance)
+                                collect (screen-row screen row))))
+             (loop for row from top to (- bottom distance)
+                   do (setf (screen-row screen row) (screen-row screen (+ row distance))))
+             (loop for row from (- bottom distance -1) to bottom
+                   do (setf (screen-row screen row) (pop leaving)))))
+          (t
+           (let ((leaving (loop for row from (- bottom distance -1) to bottom
+                                collect (screen-row screen row))))
+             (loop for row from bottom downto (+ top distance)
+                   do (setf (screen-row screen row) (screen-row screen (- row distance))))
+             (loop for row from top to (+ top distance -1)
+                   do (setf (screen-row screen row) (pop leaving))))))))
 
 (defun %scroll-rows (screen top bottom count)
   "Move what lies between the left and right margins on the rows TOP to BOTTOM up
@@ -91,10 +99,15 @@
   (let ((left (screen-left-margin screen))
         (right (screen-right-margin screen))
         (distance (min (abs count) (- bottom top -1))))
-    (cond ((and (zerop top) (= bottom (1- (screen-height screen)))
-                (%whole-row-p screen left right)
-                (< distance (screen-height screen)))
-           (%rotate-screen-rows screen (if (plusp count) distance (- distance))))
+    (cond ((%whole-row-p screen left right)
+           (let ((shift (if (plusp count) distance (- distance))))
+             (%move-line-sizes screen top bottom shift)
+             (%shift-rows screen top bottom shift)
+             (if (plusp count)
+                 (loop for row from (- bottom distance -1) to bottom
+                       do (%clear-row screen row))
+                 (loop for row from top to (+ top distance -1)
+                       do (%clear-row screen row)))))
           ((plusp count)
            (loop for row from top to (- bottom distance)
                  do (%copy-row screen row (+ row distance) left right))
@@ -131,32 +144,44 @@
          (history (screen-history screen))
          (len (history-count history)))
     (cond ((<= len cap))
-          ((zerop cap) (clear-scrollback screen))
+          ((zerop cap)
+           (setf (screen-spare-line screen) (history-line history 0))
+           (clear-scrollback screen))
           (t
            (loop repeat (- len cap)
                  do (setf (screen-spare-line screen) (history-drop-oldest history)))
            (incf (screen-history-trimmed screen) (- len cap))))))
 
 (defun %push-row-to-scrollback (screen row)
-  "Copy ROW of SCREEN and make the copy the newest line of the scrollback.  The
-   copy is a new vector, or that of a line the scrollback has dropped.  Enforces
-   the history cap via TRIM-SCROLL-HISTORY after the push.
-   Used by SCROLL-UP-ONE and SCROLL-SCREEN-TO-HISTORY."
+  "Copy ROW of SCREEN and make the copy the newest line of the scrollback.
+   Enforces the history cap via TRIM-SCROLL-HISTORY after the push.
+   Used by SCROLL-SCREEN-TO-HISTORY."
   (declare (type screen screen) (type fixnum row))
-  (let* ((start (row-start screen row))
-         (width (screen-width screen))
-         (grid (screen-grid screen))
-         (spare (screen-spare-line screen))
-         (saved (cond ((and spare (= (length spare) width))
-                       (setf (screen-spare-line screen) nil)
-                       (replace (the simple-vector spare) grid :start2 start :end2 (+ start width)))
-                      (t (subseq grid start (+ start width))))))
-    (declare (type fixnum start width) (type simple-vector grid))
+  (let ((saved (copy-seq (screen-row screen row))))
     (history-push (screen-history screen) saved
                   (and (plusp (hash-table-count (screen-line-sizes screen)))
                        (gethash row (screen-line-sizes screen)))
                   (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
+
+(defun %move-row-to-scrollback (screen row)
+  "Make ROW of SCREEN the newest line of the scrollback and enforce the history cap.
+   The row keeps no cells of its own: it gets the vector of a line the scrollback
+   has dropped, or a new one, and is to be cleared."
+  (declare (type screen screen) (type fixnum row))
+  (let ((cells (screen-row screen row))
+        (width (screen-width screen)))
+    (history-push (screen-history screen) cells
+                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                       (gethash row (screen-line-sizes screen)))
+                  (%line-wrapped-p screen row))
+    (trim-scroll-history screen)
+    (let ((spare (screen-spare-line screen)))
+      (setf (screen-spare-line screen) nil
+            (screen-row screen row)
+            (if (and spare (= (length spare) width))
+                spare
+                (make-array width :initial-element (%row-blank screen)))))))
 
 (defun scroll-screen-to-history (screen)
   "Push every visible row of SCREEN into the scrollback (so a full-screen clear keeps
@@ -181,7 +206,7 @@
          (bottom (screen-scroll-bottom screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))
                (full-width-margins-p screen))
-      (%push-row-to-scrollback screen top))
+      (%move-row-to-scrollback screen top))
     (%scroll-rows screen top bottom 1)
     (%shift-line-wrapped-up screen top bottom)
     (when (and (full-width-margins-p screen) (or (plusp top) (screen-alt-cells screen)))

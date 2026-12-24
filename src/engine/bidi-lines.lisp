@@ -154,15 +154,14 @@ sized text."
 paragraphs and hold no right-to-left character and no cell written for the
 right-to-left direction. It is the usual case, found without looking at paragraphs."
   (let* ((row (- first (top-line screen))) (end (+ row count))
-         (width (nerimux/terminal/types:screen-width screen))
-         (cells (nerimux/terminal/types:screen-grid screen)))
+         (width (nerimux/terminal/types:screen-width screen)))
     (and (<= 0 row) (<= end (nerimux/terminal/types:screen-height screen))
          (nerimux/terminal/actions::%paragraph-start-p screen row)
          (or (= end (nerimux/terminal/types:screen-height screen))
              (not (nerimux/terminal/types:%line-wrapped-p screen (1- end))))
          (loop for line from row below end
-               for start = (nerimux/terminal/types:row-start screen line)
-               always (loop for index from start below (+ start width)
+               for cells = (nerimux/terminal/types:screen-row screen line)
+               always (loop for index from 0 below width
                             for cell = (svref cells index)
                             never (or (logtest nerimux/terminal/types:+mark-bidi-rtl+
                                                (nerimux/terminal:cell-marks cell))

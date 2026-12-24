@@ -8,13 +8,13 @@
    No-op when the alt screen is already active."
   (unless (screen-alt-cells screen)
     (when save-cursor-p (save-cursor screen))
-    (setf (screen-alt-cells  screen) (copy-seq (screen-cells screen))
+    (setf (screen-alt-cells  screen) (screen-cells screen)
           (screen-alt-cursor-x screen) (screen-cursor-x screen)
           (screen-alt-cursor-y screen) (screen-cursor-y screen)
           (screen-alt-line-sizes screen) (screen-line-sizes screen)
           (screen-alt-wrap-flags screen) (screen-wrap-flags screen))
-    (setf (screen-cells screen)
-          (%make-blank-cells (* (screen-width screen) (screen-height screen)))
+    (setf (screen-rows screen) (%make-blank-rows (screen-width screen) (screen-height screen))
+          (screen-row-base screen) 0
           (screen-line-sizes screen) (make-hash-table)
           (screen-wrap-flags screen) nil)
     (set-cursor screen 0 0)

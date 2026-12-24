@@ -59,46 +59,61 @@ wired after all packages have loaded."
                                    (nerimux/terminal/parser:ground-state s byte)))
     screen))
 
+(defun %make-blank-rows (width height)
+  "The rows of a blank grid."
+  (let ((rows (make-array height)))
+    (dotimes (row height rows)
+      (setf (svref rows row) (%make-blank-cells width)))))
+
+(declaim (inline %row-index screen-row))
+
+(defun %row-index (screen row)
+  "The index in SCREEN-ROWS of ROW.  For a row that is not on the screen it lies
+   outside that vector."
+  (declare (type screen screen) (type fixnum row))
+  (let ((height (length (screen-rows screen))))
+    (if (< -1 row height)
+        (let ((index (+ row (screen-row-base screen))))
+          (if (>= index height) (- index height) index))
+        row)))
+
+(defun screen-row (screen row)
+  "The vector that holds the cells of ROW.  It stays that row's while the row is on
+   the screen, wherever scrolling moves it."
+  (declare (type screen screen) (type fixnum row))
+  (the simple-vector (svref (screen-rows screen) (%row-index screen row))))
+
+(defun (setf screen-row) (cells screen row)
+  (declare (type screen screen) (type fixnum row) (type simple-vector cells))
+  (setf (svref (screen-rows screen) (%row-index screen row)) cells))
+
 (defun screen-cells (screen)
-  "The grid as one vector, row after row from the top of the screen."
-  (let ((grid (screen-grid screen))
-        (offset (* (screen-row-base screen) (screen-width screen))))
-    (unless (zerop offset)
-      (let ((copy (copy-seq grid)))
-        (replace grid copy :start2 offset)
-        (replace grid copy :start1 (- (length grid) offset) :end2 offset))
-      (setf (screen-row-base screen) 0))
-    grid))
+  "The cells of the grid in a new vector, row after row from the top of the screen."
+  (let* ((width (screen-width screen))
+         (height (length (screen-rows screen)))
+         (cells (make-array (* width height))))
+    (dotimes (row height cells)
+      (replace cells (screen-row screen row) :start1 (* row width)))))
 
 (defun (setf screen-cells) (cells screen)
+  "Make CELLS, row after row at the present size, the grid."
   (setf (screen-row-base screen) 0
-        (screen-grid screen) cells))
-
-(declaim (inline row-start))
-
-(defun row-start (screen row)
-  "The index in SCREEN-GRID of the first cell of ROW.  For a row that is not on the
-   screen it lies outside the grid."
-  (let ((height (screen-height screen)))
-    (* (screen-width screen)
-       (if (< -1 row height)
-           (let ((physical (+ row (screen-row-base screen))))
-             (if (>= physical height) (- physical height) physical))
-           row))))
+        (screen-rows screen) (%split-cells cells (screen-width screen) (screen-height screen)))
+  cells)
 
 (defun rotate-rows (screen count)
   "Make the row COUNT rows below the top the top row, or the one above it with a
    negative COUNT.  The rows that leave at one end come back at the other."
   (declare (type screen screen) (type fixnum count))
   (setf (screen-row-base screen)
-        (mod (+ (screen-row-base screen) count) (screen-height screen))))
+        (mod (+ (screen-row-base screen) count) (length (screen-rows screen)))))
 
 (declaim (inline screen-cell))
 
 (defun screen-cell (screen x y)
   "Return the cell at column X, row Y."
   (declare (type screen screen) (type fixnum x y))
-  (aref (screen-grid screen) (+ (row-start screen y) x)))
+  (svref (screen-row screen y) x))
 
 (defun (setf screen-cell) (cell screen x y)
   "Store CELL at column X, row Y in SCREEN's grid.
@@ -106,7 +121,7 @@ wired after all packages have loaded."
 Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
   (declare (type screen screen) (type fixnum x y))
-  (setf (aref (screen-grid screen) (+ (row-start screen y) x)) cell))
+  (setf (svref (screen-row screen y) x) cell))
 
 ;;; The scrollback as lists, newest line first, for callers that want all of it.
 

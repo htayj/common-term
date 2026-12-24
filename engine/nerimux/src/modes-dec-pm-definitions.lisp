@@ -24,8 +24,8 @@
         (screen-cursor-x screen) 0 (screen-cursor-y screen) 0
         (screen-pending-wrap screen) nil (screen-dirty-p screen) t)
   (unless keep-screen-p
-    (setf (screen-cells screen)
-          (%make-blank-cells (* (screen-width screen) (screen-height screen))))
+    (setf (screen-rows screen) (%make-blank-rows (screen-width screen) (screen-height screen))
+          (screen-row-base screen) 0)
     (clrhash (screen-line-sizes screen))
     (nerimux/terminal/types::%clear-all-line-wrapped screen)))
 
