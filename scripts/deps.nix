@@ -5,7 +5,7 @@ let
   source = builtins.getFlake "github:NixOS/nixpkgs/d482ef84049d9b7276b83a06e4e4d76983830097";
   pkgs = source.legacyPackages.${system};
   lisp = pkgs.sbcl.withPackages (ps: with ps; [
-    alexandria babel bordeaux-threads cffi fiveam zpng
+    alexandria babel bordeaux-threads cffi fiveam zpng cl-ppcre
   ]);
 in pkgs.symlinkJoin {
   passthru = { inherit pkgs; };
