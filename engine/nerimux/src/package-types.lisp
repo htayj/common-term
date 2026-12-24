@@ -110,6 +110,13 @@
    #:screen-width
    #:screen-height
    #:screen-cells
+   #:screen-rows
+   #:screen-row
+   #:%make-blank-rows
+   #:screen-row-blank
+   #:screen-ascii-cells
+   #:screen-row-base
+   #:rotate-rows
    #:screen-cursor-x
    #:screen-cursor-y
    #:screen-cur-fg
@@ -145,6 +152,18 @@
    #:screen-scrollback
    #:screen-scrollback-wrapped
    #:screen-scrollback-sizes
+   #:screen-history
+   #:screen-spare-line
+   #:history
+   #:history-count
+   #:history-line
+   #:history-size
+   #:history-wrapped-p
+   #:history-push
+   #:history-pop
+   #:history-drop-oldest
+   #:history-clear
+   #:do-history
    #:screen-rows-below
    #:screen-prompt-marks
    #:screen-history-trimmed
@@ -261,6 +280,9 @@
    #:%palette-override-clear
    #:%palette-override-clear-all
    #:screen-wrapped-rows
+   #:screen-wrap-flags
+   #:screen-alt-wrap-flags
+   #:make-wrap-flags
    #:%mark-line-wrapped
    #:%line-wrapped-p
    #:%clear-line-wrapped

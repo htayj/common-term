@@ -43,12 +43,16 @@
            (let ((bx (if (= y y0) x0 0))
                  (ex (min (1- (row-columns screen y))
                           (if (= y y1) x1 (1- (screen-width screen))))))
-             (loop for x from bx to ex
-                   for cell = (screen-cell screen x y)
-                   unless (logtest spared (cell-marks cell))
-                     do (setf (screen-cell screen x y)
-                              (%erased-cell screen cell
-                                            (logtest spared +mark-protected+))))
+             (if (logtest spared +mark-protected+)
+                 (loop for x from bx to ex
+                       for cell = (screen-cell screen x y)
+                       unless (logtest spared (cell-marks cell))
+                         do (setf (screen-cell screen x y) (%erased-cell screen cell t)))
+                 (let ((cells (screen-row screen y))
+                       (blank (%row-blank screen)))
+                   (loop for x from bx to ex
+                         unless (logtest spared (cell-marks (svref cells x)))
+                           do (setf (svref cells x) blank))))
              (repair-row screen y)))
   (repair-text-blocks screen)
   (setf (screen-dirty-p screen) t))

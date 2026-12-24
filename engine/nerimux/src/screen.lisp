@@ -59,20 +59,132 @@ wired after all packages have loaded."
                                    (nerimux/terminal/parser:ground-state s byte)))
     screen))
 
+(defun %make-blank-rows (width height)
+  "The rows of a blank grid."
+  (let ((rows (make-array height)))
+    (dotimes (row height rows)
+      (setf (svref rows row) (%make-blank-cells width)))))
+
+(declaim (inline %row-index screen-row))
+
+(defun %row-index (screen row)
+  "The index in SCREEN-ROWS of ROW.  For a row that is not on the screen it lies
+   outside that vector."
+  (declare (type screen screen) (type fixnum row))
+  (let ((height (length (screen-rows screen))))
+    (if (< -1 row height)
+        (let ((index (+ row (screen-row-base screen))))
+          (if (>= index height) (- index height) index))
+        row)))
+
+(defun screen-row (screen row)
+  "The vector that holds the cells of ROW.  It stays that row's while the row is on
+   the screen, wherever scrolling moves it."
+  (declare (type screen screen) (type fixnum row))
+  (the simple-vector (svref (screen-rows screen) (%row-index screen row))))
+
+(defun (setf screen-row) (cells screen row)
+  (declare (type screen screen) (type fixnum row) (type simple-vector cells))
+  (setf (svref (screen-rows screen) (%row-index screen row)) cells))
+
+(defun screen-cells (screen)
+  "The cells of the grid in a new vector, row after row from the top of the screen."
+  (let* ((width (screen-width screen))
+         (height (length (screen-rows screen)))
+         (cells (make-array (* width height))))
+    (dotimes (row height cells)
+      (replace cells (screen-row screen row) :start1 (* row width)))))
+
+(defun (setf screen-cells) (cells screen)
+  "Make CELLS, row after row at the present size, the grid."
+  (setf (screen-row-base screen) 0
+        (screen-rows screen) (%split-cells cells (screen-width screen) (screen-height screen)))
+  cells)
+
+(defun rotate-rows (screen count)
+  "Make the row COUNT rows below the top the top row, or the one above it with a
+   negative COUNT.  The rows that leave at one end come back at the other."
+  (declare (type screen screen) (type fixnum count))
+  (setf (screen-row-base screen)
+        (mod (+ (screen-row-base screen) count) (length (screen-rows screen)))))
+
+(declaim (inline screen-cell))
+
 (defun screen-cell (screen x y)
   "Return the cell at column X, row Y."
-  (aref (screen-cells screen) (+ (* y (screen-width screen)) x)))
+  (declare (type screen screen) (type fixnum x y))
+  (svref (screen-row screen y) x))
 
 (defun (setf screen-cell) (cell screen x y)
   "Store CELL at column X, row Y in SCREEN's grid.
 
 Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
-  (setf (aref (screen-cells screen) (+ (* y (screen-width screen)) x)) cell))
+  (declare (type screen screen) (type fixnum x y))
+  (setf (svref (screen-row screen y) x) cell))
+
+;;; The scrollback as lists, newest line first, for callers that want all of it.
+
+(defun screen-scrollback (screen)
+  "The cells of every line of the scrollback, newest first, in a new list."
+  (let ((lines '()))
+    (do-history (cells (screen-history screen))
+      (push cells lines))
+    (nreverse lines)))
+
+(defun screen-scrollback-wrapped (screen)
+  (let ((flags '()))
+    (do-history (cells (screen-history screen) :wrapped-p wrapped-p)
+      (push wrapped-p flags))
+    (nreverse flags)))
+
+(defun screen-scrollback-sizes (screen)
+  (let ((sizes '()))
+    (do-history (cells (screen-history screen) :size size)
+      (push size sizes))
+    (nreverse sizes)))
+
+(defun (setf screen-scrollback) (lines screen)
+  "Make LINES, newest first, the scrollback.  The sizes and wrap flags stay with
+   the ages they had."
+  (let* ((history (screen-history screen))
+         (count (length lines))
+         (sizes (make-array count :initial-element nil))
+         (wrapped (make-array count :initial-element nil)))
+    (replace sizes (screen-scrollback-sizes screen))
+    (replace wrapped (screen-scrollback-wrapped screen))
+    (history-clear history)
+    (loop for cells in (reverse lines)
+          for age downfrom (1- count)
+          do (history-push history cells (aref sizes age) (aref wrapped age))))
+  lines)
+
+(defun (setf screen-scrollback-wrapped) (flags screen)
+  (let ((history (screen-history screen)))
+    (dotimes (age (history-count history))
+      (setf (history-wrapped-p history age) (pop flags))))
+  flags)
+
+(defun (setf screen-scrollback-sizes) (sizes screen)
+  (let ((history (screen-history screen)))
+    (dotimes (age (history-count history))
+      (setf (history-size history age) (pop sizes))))
+  sizes)
+
+(defun screen-prompt-marks (screen)
+  "The numbers of the lines OSC 133 marked as the start of a prompt and that the
+   scrollback still holds."
+  (let ((first (screen-history-trimmed screen)))
+    (setf (screen-kept-prompt-marks screen)
+          (delete-if (lambda (mark) (< mark first)) (screen-kept-prompt-marks screen)))))
+
+(defun (setf screen-prompt-marks) (marks screen)
+  (setf (screen-kept-prompt-marks screen) marks))
 
 (defun repair-wide-cells (cells start end)
   "Blank every half of a wide character in CELLS from START below END whose other
 half is gone.  START and END must fall on row boundaries."
+  (declare (type simple-vector cells) (type fixnum start end))
   (loop with lead-p = nil
         for index from start below end
         for cell = (aref cells index)
@@ -86,8 +198,11 @@ half is gone.  START and END must fall on row boundaries."
                 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))))))
 
+(declaim (inline screen-right-margin))
+
 (defun screen-right-margin (screen)
   "The 0-based column of the right margin."
+  (declare (type screen screen))
   (or (screen-set-right-margin screen) (1- (screen-width screen))))
 
 (defun reset-left-right-margins (screen)

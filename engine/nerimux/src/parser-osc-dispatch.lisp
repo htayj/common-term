@@ -84,7 +84,7 @@
   (when (and (plusp (length body)) (char-equal (char body 0) #\A))
     (let ((absolute
            (+ (screen-history-trimmed screen)
-              (length (screen-scrollback screen))
+              (history-count (screen-history screen))
               (screen-cursor-y screen))))
       (pushnew absolute (screen-prompt-marks screen)))))
 

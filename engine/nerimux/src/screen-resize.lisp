@@ -6,8 +6,7 @@
   (dotimes (y copy-rows)
     (dotimes (x copy-cols)
       (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))
-    (repair-wide-cells (screen-cells screen) (* y (screen-width screen))
-                       (* (1+ y) (screen-width screen)))))
+    (repair-wide-cells (screen-row screen y) 0 (screen-width screen))))
 
 (defun screen-resize (screen new-width new-height)
   "Resize SCREEN to NEW-WIDTH x NEW-HEIGHT in place, preserving the
@@ -35,7 +34,8 @@
         (setf (screen-alt-cells screen) saved
               (screen-alt-cursor-x screen) (min (screen-alt-cursor-x screen) (1- new-width))
               (screen-alt-cursor-y screen) (min (screen-alt-cursor-y screen) (1- new-height)))))
-    (setf (screen-cells  screen) (%make-blank-cells (* new-width new-height))
+    (setf (screen-rows screen) (%make-blank-rows new-width new-height)
+          (screen-row-base screen) 0
           (screen-width  screen) new-width
           (screen-height screen) new-height)
     (%copy-overlapping-cells screen old-cells old-width
@@ -59,7 +59,7 @@
           (screen-pending-wrap screen) nil
           (screen-dirty-p       screen) t)
     (%clear-all-line-wrapped screen)
-    (setf (screen-alt-wrapped-rows screen) nil
+    (setf (screen-alt-wrap-flags screen) nil
           (screen-rows-below screen) nil)
     (note-text-blocks screen)
     (repair-text-blocks screen)

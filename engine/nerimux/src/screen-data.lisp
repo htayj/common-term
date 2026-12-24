@@ -4,7 +4,7 @@
   "What G0 to G3 may hold: the name of a built-in set or a downloaded one."
   '(or keyword soft-charset))
 
-(defstruct (screen (:constructor %make-screen))
+(defstruct (screen (:constructor %allocate-screen))
   "Virtual terminal screen: cursor, cell grid, and CPS parser continuation."
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
   (geometry-generation 0 :type integer)
@@ -16,7 +16,12 @@
   (keep-screen-on-column-change nil :type boolean)
   (width    +default-screen-width+  :type fixnum)
   (height   +default-screen-height+ :type fixnum)
-  (cells    #() :type simple-vector)
+  ;; The rows, each a vector of its cells.  The row at the top of the screen is at
+  ;; index ROW-BASE of ROWS and the rows above that index follow the last, so that
+  ;; scrolling the whole screen moves nothing.  SCREEN-ROW gives a row as shown and
+  ;; SCREEN-CELLS all of them in one vector.
+  (rows     #() :type simple-vector)
+  (row-base 0 :type fixnum)
   (cursor-x 0 :type fixnum)
   (cursor-y 0 :type fixnum)
   (cur-fg    +default-color+ :type (unsigned-byte 25))
@@ -37,18 +42,20 @@
   (alt-cursor-y 0 :type fixnum)
   ;; LINE-SIZES and WRAPPED-ROWS of the primary screen while the other is in view.
   (alt-line-sizes (make-hash-table) :type hash-table)
-  (alt-wrapped-rows nil :type (or null hash-table))
+  (alt-wrap-flags nil :type (or null simple-bit-vector))
   (saved-cursor nil :type list)
   (copy-mode-p  nil  :type boolean)
   (copy-hide-position nil :type boolean)
   (copy-offset  0    :type fixnum)
-  (scrollback   nil  :type list)
-  (scrollback-wrapped nil :type list)
-  (scrollback-sizes nil :type list)
+  (history (make-history) :type history)
+  ;; The cells of the line the scrollback dropped last, for the next line it gets.
+  (spare-line nil :type (or null simple-vector))
   ;; Lines of the primary screen that a resize left no room for below the cursor,
   ;; kept until the application writes.
   (rows-below nil :type list)
-  (prompt-marks nil :type list)
+  ;; May still hold the marks of lines that the scrollback dropped since it was
+  ;; last read; SCREEN-PROMPT-MARKS leaves them out.
+  (kept-prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
   ;; Whether a text block was written since the last reset, and whether the grid
@@ -110,6 +117,12 @@
   (origin-mode nil :type boolean)
   (grapheme-clusters nil :type boolean)
   (cluster (make-cluster) :type cluster :read-only t)
+  ;; The blank that rows cleared now are filled with.
+  (row-blank nil :type (or null cell))
+  ;; The cells written for printable ASCII characters in the pens used last, the
+  ;; latest first.  Each element is NIL or a vector with a cell for each such
+  ;; character that was written and, last, a cell that says which pen they are in.
+  (ascii-cells (make-array 16 :initial-element nil) :type simple-vector :read-only t)
   (focus-events nil :type boolean)
   (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
   (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))
@@ -178,9 +191,27 @@
   (osc-cursor-color nil :type (or null (unsigned-byte 24)))
   (current-hyperlink nil :type (or null string))
   (palette-overrides nil :type (or null simple-vector))
-  (wrapped-rows nil :type (or null hash-table))
+  ;; 1 at the index of each row whose text continues on the next one.  NIL until a
+  ;; line wraps.
+  (wrap-flags nil :type (or null simple-bit-vector))
   (profile (make-profile) :type terminal-profile)
   (operating-level +maximum-operating-level+
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
   (c1-transmission :7bit :type (member :7bit :8bit))
   (reported-terminal-id 420 :type (integer 100 525)))
+
+(defun %split-cells (cells width height)
+  "The HEIGHT rows of WIDTH cells that CELLS holds one after the other."
+  (let ((rows (make-array height)))
+    (dotimes (row height rows)
+      (setf (svref rows row)
+            (subseq cells (min (length cells) (* row width))
+                    (min (length cells) (* (1+ row) width)))))))
+
+(defun %make-screen (&rest slots &key (cells #()) (width +default-screen-width+)
+                                   (height +default-screen-height+)
+                     &allow-other-keys)
+  "A screen with the given slots, whose grid is the vector CELLS, row after row."
+  (let ((slots (copy-list slots)))
+    (remf slots :cells)
+    (apply #'%allocate-screen :rows (%split-cells cells width height) slots)))

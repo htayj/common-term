@@ -154,18 +154,19 @@ sized text."
 paragraphs and hold no right-to-left character and no cell written for the
 right-to-left direction. It is the usual case, found without looking at paragraphs."
   (let* ((row (- first (top-line screen))) (end (+ row count))
-         (width (nerimux/terminal/types:screen-width screen))
-         (cells (nerimux/terminal/types:screen-cells screen)))
+         (width (nerimux/terminal/types:screen-width screen)))
     (and (<= 0 row) (<= end (nerimux/terminal/types:screen-height screen))
          (nerimux/terminal/actions::%paragraph-start-p screen row)
          (or (= end (nerimux/terminal/types:screen-height screen))
              (not (nerimux/terminal/types:%line-wrapped-p screen (1- end))))
-         (loop for index from (* row width) below (* end width)
-               for cell = (svref cells index)
-               never (or (logtest nerimux/terminal/types:+mark-bidi-rtl+
-                                  (nerimux/terminal:cell-marks cell))
-                         (lispterm.engine.bidi:strong-rtl-p
-                          (nerimux/terminal/types:cell-char cell)))))))
+         (loop for line from row below end
+               for cells = (nerimux/terminal/types:screen-row screen line)
+               always (loop for index from 0 below width
+                            for cell = (svref cells index)
+                            never (or (logtest nerimux/terminal/types:+mark-bidi-rtl+
+                                               (nerimux/terminal:cell-marks cell))
+                                      (lispterm.engine.bidi:strong-rtl-p
+                                       (nerimux/terminal/types:cell-char cell))))))))
 
 (defun line-orders (screen first count)
   "A vector of the LINE-ORDER, or NIL, of each of COUNT lines from the one numbered

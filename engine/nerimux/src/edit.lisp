@@ -9,12 +9,12 @@
            (loop for x from left to (- right distance)
                  do (setf (screen-cell screen x row) (screen-cell screen (+ x distance) row)))
            (loop for x from (- right distance -1) to right
-                 do (setf (screen-cell screen x row) (%erase-cell screen))))
+                 do (setf (screen-cell screen x row) (%row-blank screen))))
           (t
            (loop for x from right downto (+ left distance)
                  do (setf (screen-cell screen x row) (screen-cell screen (- x distance) row)))
            (loop for x from left to (+ left distance -1)
-                 do (setf (screen-cell screen x row) (%erase-cell screen)))))
+                 do (setf (screen-cell screen x row) (%row-blank screen)))))
     (repair-row screen row)
     (setf (screen-dirty-p screen) t)))
 
