@@ -16,12 +16,16 @@
                (setf text (concatenate 'string text (sb-ext:octets-to-string data :external-format :latin-1))))
           when (or (search marker text) (eq data :eof) (> (get-internal-real-time) deadline)) return text)))
 (defun bytes (string) (sb-ext:string-to-octets string :external-format :utf-8))
-(defun fd-count ()
-  (let ((dir (sb-posix:opendir "/proc/self/fd")) (count 0))
-    (unwind-protect (loop for entry = (sb-posix:readdir dir) until (sb-alien:null-alien entry)
-                         unless (member (sb-posix:dirent-name entry) '("." "..") :test #'string=)
-                           do (incf count))
-      (sb-posix:closedir dir)) count))
+(defun descriptors (process)
+  "The numbers of the open descriptors of PROCESS, a process id or \"self\", in order."
+  (let ((dir (sb-posix:opendir (format nil "/proc/~A/fd" process))))
+    (unwind-protect
+         (sort (loop for entry = (sb-posix:readdir dir) until (sb-alien:null-alien entry)
+                     for name = (sb-posix:dirent-name entry)
+                     unless (member name '("." "..") :test #'string=) collect (parse-integer name))
+               #'<)
+      (sb-posix:closedir dir))))
+(defun fd-count () (length (descriptors "self")))
 (defun attach-child ()
   ;; Closing our own controlling PTY during process teardown sends SIGHUP.
   (sb-sys:enable-interrupt sb-posix:sighup :ignore)
@@ -191,6 +195,13 @@
     (with-pty (pty)
       (check :spawn-error (raises 'pty-spawn-error
                            (lambda () (spawn-on-pty pty '("/definitely/missing/lispterm"))))))
+    (let ((left-open (sb-posix:open "/dev/null" sb-posix:o-rdonly)))
+      (unwind-protect
+           (with-pty (pty)
+             (let ((p (spawn-on-pty pty '("sleep" "30"))))
+               (check :inheritable-in-the-parent (zerop (sb-posix:fcntl left-open sb-posix:f-getfd)))
+               (check :child-has-only-stdio (equal '(0 1 2) (descriptors (process-pid p))))))
+        (sb-posix:close left-open)))
     (with-pty (pty)
       (let ((p (spawn-on-pty pty (list shell "-c" "printf '%s:%s' \"$PROBE\" \"$PWD\"; exit 0")
                              :environment '("PROBE=exact value") :directory "/")))

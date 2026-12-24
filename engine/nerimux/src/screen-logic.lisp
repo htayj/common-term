@@ -46,10 +46,10 @@
 
 (defun reset-sgr-pen (screen)
   "Reset all five SGR pen slots of SCREEN to VT100 power-on defaults:
-   foreground / background = +default-color+ (terminal default), all
+   foreground / background / underline = +default-color+ (terminal default), all
    attribute bits clear.  Inlined for use in the hot SGR dispatch path."
   (setf (screen-cur-fg screen) +default-color+
         (screen-cur-bg screen) +default-color+
         (screen-cur-attrs screen) 0
         (screen-cur-attrs2 screen) 0
-        (screen-cur-ul-color screen) 0))
+        (screen-cur-ul-color screen) +default-color+))

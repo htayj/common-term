@@ -67,7 +67,7 @@
                   ((= p 28) (attr-off screen +attr-conceal+))
                   ((= p 29) (attr-off screen +attr-strikethrough+))
                   ((= p 59)
-                   (setf (screen-cur-ul-color screen) 0))
+                   (setf (screen-cur-ul-color screen) +default-color+))
                   ((<= 30 p 37)
                    (setf (screen-cur-fg screen) (- p 30)))
                   ((= p 39)

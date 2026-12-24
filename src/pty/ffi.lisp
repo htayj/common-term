@@ -34,6 +34,8 @@
 (cffi:defcfun ("posix_spawn_file_actions_addopen" %actions-open) :int
   (a :pointer) (fd :int) (name :string) (flags :int) (mode :unsigned-int))
 (cffi:defcfun ("posix_spawn_file_actions_adddup2" %actions-dup) :int (a :pointer) (old :int) (new :int))
+(cffi:defcfun ("posix_spawn_file_actions_addclosefrom_np" %actions-close-from) :int
+  (a :pointer) (from :int))
 (cffi:defcfun ("posix_spawn_file_actions_addchdir_np" %actions-chdir) :int (a :pointer) (dir :string))
 (cffi:defcfun ("posix_spawnattr_init" %attributes-init) :int (a :pointer))
 (cffi:defcfun ("posix_spawnattr_destroy" %attributes-destroy) :int (a :pointer))

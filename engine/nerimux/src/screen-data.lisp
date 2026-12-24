@@ -150,7 +150,7 @@
   (sixel-color-registers 1024 :type (integer 2 1024))
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
-  (cur-ul-color 0 :type (unsigned-byte 25))
+  (cur-ul-color +default-color+ :type (unsigned-byte 25))
   (cur-attrs2 0 :type (unsigned-byte 8))
   (cur-protection 0 :type (unsigned-byte 8))
   (attribute-extent 0 :type (integer 0 2))

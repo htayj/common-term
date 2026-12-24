@@ -214,6 +214,7 @@
   "LINE at WIDTH columns, losing what lies beyond them."
   (let ((cells (make-array width :initial-element *display-blank-cell*)))
     (replace cells (text-line-cells line))
+    (repair-wide-cells cells 0 width)
     (%make-text-line cells (text-line-size line) (text-line-wrapped-p line))))
 
 (defun %reflowed-lines (paragraph rows width)

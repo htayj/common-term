@@ -193,7 +193,7 @@
                   (60 (%report-allowed-features screen terminator))
                   (61 (%report-disallowed-features screen body terminator))
                   (9 (%handle-osc-9 screen body))
-                  (99 (%handle-osc-99 screen body terminator))
+                  (99 (%handle-osc-99 screen body))
                   (777 (%handle-osc-777 screen body))
                   (66 (%handle-osc-66 screen body))
                   (133 (%handle-osc-133 screen body)))

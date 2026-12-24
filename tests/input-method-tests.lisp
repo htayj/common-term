@@ -816,15 +816,6 @@ and commits text: nothing is lost or out of order, every press used here is rele
                              (t (string (pick "abc -> =="))))
                            out))))
 
-(defun lone-half-p (grid)
-  "Whether GRID has the second half of a wide character without the first. Overwriting one
-across the middle of a line of double size leaves it, and nothing repaints such a cell."
-  (loop for row below (array-dimension grid 0)
-          thereis (loop for column below (array-dimension grid 1)
-                          thereis (and (zerop (ltd:cell-width (aref grid row column)))
-                                       (or (zerop column)
-                                           (/= 2 (ltd:cell-width (aref grid row (1- column)))))))))
-
 (defun drawing-properties ()
   "Any text at any cursor: cells outside the span stay as they were, the span is in one
 row, and drawing without the text gives the picture from before."
@@ -871,7 +862,7 @@ row, and drawing without the text gives the picture from before."
                      (render display)))
           (compose-text "")
           (let ((after (render display)))
-            (unless (lone-half-p grid) (check (equalp before after) :picture-is-restored))))))))
+            (check (equalp before after) :picture-is-restored)))))))
 
 (defun run-tests ()
   (setf *checks* 0)

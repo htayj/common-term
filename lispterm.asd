@@ -215,6 +215,8 @@
 (:file "graphics-inline-tests")
 (:file "desktop-tests")
 (:file "text-sizing-tests")
+(:file "wide-character-tests")
+(:file "underline-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

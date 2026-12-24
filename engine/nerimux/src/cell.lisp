@@ -183,13 +183,14 @@
 
    Color encoding (fg, bg, ul-color):
      0-255           means palette index (0-7 standard, 8-15 bright, 16-255 extended)
+     +default-color+ the terminal default, for UL-COLOR the colour of the text
      >= +true-color-flag+, true-colour RGB: bits 23-16 R, 15-8 G, 7-0 B"
   (char  #\Space :type character)
   (fg    +default-color+ :type (unsigned-byte 25))
   (bg    +default-color+ :type (unsigned-byte 25))
   (attrs 0       :type (unsigned-byte 8))
   (attrs2 0      :type (unsigned-byte 8))
-  (ul-color 0   :type (unsigned-byte 25))
+  (ul-color +default-color+ :type (unsigned-byte 25))
   (combining nil :type list)
   (glyph nil :type (or null soft-glyph))
   (hyperlink nil :type (or null string))

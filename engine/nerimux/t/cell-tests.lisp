@@ -39,7 +39,7 @@
                          (list (cell-bg   c)                             nerimux/terminal/types:+default-color+ "default bg must be the default-colour sentinel")
                          (list (cell-attrs c)                            0 "default attrs must be 0")
                          (list (nerimux/terminal/types:cell-attrs2    c) 0 "default attrs2 must be 0")
-                         (list (nerimux/terminal/types:cell-ul-color  c) 0 "default ul-color must be 0")
+                         (list (nerimux/terminal/types:cell-ul-color  c) nerimux/terminal/types:+default-color+ "default ul-color must be the default-colour sentinel")
                          (list (cell-width c)                            1 "default width must be 1"))
                    :test #'equal)
       (expect (null (nerimux/terminal/types:cell-combining c)))))
