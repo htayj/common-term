@@ -14,13 +14,14 @@
 (defun snapshot-glyph-key (key)
   "Validate and detach an EQUAL key from caller-owned mutable data."
   (unless (and (listp key) (eql (list-length key) 3))
-    (error "Glyph key must be a proper three-element (grapheme boolean-bold span) list"))
-  (destructuring-bind (grapheme bold span) key
+    (error "Glyph key must be a proper three-element (grapheme style cell) list"))
+  (destructuring-bind (grapheme style cell) key
     (unless (or (characterp grapheme) (and (stringp grapheme) (plusp (length grapheme))))
       (error "Glyph grapheme must be a character or nonempty string"))
-    (unless (member bold '(nil t)) (error "Glyph bold must be boolean"))
-    (unless (member span '(1 2)) (error "Glyph span must be 1 or 2"))
-    (list (if (stringp grapheme) (copy-seq grapheme) grapheme) bold span)))
+    (unless (member style '(nil t :italic :bold-italic))
+      (error "Glyph style must be NIL, T for bold, :ITALIC or :BOLD-ITALIC"))
+    (unless (member cell '(1 2)) (error "Glyph cell must be 1, or 2 for the second of a wide glyph"))
+    (list (if (stringp grapheme) (copy-seq grapheme) grapheme) style cell)))
 
 (defstruct atlas-entry key mask (pending-p t))
 (defclass glyph-atlas ()

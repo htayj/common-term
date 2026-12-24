@@ -42,9 +42,24 @@ and =COMTERM_FONT_SIZE= do the same from the environment. The default is
 Terminus at 16 pixels. FreeType reads every file but a Terminus =.otb=: outline
 fonts (TrueType, OpenType/CFF), drawn antialiased at the size asked for, and
 bitmap fonts such as PCF, shown at the size they have nearest to it. The cell is
-as wide as the font's digits, so use a monospaced font. Bold is the regular face
-struck twice, one pixel apart, whatever the font. A double-width character shows
-the left half of its glyph only.
+as wide as the font's digits, so use a monospaced font. A double-width character
+is drawn across both its cells when the font has a glyph that wide.
+
+=--bold-font FILE=, =--italic-font FILE= and =--bold-italic-font FILE= name the
+files of those faces. A face is drawn in the cells of the regular font, on its
+baseline. Without one, and for a character the face lacks, bold is the regular
+face struck twice, one pixel apart, and italic is it slanted; the lines and
+blocks of boxes are never slanted.
+
+* Renditions
+Besides bold, inverse and blink, a cell shows italic (SGR 3), faint (SGR 2: the
+text keeps two thirds of its colour and takes the rest from its background),
+struck through (SGR 9), overlined (SGR 53) and concealed (SGR 8: the background
+alone). Underlines are single (SGR 4 or 4:1), double (SGR 21 or 4:2), curly
+(4:3), dotted (4:4) and dashed (4:5); 4:0 and SGR 24 remove any of them. SGR 58
+gives the underline a colour of its own, as =58:2::R:G:B=, =58;2;R;G;B=,
+=58:5:N= or =58;5;N=, and SGR 59 returns it to the colour of the text. Colour 0
+of the palette cannot be chosen this way; ask for it as red, green and blue.
 
 * Configuration
 At startup =common-term= loads =custom.lisp= and then =init.lisp= from
@@ -57,12 +72,16 @@ command line overrides both.
 #+begin_src lisp
 (common-term:configure
  :font "/usr/share/fonts/dejavu/DejaVuSansMono.ttf" :font-size 18
+ :bold-font "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf"
+ :italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-Oblique.ttf"
+ :bold-italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-BoldOblique.ttf"
  :rows 40 :columns 120
  :profile :xterm
  :settings '(:scroll-on-key nil :scrollback-keys t))
 #+end_src
 
-=configure= takes =:font=, =:font-size=, =:rows=, =:columns=, =:backend=,
+=configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
+=:bold-italic-font=, =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]], and
 =:term=. =:term "common-term"= makes the shell's =TERM= name common-term's own

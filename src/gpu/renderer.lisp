@@ -315,10 +315,12 @@ Return the removed position keys and the clipped (key . cell) pieces created."
           (renderer-invalidate-pack r)))))
 
 (defgeneric renderer-write-cell (renderer column row &key glyph-key mask foreground background
-                                                         bold underline hidden span line-size cursor picture))
+                                                         bold underline hidden span line-size cursor picture
+                                                         strike overline underline-color))
 (defmethod renderer-write-cell ((r gpu-renderer) column row
                                 &key glyph-key mask (foreground 0) (background 0)
-                                  bold underline hidden (span 1) (line-size :single) cursor picture)
+                                  bold underline hidden (span 1) (line-size :single) cursor picture
+                                  strike overline underline-color)
   (renderer-owner r)
   (let* ((scale (if (eq line-size :single) 1 2))
          (columns (max 1 (floor (renderer-width r) (renderer-cw r))))
@@ -330,11 +332,10 @@ Return the removed position keys and the clipped (key . cell) pieces created."
     ;; Reuse the record validator without accepting huge or unvalidated fields.
     (instance-buffer-write buffer 0 0 :foreground foreground :background background
                            :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                           :cursor cursor)
+                           :cursor cursor :strike strike :overline overline
+                           :underline-color underline-color)
     (checked-mask (renderer-atlas r) mask)
     (checked-picture picture line-size)
-    (unless (and (eql (second key) bold) (= (third key) span))
-      (error "Glyph key bold/span disagree with instance"))
     ;; Subtract new cell coverage from retained background strips. Pixels outside
     ;; the logical grid keep their previous remainder color, exactly as the CPU.
     (renderer-subtract-remainders
@@ -352,7 +353,9 @@ Return the removed position keys and the clipped (key . cell) pieces created."
            (old (gethash position (renderer-cells r)))
            (cell (list :key key :mask (copy-seq mask) :foreground foreground :background background
                        :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                       :cursor cursor :picture picture :rectangle (list left top right bottom)))
+                       :cursor cursor :strike strike :overline overline
+                       :underline-color underline-color
+                       :picture picture :rectangle (list left top right bottom)))
            (preserved nil))
       ;; The packed layout survives only a write replacing exactly one whole cell
       ;; at its own position. A clipped fragment can share that key, so the old

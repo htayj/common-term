@@ -4,9 +4,16 @@
 
 (defstruct cell
   "COMBINING lists the characters that joined CHAR in one cluster.  GLYPH, when set,
-is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR."
+is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR.
+UNDERLINE is NIL, :SINGLE (or T), :DOUBLE, :CURLY, :DOTTED or :DASHED, and is drawn
+in UNDERLINE-COLOR, or without one in the colour of the text."
   (char #\ ) (width 1) fg bg bold inverse underline blink
-  (line-size :single) combining glyph image)
+  (line-size :single) combining glyph image
+  italic faint strike overline conceal underline-color)
+
+(defun cell-underline-style (cell)
+  (let ((underline (cell-underline cell)))
+    (if (eq underline t) :single underline)))
 
 (defstruct cell-image
   "The part of a picture that one cell shows.  PIXELS is the whole picture: WIDTH

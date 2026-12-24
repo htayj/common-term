@@ -64,7 +64,11 @@
            attrs2 (screen-cur-attrs2 screen)
            (if all-p
                #xFF
-               (%selected-bits selectors (list (cons 21 +attr2-double-underline+))))))))
+               (%selected-bits selectors
+                               (list (cons 4 (logior +attr2-curly-underline+
+                                                     +attr2-dotted-underline+
+                                                     +attr2-dashed-underline+))
+                                     (cons 21 +attr2-double-underline+))))))))
 
 (defun pop-sgr (screen)
   "XTPOPSGR (CSI # }): restore what the newest XTPUSHSGR saved and drop its entry.
