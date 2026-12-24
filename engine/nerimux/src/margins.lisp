@@ -62,6 +62,8 @@
 (defun origin-row (screen)
   (if (screen-origin-mode screen) (screen-scroll-top screen) 0))
 
+(declaim (inline addressed-column addressed-row))
+
 (defun addressed-column (screen column)
   "The column that the 0-based cursor address COLUMN names.  In origin mode it
    counts from the left margin and cannot pass the right one."

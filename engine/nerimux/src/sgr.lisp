@@ -43,7 +43,12 @@
                      (cond ((not (and (or (= lead 38) (= lead 48) (= lead 58))
                                       (< (+ index 2) count)
                                       (or (= kind 5) (= kind 2))))
-                            (%dispatch-sgr-code screen lead)
+                            ;; The colours of the first eight and the reset come most
+                            ;; often and stand late in the table of %DISPATCH-SGR-CODE.
+                            (cond ((<= 30 lead 37) (setf (screen-cur-fg screen) (- lead 30)))
+                                  ((<= 40 lead 47) (setf (screen-cur-bg screen) (- lead 40)))
+                                  ((= lead 0) (reset-sgr-pen screen))
+                                  (t (%dispatch-sgr-code screen lead)))
                             (incf index))
                            ((= kind 5)
                             (set-colour lead (clamp (parameter (+ index 2)) 0 255))

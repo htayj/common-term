@@ -29,6 +29,8 @@
                (clamp-row-cursor screen))))
         specs)))
 
+(declaim (inline set-cursor))
+
 (defun set-cursor (screen x y)
   "Move the cursor to (X, Y), clamping both coordinates into bounds.
    Cancels a pending wrap (explicit positioning discards the last-column flag)."
