@@ -92,6 +92,37 @@ gives the underline a colour of its own, as =58:2::R:G:B=, =58;2;R;G;B=,
 =58:5:N= or =58;5;N=, and SGR 59 returns it to the colour of the text. Colour 0
 of the palette cannot be chosen this way; ask for it as red, green and blue.
 
+* Text sizing
+Programs can write text larger or smaller than the cells with the kitty text
+sizing protocol, OSC 66 (https://sw.kovidgoyal.net/kitty/text-sizing-protocol/):
+
+#+begin_src sh
+printf '\e]66;s=2;Double size\a\n\n'
+printf '\e]66;s=3;Triple\a\n\n\n'
+printf 'x\e]66;n=1:d=2:w=1;2\a plus half-size text in one cell\n'
+#+end_src
+
+=s= (1 to 7) is the scale: the text takes that many rows and that many times its
+columns. =w= (1 to 7) puts all the text of one string in that many scaled cells;
+without it every character takes its own. =n= and =d= draw the text at the
+fraction n/d of its size without changing the cells it takes, and =v= and =h=
+(0, 1 or 2) put such text at the top, bottom or middle and at the left, right
+or middle of them. The cursor moves =s= times =w= columns, which is how a
+program finds out that the protocol is there, as the page above describes.
+
+Such a block of cells is whole or gone: writing over its first row, erasing or
+deleting any cell of it, or inserting into it erases all of it, and text written
+on its lower rows goes round it. A block that does not fit on the line moves to
+the next, and one larger than the page is not written. A new window width keeps
+blocks whole: one a single row high moves with its line, one of more rows stays
+where it is, and one the window has become too narrow for is erased. Copying a
+block copies its text once. An outline font draws the text at its real size; a
+bitmap font has its dots resized. A cursor on a block covers one cell of it.
+
+Set =text-sizing= to =nil= in =:settings=, or =--set text-sizing=false=, to have
+the text of OSC 66 ignored, as the =xterm= profile and those of the DEC terminals
+do; with =:profile :xterm= add =:text-sizing t= to have it.
+
 * Configuration
 At startup =common-term= loads =custom.lisp= and then =init.lisp= from
 =~/.config/common-term/= (=$XDG_CONFIG_HOME/common-term/=, or the directory

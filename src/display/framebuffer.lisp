@@ -261,6 +261,7 @@ tiles of the atlas side by side."
        (eq (not (cell-conceal a)) (not (cell-conceal b)))
        (eql (cell-blink a) (cell-blink b)) (eql (cell-line-size a) (cell-line-size b))
        (equal (cell-combining a) (cell-combining b)) (eq (cell-glyph a) (cell-glyph b))
+       (equal (cell-block a) (cell-block b))
        (same-cell-image-p (cell-image a) (cell-image b))))
 
 (defun draw-cells (d row column cells)

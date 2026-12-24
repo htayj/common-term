@@ -40,11 +40,13 @@
   "Store CELL and its continuation at X,Y.  A wide character that loses one half
    to it loses the other half as well."
   (let* ((columns (row-columns screen y))
-         (last (min (1- columns) (+ x (cell-width cell) -1))))
-    (when (and (plusp x) (zerop (cell-width (screen-cell screen x y))))
+         (last (min (1- columns) (+ x (cell-width cell) -1)))
+         (block-p (loop for column from x to last
+                        thereis (cell-block (screen-cell screen column y)))))
+    (when (and (plusp x) (wide-tail-p (screen-cell screen x y)))
       (%blank-half screen (1- x) y))
     (when (and (< (1+ last) columns)
-               (zerop (cell-width (screen-cell screen (1+ last) y))))
+               (wide-tail-p (screen-cell screen (1+ last) y)))
       (%blank-half screen (1+ last) y))
     (setf (screen-cell screen x y) cell)
     (when (< x last)
@@ -54,6 +56,7 @@
               (cell-glyph continuation) nil
               (cell-width continuation) 0
               (screen-cell screen last y) continuation)))
+    (when block-p (repair-text-blocks screen))
     (%mark-dirty screen)))
 
 (defun %note-cluster-position (screen cell x y)
@@ -158,12 +161,11 @@
     (cond
       ((zerop x) 0)
       ((screen-pending-wrap screen)
-       (if (zerop (cell-width (screen-cell screen x (screen-cursor-y screen))))
+       (if (wide-tail-p (screen-cell screen x (screen-cursor-y screen)))
            (1- x)
            x))
       ((and (> x 1)
-            (zerop
-             (cell-width (screen-cell screen (1- x) (screen-cursor-y screen)))))
+            (wide-tail-p (screen-cell screen (1- x) (screen-cursor-y screen))))
        (- x 2))
       (t (1- x)))))
 
@@ -172,7 +174,9 @@
    without advancing the cursor."
   (let ((x (%combining-target-x screen))
         (y (screen-cursor-y screen)))
-    (setf (screen-cell screen x y) (%cell-with-combining (screen-cell screen x y) ch))
+    (if (cell-block (screen-cell screen x y))
+        (%append-to-text-block screen x y ch)
+        (setf (screen-cell screen x y) (%cell-with-combining (screen-cell screen x y) ch)))
     (end-cluster (screen-cluster screen))
     (%mark-dirty screen)))
 
@@ -191,6 +195,7 @@
   "Write CH, drawn as GLYPH if given, at the cursor as the start of a cluster and
    advance past it."
   (let ((width (if (= (char-width ch) 2) 2 1)))
+    (%skip-text-block-rows screen width)
     (when (= width 2)
       (%make-room-for-wide-cell screen))
     (when (screen-insert-mode screen)
