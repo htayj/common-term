@@ -35,6 +35,8 @@
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
   (view (make-view)) last-appearance
+  ;; What the window still has to do to its font, the latest first: :UP, :DOWN, :RESET.
+  font-changes
   ;; A plist of *COLOR-OPTIONS*, of which the screen has all but the selection's.
   colors
   ;; Whether the cursor is lit and its colour, as last drawn, and since when a
@@ -384,6 +386,10 @@ search keeps all of them."
   "Scroll by UNIT, back when DIRECTION is 1 and forward when it is -1."
   (let ((view (session-view session)) (screen (session-screen session)))
     (scroll-view-and-cursor view screen (* direction (scroll-distance screen unit)))))
+
+(defun session-change-font-size (session direction)
+  "Have the window draw its font larger, smaller or as at first."
+  (push direction (session-font-changes session)))
 
 (defun session-toggle-selection-mode (session)
   (let ((view (session-view session)))

@@ -588,7 +588,16 @@ and outline fonts, with and without bold and italic faces, with wide glyphs."
                                           :bold (test-font-file "terminus/ter-u16b.otb")))
                                    (list "dejavu-13" (outline-test-font 13))
                                    (list "dejavu-16+faces" (outline-test-font 16 :faces t))
-                                   (list "dejavu-27+faces" (outline-test-font 27 :faces t)))
+                                   (list "dejavu-27+faces" (outline-test-font 27 :faces t))
+                                   (list "terminus+fallbacks"
+                                         (lispterm.display::load-font
+                                          nil 16 :fallbacks
+                                          (list (test-font-file "truetype/DejaVuSerif.ttf")
+                                                (test-font-file "opentype/unscii-16-full.otf"))))
+                                   (list "dejavu-21+bitmap-fallback"
+                                         (lispterm.display::load-font
+                                          (test-font-file "truetype/DejaVuSansMono.ttf") 21 :fallbacks
+                                          (list (test-font-file "misc/unscii-16-full.pcf.gz")))))
           for index from 0
           do (let* ((cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
                     (columns 9) (rows 4) (width (+ 3 (* cw columns))) (height (* ch rows))
@@ -650,7 +659,51 @@ and outline fonts, with and without bold and italic faces, with wide glyphs."
                                    (rendition-grid columns rows seed)
                                    (rendition-frame-arguments columns rows seed))))))
                  (lispterm.gpu:renderer-close renderer))))
-    (format t "RENDITION-CORPUS ~D hardware frames, 420 of them generated~%" frames)))
+    (format t "RENDITION-CORPUS ~D hardware frames, 540 of them generated~%" frames)))
+
+(defun check-font-changes (context)
+  "A window whose font grows, shrinks and is replaced is drawn alike by both, in sizes
+that change its cells and in fonts that do not."
+  (flet ((open-font (name size)
+           (lispterm.display::load-font (test-font-file name) size :fallbacks
+                                        (list (test-font-file "opentype/unscii-16-full.otf")))))
+    (loop for (name size) in '(("terminus/ter-u16n.otb" 16) ("truetype/DejaVuSansMono.ttf" 15))
+          do (let* ((width 151) (height 99) (cpu (parity-display width height (open-font name size)))
+                    (font (lispterm.display::display-font cpu))
+                    (renderer (lispterm.gpu:make-renderer
+                               :context context :width width :height height
+                               :cell-width (lispterm.display::font-width font)
+                               :cell-height (lispterm.display::font-height font)))
+                    (frames 0))
+               (unwind-protect
+                    (let* ((gpu (parity-gpu-display cpu renderer)) (displays (list cpu gpu)))
+                      ;; Each frees its own font when it changes.
+                      (setf (lispterm.display::display-font gpu) (open-font name size))
+                      (flet ((draw (label seed)
+                               (let* ((columns (lispterm.display::display-columns cpu))
+                                      (rows (lispterm.display::display-rows cpu))
+                                      (grid (rendition-grid columns rows seed)))
+                                 (dolist (display displays)
+                                   (apply #'lispterm.display:draw-frame display grid
+                                          :scrollbar (list seed rows (+ rows 40))
+                                          (rendition-frame-arguments columns rows seed)))
+                                 (incf frames)
+                                 (assert-parity cpu renderer (format nil "FONT CHANGE ~A ~A" name label)))))
+                        (draw "first" 0)
+                        (loop with state = (sb-ext:seed-random-state 1)
+                              for seed from 1 to 30
+                              for change = (nth (random 4 state) '(:up :down :reset :other))
+                              do (dolist (display displays)
+                                   (if (eq change :other)
+                                       (lispterm.display:change-font
+                                        display :font-size 16
+                                        :font-path (test-font-file (if (evenp seed)
+                                                                       "terminus/ter-u16n.otb"
+                                                                       "terminus/ter-u16b.otb")))
+                                       (lispterm.display:change-font-size display change)))
+                                 (draw (format nil "~A seed ~D" change seed) seed))))
+                 (lispterm.gpu:renderer-close renderer))
+               (format t "FONT-CHANGES ~A ~D hardware frames~%" name frames)))))
 
 (defun check-scrollbar (context)
   "Generated frames one after another, with a scrollbar that moves, goes and comes
@@ -817,6 +870,7 @@ rendition and with a picture above and below it."
            (check-cursor-color-scenes context)
            (check-renditions context)
            (check-scrollbar context)
+           (check-font-changes context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

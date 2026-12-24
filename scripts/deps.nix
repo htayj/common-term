@@ -10,7 +10,7 @@ let
 in pkgs.symlinkJoin {
   passthru = { inherit pkgs; };
   name = if verification then "lispterm-test-tools" else "lispterm-runtime";
-  paths = [ lisp pkgs.terminus_font pkgs.unscii pkgs.freetype pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
+  paths = [ lisp pkgs.terminus_font pkgs.unscii pkgs.freetype pkgs.fontconfig.bin pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
     ++ pkgs.lib.optionals verification (with pkgs; [
       xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
       bash coreutils git util-linux procps jq dejavu_fonts
@@ -20,6 +20,7 @@ in pkgs.symlinkJoin {
     test -f "$out/share/fonts/terminus/ter-u16n.otb"
     test -f "$out/lib/libxkbcommon.so.0"
     test -f "$out/lib/libfreetype.so.6"
+    test -x "$out/bin/fc-match"
     test -f "$out/share/fonts/misc/unscii-16-full.pcf.gz"
     test -f "$out/lib/libEGL.so.1"
     test -f "$out/lib/libGLESv2.so.2"

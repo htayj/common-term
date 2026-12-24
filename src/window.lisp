@@ -7,7 +7,9 @@
   (lock (sb-thread:make-mutex :name "lispterm host"))
   (control-lock (sb-thread:make-mutex :name "lispterm lifecycle"))
   (state :detached) commands (error-ring nil) (generation 0) (stop-p nil)
-  (cleanup-pending-p nil))
+  (cleanup-pending-p nil)
+  ;; The size the font was last changed to at run time, or NIL.
+  shown-font-size)
 (defstruct host-command operation argument (state :queued) result error
   (done (sb-thread:make-semaphore :name "lispterm command")))
 (defstruct lifecycle-token host generation attached-p (used-p nil))
@@ -129,7 +131,8 @@ them finds the real ones. Call under SESSION-LOCK."
     (handler-case
         (setf (host-display host)
               (apply #'ltd:open-display :rows (lispterm.engine:rows screen)
-                     :columns (lispterm.engine:columns screen) (host-configuration host)))
+                     :columns (lispterm.engine:columns screen)
+                     :shown-font-size (host-shown-font-size host) (host-configuration host)))
       (ltd:display-open-failed (condition)
         (let ((display (ltd:display-open-failed-display condition)))
           (when (and display (ltd:display-cleanup-pending-p display))
@@ -151,6 +154,63 @@ them finds the real ones. Call under SESSION-LOCK."
     (sb-thread:with-mutex ((host-lock host))
       (setf (host-effective-backend host) (ltd:display-backend (host-display host))
             (host-state host) :attached))))
+
+(defun window-font-changed (host display event)
+  "Publish the grid and cells of a font just changed. The window keeps its size."
+  (let ((session (host-session host)))
+    (sb-thread:with-mutex ((session-lock session)) (window-set-cell-metrics session display))
+    (window-geometry-event host display event)))
+
+(defun window-change-font-sizes (host display)
+  "Carry out the changes of size asked for. One that fails leaves the font as it was."
+  (let* ((session (host-session host))
+         (changes (sb-thread:with-mutex ((session-lock session))
+                    (reverse (shiftf (session-font-changes session) nil)))))
+    (dolist (change changes)
+      (handler-case
+          (let ((event (ltd:change-font-size display change)))
+            (when event
+              (setf (host-shown-font-size host)
+                    (unless (eq change :reset) (ltd:font-size (ltd:display-font display))))
+              (window-font-changed host display event)))
+        (error (condition) (host-record-error host :font condition))))))
+
+(defparameter *font-options*
+  '(:font :font-size :bold-font :italic-font :bold-italic-font :fallback-fonts :system-fallback)
+  "The options of OPEN that choose the font.")
+
+(defun font-configuration (options)
+  "The arguments of LTD:OPEN-DISPLAY for the *FONT-OPTIONS* among OPTIONS."
+  (destructuring-bind (&key font font-size bold-font italic-font bold-italic-font
+                         fallback-fonts system-fallback &allow-other-keys)
+      options
+    `(,@(when font (list :font-path font))
+      ,@(when font-size (list :font-size font-size))
+      ,@(when (or bold-font italic-font bold-italic-font)
+          `(:font-faces (,@(when bold-font (list :bold bold-font))
+                         ,@(when italic-font (list :italic italic-font))
+                         ,@(when bold-italic-font (list :bold-italic bold-italic-font)))))
+      ,@(when fallback-fonts (list :fallback-fonts fallback-fonts))
+      ,@(when system-fallback (list :system-fallback t)))))
+
+(defparameter *font-arguments*
+  '(:font-path :font-size :font-faces :fallback-fonts :system-fallback))
+
+(defun window-change-font (host options)
+  "Draw the window of HOST with the font the *FONT-OPTIONS* among OPTIONS choose, unless
+it was chosen by the same ones. Call on the window owner. On an error the font stays
+as it was."
+  (let* ((arguments (font-configuration options)) (old '()) (others '())
+         (display (host-display host)))
+    (loop for (name value) on (host-configuration host) by #'cddr
+          do (if (member name *font-arguments*)
+                 (setf old (append old (list name value)))
+                 (setf others (append others (list name value)))))
+    (unless (equal arguments old)
+      (let ((event (when display (apply #'ltd:change-font display arguments))))
+        (setf (host-configuration host) (append others arguments)
+              (host-shown-font-size host) nil)
+        (when event (window-font-changed host display event))))))
 
 (defun display-step (host &key (poll-p t) (render-p t))
   "Poll independently of rendering. Reject saturated native input one whole event at a time."
@@ -179,7 +239,9 @@ them finds the real ones. Call under SESSION-LOCK."
                              ;; Never replay rejected input.
                              (host-record-error host :input-backpressure condition)
                              (lispterm.trace:trace-event :input-backpressure
-                               :kind (type-of event)))))))))
+                               :kind (type-of event)))))))
+                (when (eq (host-state-value host) :attached)
+                  (window-change-font-sizes host display))))
             (when (eq (host-state-value host) :attached)
               (when poll-p
                 ;; Font or output scale can change without a resize event.

@@ -9,6 +9,7 @@
     ("--backend" "auto" "x11" "wayland" "quartz") ("--renderer" "auto" "gpu" "cpu" "tty")
     ("--display" ":7" "wayland-3" "") ("--title" "a b" "λ—端末" "--" "") ("--class" "ct" "Ünï")
     ("--rows" "1" "24" "0" "-3" "x" "") ("--columns" "132" "80" "1e3") ("--font" "/f/a.ttf" "~/b.otb")
+    ("--fallback-font" "DejaVu Sans Mono" "/f/b.ttf" "") ("--system-fallback")
     ("--font-size" "18" "0" "big") ("--profile" "xterm" "vt100" "vt220" "vt525" "vt999" "")
     ("--terminal-id" "100" "520" "7" "x")
     ("--set" "scroll-on-key=true" "scroll-on-key=nil" "c1-transmission=8bit" "terminal-id=421"
