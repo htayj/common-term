@@ -71,6 +71,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      nil session-paste-selection :primary)
     (:selection-mode "Start selecting with the keyboard, or stop."
      nil session-toggle-selection-mode)
+    (:reload-configuration "Read custom.lisp and init.lisp again."
+     nil session-request-reload)
     (:scroll-line-up "Scroll back by a line."
      t session-scroll :line 1)
     (:scroll-line-down "Scroll forward by a line."
@@ -100,7 +102,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode))
+               "C-S-Space" :selection-mode
+               "C-S-F5" :reload-configuration))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as
