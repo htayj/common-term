@@ -163,9 +163,55 @@
     (ltd:draw-frame display (lispterm::screen-grid screen) :cursor-visible nil)
     (check (= #xffff0000 (pixel display 72 176)) :picture-returns-with-the-highlight-gone)))
 
+(defparameter *gradient-png*
+  (concatenate 'string
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABJ0lEQVR42hXMwYBFIQAAwIfwEUIIIYQQQgghhBBC"
+    "CCGEEELIYHc6zHW+72t/PwKRRKZQaXQGk8XmcPm+n4BAJJEpVBqdwWSxOdzfC4KAQCSRKVQancFksTnc8IIoIBBJ"
+    "ZAqVRmcwWWwON74gCQhEEplCpdEZTBabw00vyAICkUSmUGl0BpPF5nDzC4qAQCSRKVQancFksTnc8oIqIBBJZAqV"
+    "RmcwWWwOt76gCQhEEplCpdEZTBabw20v6AICkUSmUGl0BpPF5nD7C4aAQCSRKVQancFksTnc8YIpIBBJZAqVRmcw"
+    "WWwOd75gCQhEEplCpdEZTBabw10v2AICkUSmUGl0BpPF5nD3C46AQCSRKVQancFksTnc84IrIBBJZAqVRmcwWWwO"
+    "l39OS28fFvYVWwAAAABJRU5ErkJggg==")
+  "A 16 by 16 PNG file whose pixel at X, Y is 16X, 16Y, 128.")
+
+(defun gradient-shown-p (display left top)
+  (loop for y below 16
+        always (loop for x below 16
+                     always (= (pixel display (+ left x) (+ top y))
+                               (logior #xff000080 (ash (* 16 x) 16) (ash (* 16 y) 8))))))
+
+(defun protocol-tests ()
+  "Every way of sending a picture reaches the framebuffer pixel for pixel."
+  (dolist (row (list (list :kitty-png (apc (format nil "Ga=T,f=100,C=1,q=2;~a" *gradient-png*)))
+                     (list :inline-file (format nil "~a]1337;File=inline=1:~a~c" (string #\Escape)
+                                                *gradient-png* (code-char 7)))))
+    (destructuring-bind (label text) row
+      (let ((screen (lispterm.engine:make-screen :columns 80 :rows 24))
+            (display (make-display 80 24)))
+        (feed screen (concatenate 'string (esc "[?25l") (esc "[3;5H") text))
+        (draw display screen)
+        (check (gradient-shown-p display 32 32) label)
+        (check (= 256 (count *background* (ltd:display-framebuffer display) :test #'/=))
+               (list label :and-nothing-else)))))
+  (let ((screen (lispterm.engine:make-screen :columns 80 :rows 24))
+        (display (make-display 80 24)))
+    ;; Red over green in the first column, then a gap that shows the text below it.
+    (feed screen (concatenate 'string (esc "[?25l") (esc "[3;5H") "E" (esc "[3;5H")
+                              (esc "P0;1q\"1;1;8;16#1;2;100;0;0B#2;2;0;100;0$C") (esc "\\")))
+    (draw display screen)
+    (check (and (= #xffff0000 (pixel display 32 32)) (= #xffff0000 (pixel display 32 33))
+                (= #xff00ff00 (pixel display 32 34)))
+           :sixel-pixels)
+    (let ((plain (make-display 80 24)) (text (lispterm.engine:make-screen :columns 80 :rows 24)))
+      (feed text (concatenate 'string (esc "[?25l") (esc "[3;5HE")))
+      (draw plain text)
+      (check (= 3 (count nil (map 'vector #'= (ltd:display-framebuffer plain)
+                                  (ltd:display-framebuffer display))))
+             :text-shows-through-the-rest))))
+
 (defun run-tests ()
   (rgb-placement-tests)
   (scrolling-tests)
   (scrollback-view-tests)
   (highlight-tests)
+  (protocol-tests)
   (format t "~&(:graphics-placement-checks ~d :passed T)~%" *checks*))
