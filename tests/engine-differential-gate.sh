@@ -41,14 +41,14 @@ run_engine "$root" "$work/engine"
  echo "ENGINE-DIFFERENTIAL FAIL seed $seed: the engine ran $(wc -l < "$work/engine") of $cases cases" >&2
  sed -n 1,10p "$work/engine.errors" | cut -c1-300 >&2
  exit 1; }
-signalled=$(awk '$3 > 0 { print $1 }' "$work/engine" | sed -n 1p)
+signalled=$(awk '$3 > 0 && !found { print $1; found = 1 }' "$work/engine")
 if [[ -n $signalled ]]; then
  echo "ENGINE-DIFFERENTIAL FAIL seed $seed: the engine signalled in $(awk '$3 > 0' "$work/engine" | wc -l) cases, first in case $signalled (rerun: tests/engine-differential-gate.sh $seed $cases)"
  grep "^case $signalled:" "$work/engine.errors" | cut -c1-300 | sed -n 1,5p
  exit 1
 fi
 reference_signalled=$(awk '$3 > 0' "$work/reference" | wc -l)
-failed=$(paste -d' ' "$work/reference" "$work/engine" | awk '$3 == 0 && $2 != $5 { print $1; exit }')
+failed=$(paste -d' ' "$work/reference" "$work/engine" | awk '$3 == 0 && $2 != $5 && !found { print $1; found = 1 }')
 if [[ -z $failed ]]; then
  echo "ENGINE-DIFFERENTIAL PASS seed $seed: $((cases - reference_signalled)) cases equal to the engine at $reference_commit; in $reference_signalled more that engine signalled an error and this one did not; $cases cases without a signal"
  exit 0
