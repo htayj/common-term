@@ -141,10 +141,28 @@ character and the cells it continues in are one unit, never parted."
           ((or rtl-p (some (lambda (line) (line-has-rtl-p screen line)) lines))
            (implicit-orders screen lines marks)))))
 
+(defun grid-as-sent-p (screen first count)
+  "Whether the COUNT lines from FIRST are rows of the grid that make whole
+paragraphs and hold no right-to-left character and no cell written for the
+right-to-left direction. It is the usual case, found without looking at paragraphs."
+  (let* ((row (- first (top-line screen))) (end (+ row count))
+         (width (nerimux/terminal/types:screen-width screen))
+         (cells (nerimux/terminal/types:screen-cells screen)))
+    (and (<= 0 row) (<= end (nerimux/terminal/types:screen-height screen))
+         (nerimux/terminal/actions::%paragraph-start-p screen row)
+         (or (= end (nerimux/terminal/types:screen-height screen))
+             (not (nerimux/terminal/types:%line-wrapped-p screen (1- end))))
+         (loop for index from (* row width) below (* end width)
+               for cell = (svref cells index)
+               never (or (logtest nerimux/terminal/types:+mark-bidi-rtl+
+                                  (nerimux/terminal:cell-marks cell))
+                         (lispterm.engine.bidi:strong-rtl-p
+                          (nerimux/terminal/types:cell-char cell)))))))
+
 (defun line-orders (screen first count)
   "A vector of the LINE-ORDER, or NIL, of each of COUNT lines from the one numbered
 FIRST, or NIL when all of them are shown as they were sent."
-  (when (bidi-p screen)
+  (when (and (bidi-p screen) (not (grid-as-sent-p screen first count)))
     (let ((orders nil) (number first) (end (+ first count)))
       (loop while (< number end)
             do (multiple-value-bind (lines start) (paragraph-lines screen number)

@@ -84,6 +84,11 @@ which is so when the points are cells that both belong to the selection, or corn
 drawn, or NIL when its columns are those of the text."
   (and block-p (lispterm.engine:line-order screen number)))
 
+(defun block-orders (screen offset)
+  "The orders of the rows of a view scrolled back by OFFSET, or NIL for none."
+  (lispterm.engine:line-orders screen (- (lispterm.engine:top-line screen) offset)
+                               (lispterm.engine:rows screen)))
+
 (defun in-columns-p (order column from to)
   "Whether the cell at COLUMN is drawn from column FROM to before column TO."
   (let ((shown (lispterm.engine:visual-column order column)))
