@@ -30,6 +30,7 @@ case $gate in
   scripts/sbcl --script tests/run-engine-tests.lisp
   scripts/sbcl --script tests/run-pty-tests.lisp
   scripts/sbcl --script tests/run-display-tests.lisp
+  scripts/sbcl --script tests/run-font-tests.lisp
   scripts/sbcl --script tests/run-host-tests.lisp
   scripts/sbcl --script tests/run-modern-mode-tests.lisp
   scripts/sbcl --script tests/run-vt100-input-tests.lisp
@@ -50,6 +51,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-xkb-tests.lisp
   exec scripts/sbcl --script tests/run-x11-close-tests.lisp ;;
+ fonts) exec scripts/sbcl --script tests/run-font-tests.lisp ;;
  host) exec scripts/sbcl --script tests/run-host-tests.lisp ;;
  configuration) exec scripts/sbcl --script tests/run-configuration-tests.lisp ;;
  configuration-window) exec tests/configuration-gate.sh "$@" ;;

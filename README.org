@@ -37,19 +37,38 @@ the window. The pinned runtime includes Terminus OTB and libxkbcommon. See
 [[file:docs/packaging.org][packaging]] for overrides and the installed Autolith dependency closure.
 
 * Fonts
-=--font FILE= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
-and =COMTERM_FONT_SIZE= do the same from the environment. The default is
+=--font FONT= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
+and =COMTERM_FONT_SIZE= do the same from the environment. A font, here and below,
+is a file or the name of a family that fontconfig knows, as ="DejaVu Sans Mono"=. A
+name with a slash, or of a file that exists, is a file. The default is
 Terminus at 16 pixels. FreeType reads every file but a Terminus =.otb=: outline
 fonts (TrueType, OpenType/CFF), drawn antialiased at the size asked for, and
 bitmap fonts such as PCF, shown at the size they have nearest to it. The cell is
 as wide as the font's digits, so use a monospaced font. A double-width character
 is drawn across both its cells when the font has a glyph that wide.
 
-=--bold-font FILE=, =--italic-font FILE= and =--bold-italic-font FILE= name the
-files of those faces. A face is drawn in the cells of the regular font, on its
-baseline. Without one, and for a character the face lacks, bold is the regular
+=--bold-font FONT=, =--italic-font FONT= and =--bold-italic-font FONT= name those
+faces. A font named by its family uses the faces of the family by itself; one named
+by its file has only those you name. A face is drawn in the cells of the regular
+font, on its baseline. Without one, and for a character the face lacks, bold is the regular
 face struck twice, one pixel apart, and italic is it slanted; the lines and
 blocks of boxes are never slanted.
+
+=--fallback-font FONT=, which may be repeated, names a font for the characters the
+first one lacks. They are tried in the order given, and each is opened only when a
+character needs it. A fallback is drawn in the cells of the first font, on its
+baseline, and smaller where a glyph would not fit; its bold and italic are always
+struck twice and slanted. With =--system-fallback=, the fonts fontconfig knows are
+tried last. That is off by default: without it no font is used that you did not name.
+Pictures in colour, such as emoji from a bitmap font, are not drawn.
+
+Control+Shift with =+=, =-= and Backspace draws the text larger, smaller, and as it
+was at first. An outline font changes by a pixel, between 4 and 256. A bitmap font
+goes to the next size in its file, or to that of a file beside it whose name differs
+only in the size, as =ter-u16n.otb= and =ter-u18n.otb=. The window keeps its size and
+the grid changes to fill it, as when you resize the window, and programs are told. A
+size that would put more than 500 columns or 300 rows in the window is not used.
+Control+Shift+- is the key that Emacs sees as =C-_=; bind it to =nil= to have it back.
 
 * Renditions
 Besides bold, inverse and blink, a cell shows italic (SGR 3), faint (SGR 2: the
@@ -71,17 +90,17 @@ command line overrides both.
 
 #+begin_src lisp
 (common-term:configure
- :font "/usr/share/fonts/dejavu/DejaVuSansMono.ttf" :font-size 18
+ :font "DejaVu Sans Mono" :font-size 18
  :bold-font "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf"
- :italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-Oblique.ttf"
- :bold-italic-font "/usr/share/fonts/dejavu/DejaVuSansMono-BoldOblique.ttf"
+ :fallback-fonts '("Noto Sans Mono CJK JP" "/usr/share/fonts/unifont.otf")
+ :system-fallback t
  :rows 40 :columns 120
  :profile :xterm
  :settings '(:scroll-on-key nil :scrollback-keys t))
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
-=:bold-italic-font=, =:rows=, =:columns=, =:backend=,
+=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
 =:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
@@ -93,7 +112,10 @@ neither file.
 Ctrl+Shift+F5, or the signal =SIGUSR1=, has the open windows read both files again.
 Colours, key bindings and profile settings change at once, but =:terminal-id= and
 =:operating-level= stay as they were, and settings that say how the terminal starts
-count from its next reset. The font and the window options are for new windows.
+count from its next reset. If the font options changed, the window draws with the new
+font in the size they give, and keeps its own size; if not, a size chosen with the
+keys stays. A font that cannot be used leaves the old one. The window options are for
+new windows.
 What the command line set stays, and an error in either file leaves everything as it
 was.
 
@@ -216,6 +238,9 @@ count either way.
 | =:paste-primary=                                      | =S-Insert=          |
 | =:selection-mode=                                     | =C-S-Space=         |
 | =:scroll-half-page-up=, =:scroll-half-page-down=        | =S-Prior=, =S-Next= |
+| =:font-size-up=                                       | =C-S-+=, =C-S-Kp-Add=   |
+| =:font-size-down=                                     | =C-S--=, =C-S-Kp-Minus= |
+| =:font-size-reset=                                    | =C-S-Backspace=     |
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
