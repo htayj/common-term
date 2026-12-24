@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate src/engine/unicode-data.lisp from the pinned Unicode Character Database.
+# Regenerate src/engine/unicode-data.lisp and src/engine/bidi-data.lisp from the pinned
+# Unicode Character Database, and refresh the bidi conformance data in tests/data.
 # usage: scripts/generate-unicode-data [UCD-DIRECTORY]
 # Without a directory the files are downloaded from unicode.org into .build/ucd.
 # To move to a new Unicode version, change scripts/unicode/VERSION and SHA256SUMS.
@@ -18,3 +19,7 @@ if [[ $# -eq 0 ]]; then
 fi
 (sums=$PWD/scripts/unicode/SHA256SUMS; cd "$ucd" && sha256sum --check --quiet "$sums")
 scripts/sbcl --script scripts/unicode/generate.lisp "$version" "$ucd" src/engine/unicode-data.lisp
+scripts/sbcl --script scripts/unicode/generate-bidi.lisp "$version" "$ucd" src/engine/bidi-data.lisp
+mkdir -p tests/data
+cp "$ucd/BidiTest.txt" "$ucd/BidiCharacterTest.txt" tests/data/
+cp "$ucd/LICENSE.txt" tests/data/LICENSE.unicode

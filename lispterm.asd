@@ -6,7 +6,9 @@
  :license "MIT" :depends-on ("lispterm/base" "babel") :serial t
  :components (
  (:file "src/engine/unicode-layout") (:file "src/engine/unicode-data")
- (:file "src/engine/unicode") (:file "src/engine/compat")
+ (:file "src/engine/unicode")
+ (:file "src/engine/bidi-layout") (:file "src/engine/bidi-data") (:file "src/engine/bidi")
+ (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
                (:file "cluster")
