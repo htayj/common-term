@@ -192,6 +192,29 @@
     (dotimes (row (screen-height screen))
       (%push-row-to-scrollback screen row))))
 
+(defun %scroll-screen-up-one (screen)
+  "SCROLL-UP-ONE for margins at the edges of the screen, single-width lines and no
+   text blocks: the whole screen moves up, and all its rows stay as they are."
+  (declare (type screen screen))
+  (let ((bottom (1- (screen-height screen)))
+        (width (screen-width screen)))
+    (unless (screen-alt-cells screen)
+      (let ((history (screen-history screen))
+            (cells (screen-row screen 0)))
+        (history-push history cells nil (%line-wrapped-p screen 0))
+        (trim-scroll-history screen)
+        (let ((spare (screen-spare-line screen)))
+          (setf (screen-spare-line screen) nil
+                (screen-row screen 0)
+                (if (and spare (= (length spare) width))
+                    spare
+                    (make-array width :initial-element (%row-blank screen)))))))
+    (rotate-rows screen 1)
+    (fill (screen-row screen bottom) (%row-blank screen))
+    (setf (screen-dirty-p screen) t)
+    (%shift-line-wrapped-up screen 0 bottom)
+    (setf (screen-cursor-x screen) (min (screen-cursor-x screen) (1- width)))))
+
 (defun scroll-up-one (screen)
   "Scroll the scroll region up one line; the displaced top row is pushed onto
    the scrollback buffer ONLY when the scroll region starts at the top of the
@@ -204,6 +227,11 @@
   (declare (type screen screen))
   (let* ((top    (screen-scroll-top    screen))
          (bottom (screen-scroll-bottom screen)))
+    (when (and (zerop top) (= bottom (1- (screen-height screen)))
+               (full-width-margins-p screen)
+               (not (screen-text-blocks-near screen))
+               (zerop (hash-table-count (screen-line-sizes screen))))
+      (return-from scroll-up-one (%scroll-screen-up-one screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))
                (full-width-margins-p screen))
       (%move-row-to-scrollback screen top))
