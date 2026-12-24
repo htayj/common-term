@@ -6,8 +6,8 @@
   (dotimes (y copy-rows)
     (dotimes (x copy-cols)
       (setf (screen-cell screen x y) (aref old-cells (+ (* y old-width) x))))
-    (repair-wide-cells (screen-cells screen) (* y (screen-width screen))
-                       (* (1+ y) (screen-width screen)))))
+    (repair-wide-cells (screen-grid screen) (row-start screen y)
+                       (+ (row-start screen y) (screen-width screen)))))
 
 (defun screen-resize (screen new-width new-height)
   "Resize SCREEN to NEW-WIDTH x NEW-HEIGHT in place, preserving the

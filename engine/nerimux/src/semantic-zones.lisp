@@ -10,7 +10,8 @@
    that holds its cells, and where they start and end there."
   (let ((width (screen-width screen)) (top (screen-top-line screen)))
     (loop for row from (1- (screen-height screen)) downto 0
-          do (funcall function (+ top row) (screen-cells screen) (* row width) (* (1+ row) width)))
+          do (funcall function (+ top row) (screen-grid screen) (row-start screen row)
+                      (+ (row-start screen row) width)))
     (unless (screen-alt-cells screen)
       (do-history (cells (screen-history screen) :age age)
         (funcall function (- top age 1) cells 0 (length cells))))))

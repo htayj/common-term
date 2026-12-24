@@ -4,7 +4,7 @@
   "What G0 to G3 may hold: the name of a built-in set or a downloaded one."
   '(or keyword soft-charset))
 
-(defstruct (screen (:constructor %make-screen))
+(defstruct (screen (:constructor %allocate-screen))
   "Virtual terminal screen: cursor, cell grid, and CPS parser continuation."
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
   (geometry-generation 0 :type integer)
@@ -16,7 +16,11 @@
   (keep-screen-on-column-change nil :type boolean)
   (width    +default-screen-width+  :type fixnum)
   (height   +default-screen-height+ :type fixnum)
-  (cells    #() :type simple-vector)
+  ;; The cells row after row.  The row at the top of the screen is row ROW-BASE of
+  ;; GRID and the rows above that one follow the last, so that scrolling the whole
+  ;; screen moves no cell.  SCREEN-CELLS gives the rows in the order shown.
+  (grid     #() :type simple-vector)
+  (row-base 0 :type fixnum)
   (cursor-x 0 :type fixnum)
   (cursor-y 0 :type fixnum)
   (cur-fg    +default-color+ :type (unsigned-byte 25))
@@ -184,3 +188,9 @@
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))
   (c1-transmission :7bit :type (member :7bit :8bit))
   (reported-terminal-id 420 :type (integer 100 525)))
+
+(defun %make-screen (&rest slots &key (cells #()) &allow-other-keys)
+  "A screen with the given slots, whose grid is the vector CELLS."
+  (let ((slots (copy-list slots)))
+    (remf slots :cells)
+    (apply #'%allocate-screen :grid cells slots)))

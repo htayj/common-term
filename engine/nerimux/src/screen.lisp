@@ -59,16 +59,49 @@ wired after all packages have loaded."
                                    (nerimux/terminal/parser:ground-state s byte)))
     screen))
 
+(defun screen-cells (screen)
+  "The grid as one vector, row after row from the top of the screen."
+  (let ((grid (screen-grid screen))
+        (offset (* (screen-row-base screen) (screen-width screen))))
+    (unless (zerop offset)
+      (let ((copy (copy-seq grid)))
+        (replace grid copy :start2 offset)
+        (replace grid copy :start1 (- (length grid) offset) :end2 offset))
+      (setf (screen-row-base screen) 0))
+    grid))
+
+(defun (setf screen-cells) (cells screen)
+  (setf (screen-row-base screen) 0
+        (screen-grid screen) cells))
+
+(declaim (inline row-start))
+
+(defun row-start (screen row)
+  "The index in SCREEN-GRID of the first cell of ROW.  For a row that is not on the
+   screen it lies outside the grid."
+  (let ((height (screen-height screen)))
+    (* (screen-width screen)
+       (if (< -1 row height)
+           (let ((physical (+ row (screen-row-base screen))))
+             (if (>= physical height) (- physical height) physical))
+           row))))
+
+(defun rotate-rows (screen count)
+  "Make the row COUNT rows below the top the top row, or the one above it with a
+   negative COUNT.  The rows that leave at one end come back at the other."
+  (setf (screen-row-base screen)
+        (mod (+ (screen-row-base screen) count) (screen-height screen))))
+
 (defun screen-cell (screen x y)
   "Return the cell at column X, row Y."
-  (aref (screen-cells screen) (+ (* y (screen-width screen)) x)))
+  (aref (screen-grid screen) (+ (row-start screen y) x)))
 
 (defun (setf screen-cell) (cell screen x y)
   "Store CELL at column X, row Y in SCREEN's grid.
 
 Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
-  (setf (aref (screen-cells screen) (+ (* y (screen-width screen)) x)) cell))
+  (setf (aref (screen-grid screen) (+ (row-start screen y) x)) cell))
 
 ;;; The scrollback as lists, newest line first, for callers that want all of it.
 

@@ -110,6 +110,10 @@
    #:screen-width
    #:screen-height
    #:screen-cells
+   #:screen-grid
+   #:screen-row-base
+   #:row-start
+   #:rotate-rows
    #:screen-cursor-x
    #:screen-cursor-y
    #:screen-cur-fg

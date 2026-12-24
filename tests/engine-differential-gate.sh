@@ -39,10 +39,11 @@ if cmp -s "$work/reference" "$work/engine"; then
  echo "ENGINE-DIFFERENTIAL PASS seed $seed: $cases cases equal to the engine at $reference_commit"
  exit 0
 fi
-failed=$(diff "$work/reference" "$work/engine" | sed -n 's/^< \([0-9]*\) .*/\1/p' | head -1)
+failed=$( (diff "$work/reference" "$work/engine" || true) | sed -n 's/^< \([0-9]*\) .*/\1/p' | sed -n 1p)
+[[ -n $failed ]] || { echo "ENGINE-DIFFERENTIAL FAIL seed $seed: the engine ran $(wc -l < "$work/engine") of $cases cases"; exit 1; }
 run_reference "$work/reference-dump" "$failed"
 run_engine "$root" "$work/engine-dump" "$failed"
 echo "ENGINE-DIFFERENTIAL FAIL seed $seed case $failed (rerun: tests/engine-differential-gate.sh $seed $cases)"
 echo "First differences, reference engine above:"
-diff "$work/reference-dump" "$work/engine-dump" | cut -c1-600 | head -40
+(diff "$work/reference-dump" "$work/engine-dump" || true) | cut -c1-600 | sed -n 1,40p
 exit 1

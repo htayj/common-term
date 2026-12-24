@@ -68,7 +68,8 @@
              (%make-text-line (history-line history age)
                               (history-size history age)
                               (history-wrapped-p history age))))
-          (t (%make-text-line (subseq (screen-cells screen) (* row width) (* (1+ row) width))
+          (t (%make-text-line (subseq (screen-grid screen) (row-start screen row)
+                                      (+ (row-start screen row) width))
                               (gethash row (screen-line-sizes screen))
                               (%line-wrapped-p screen row))))))
 

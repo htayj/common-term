@@ -276,7 +276,9 @@
     (note "title" (list (ty:screen-title screen) (ty:screen-icon-label screen)))
     (dotimes (row height)
       (note "row" (list row (cells-description
-                             (subseq (ty:screen-cells screen) (* row width) (* (1+ row) width))))))
+                             (let ((cells (make-array width)))
+                               (dotimes (column width cells)
+                                 (setf (aref cells column) (ty:screen-cell screen column row))))))))
     (note "sizes" (table-description (ty:screen-line-sizes screen)))
     (note "wrapped" (table-description (ty:screen-wrapped-rows screen)))
     (note "alternate" (and (ty:screen-alt-cells screen)

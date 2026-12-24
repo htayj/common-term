@@ -12,8 +12,8 @@
 
 (defun repair-row (screen row)
   "Blank the wide characters an edit of ROW cut in half."
-  (let ((start (* row (screen-width screen))))
-    (repair-wide-cells (screen-cells screen) start (+ start (screen-width screen)))))
+  (let ((start (row-start screen row)))
+    (repair-wide-cells (screen-grid screen) start (+ start (screen-width screen)))))
 
 (defun designate-line-size (screen size)
   "Designate the current row, retaining physical cells hidden by double width."
@@ -47,10 +47,32 @@
 (defun %clear-row (screen row &optional (left 0) (right (1- (screen-width screen))))
   "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
    (BCE).  A whole row becomes single width."
-  (loop for col from left to right
-        do (setf (screen-cell screen col row) (%erase-cell screen)))
+  (let ((start (row-start screen row)))
+    (fill (screen-grid screen) (%erase-cell screen) :start (+ start left) :end (+ start right 1)))
   (when (%whole-row-p screen left right)
     (remhash row (screen-line-sizes screen))))
+
+(defun %move-line-sizes (screen top bottom count)
+  "Make the line sizes of the rows TOP to BOTTOM follow a move up by COUNT rows, or
+   down by a negative COUNT."
+  (let ((sizes (screen-line-sizes screen)))
+    (unless (zerop (hash-table-count sizes))
+      (flet ((move (dst-row src-row)
+               (let ((size (gethash src-row sizes)))
+                 (if size (setf (gethash dst-row sizes) size) (remhash dst-row sizes)))))
+        (if (plusp count)
+            (loop for row from top to (- bottom count) do (move row (+ row count)))
+            (loop for row from bottom downto (- top count) do (move row (+ row count))))))))
+
+(defun %rotate-screen-rows (screen count)
+  "Move every row of the screen up by COUNT rows, or down by a negative COUNT, and
+   blank the rows left behind, without moving a cell."
+  (let ((last (1- (screen-height screen))))
+    (%move-line-sizes screen 0 last count)
+    (rotate-rows screen count)
+    (if (plusp count)
+        (loop for row from (- last count -1) to last do (%clear-row screen row))
+        (loop for row from 0 to (- -1 count) do (%clear-row screen row)))))
 
 (defun %scroll-rows (screen top bottom count)
   "Move what lies between the left and right margins on the rows TOP to BOTTOM up
@@ -59,7 +81,11 @@
   (let ((left (screen-left-margin screen))
         (right (screen-right-margin screen))
         (distance (min (abs count) (- bottom top -1))))
-    (cond ((plusp count)
+    (cond ((and (zerop top) (= bottom (1- (screen-height screen)))
+                (%whole-row-p screen left right)
+                (< distance (screen-height screen)))
+           (%rotate-screen-rows screen (if (plusp count) distance (- distance))))
+          ((plusp count)
            (loop for row from top to (- bottom distance)
                  do (%copy-row screen row (+ row distance) left right))
            (loop for row from (- bottom distance -1) to bottom
