@@ -80,6 +80,12 @@
                               :cursor-color (getf colors :cursor-color)
                               :palette (getf colors :palette)))
 
+(defun session-set-view-options (session scrollbar-p regexp-p)
+  "Show a scrollbar or not, and begin searches as regular expressions or not."
+  (let ((view (session-view session)))
+    (setf (view-scrollbar-p view) scrollbar-p (view-scrollbar-grip view) nil
+          (view-regexp-p view) regexp-p)))
+
 (defun session-change-profile (session profile)
   "Put PROFILE in force while the session runs. Call under SESSION-LOCK."
   (let ((view (session-view session)) (screen (session-screen session)))
@@ -88,6 +94,7 @@
       (when (and selection (selection-start selection)
                  (not (line-kept-p screen (selection-start selection))))
         (setf (view-selection view) nil)))
+    (when (view-search view) (refresh-search view screen))
     (when (zerop (view-offset view screen)) (setf (view-top view) nil))))
 
 (defun session-blink-receipt (session)
@@ -189,7 +196,9 @@ A zero write ends this attempt immediately; a positive partial write may retry."
   (let* ((screen (session-screen session))
          (move (lispterm.engine:resize screen rows columns
                                        :window-p (not (session-geometry-paused-p session)))))
-    (when move (move-view (session-view session) screen move))))
+    (when move (move-view (session-view session) screen move))
+    (when (view-search (session-view session))
+      (refresh-resized-search (session-view session) screen))))
 
 (defun session-restore-x11-grid (session)
   "Adopt the last grid published by a successful configure. Call under SESSION-LOCK."
@@ -343,10 +352,11 @@ one was taken out."
     (if bracketed-p (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text)))
 
 (defun session-paste (session text)
-  "Send TEXT as pasted input. Call under SESSION-LOCK."
-  (session-write session
-    (utf8 (pasted-text text (lispterm.engine:bracketed-paste-p (session-screen session))
-                       (session-setting session :allow-paste-controls)))))
+  "Send TEXT as pasted input, or add it to the pattern of a search. Call under SESSION-LOCK."
+  (unless (session-search-takes-text session text)
+    (session-write session
+      (utf8 (pasted-text text (lispterm.engine:bracketed-paste-p (session-screen session))
+                         (session-setting session :allow-paste-controls))))))
 
 ;;; Programs the window starts
 
@@ -508,7 +518,10 @@ pastes and the wheel scrolls through the scrollback, or sends cursor keys in mod
          (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
                             (session-cell-width session) (session-cell-height session)))
          (now (session-now)))
-    (cond ((eq action :motion)
+    (cond ((and (view-scrollbar-p view)
+                (drag-scrollbar view screen event (session-cell-width session)
+                                (session-cell-height session))))
+          ((eq action :motion)
            (when (view-dragging-p view) (drag-selection view screen point)))
           ((and (eq action :press) (eql button 1))
            (setf (view-pressed-link view)
@@ -522,7 +535,8 @@ pastes and the wheel scrolls through the scrollback, or sends cursor keys in mod
                    ((and link (equal point (car link))) (session-open-uri session (cdr link))))))
           ((and (eq action :release) (eql button 2)) (session-paste-selection session :primary))
           ((and (eq action :press) (wheel-lines button)
-                (lispterm.engine:wheel-sends-keys-p screen) (not (view-keyboard-cursor view)))
+                (lispterm.engine:wheel-sends-keys-p screen)
+                (not (or (view-keyboard-cursor view) (view-search view))))
            (let ((key (if (plusp (wheel-lines button)) :up :down)))
              (loop repeat (abs (wheel-lines button))
                    do (session-write session (lispterm.engine:encode-key-event screen key)))))
@@ -557,14 +571,17 @@ has the mouse."
 
 (defun session-mouse-event (session event)
   "Send EVENT to the application if a mouse tracking mode claims it, and otherwise
-use it here. A drag that began here stays here until its button goes up."
+use it here. A drag that began here stays here until its button goes up, and a
+search keeps all of them."
   (sb-thread:with-mutex ((session-lock session))
     (when (and (session-cell-width session) (session-cell-height session))
       (note-pointer (session-view session) (session-screen session)
                     (ltd:mouse-event-x event) (ltd:mouse-event-y event)
                     (session-cell-width session) (session-cell-height session))
       (session-note-modifiers session (ltd:mouse-event-modifiers event))
-      (when (or (and (view-dragging-p (session-view session))
+      (when (or (view-search (session-view session))
+                (and (or (view-dragging-p (session-view session))
+                         (view-scrollbar-grip (session-view session)))
                      (member (ltd:mouse-event-button event) '(nil 1)))
                 (not (session-report-mouse session event)))
         (session-select session event)))))
@@ -596,9 +613,9 @@ use it here. A drag that began here stays here until its button goes up."
 
 (defun session-toggle-selection-mode (session)
   (let ((view (session-view session)))
-    (if (view-keyboard-cursor view)
-        (end-keyboard-selection view)
-        (begin-keyboard-selection view (session-screen session)))))
+    (cond ((view-search view) (session-accept-search session))
+          ((view-keyboard-cursor view) (end-keyboard-selection view))
+          (t (begin-keyboard-selection view (session-screen session))))))
 
 (defun session-leave-selection-mode (session)
   (end-keyboard-selection (session-view session)))
@@ -614,14 +631,18 @@ use it here. A drag that began here stays here until its button goes up."
 
 (defun session-key-command (session event)
   "The command of a key the window keeps, or NIL. While the keyboard selects, the
-window keeps every key but the modifiers, though most do nothing."
+window keeps every key but the modifiers, though most do nothing. The prompt of a
+search keeps the modifiers too."
   (let ((selecting-p (view-keyboard-cursor (session-view session)))
+        (searching-p (view-search (session-view session)))
         (profile (lispterm.engine:profile (session-screen session))))
-    (or (and selecting-p (selection-mode-command event))
+    (or (and searching-p (search-command event))
+        (and selecting-p (selection-mode-command event))
         (action-command
          (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)
                      (lispterm.engine:profile-setting profile :default-keys)))
-        (and selecting-p (not (ltd:key-modifier (ltd:key-event-key event)))
+        (and (or searching-p
+                 (and selecting-p (not (ltd:key-modifier (ltd:key-event-key event)))))
              '(nil identity)))))
 
 (defun session-claim-key (session event)
@@ -633,7 +654,8 @@ repeats and the release of a key go where its press went."
       (ecase (ltd:key-event-action event)
         (:release (when claim (forget) t))
         (:repeat (cond (claim (when (cdr claim) (funcall (cdr claim))) t)
-                       (t (and (view-keyboard-cursor view) (not (ltd:key-modifier key))))))
+                       (t (or (view-search view)
+                              (and (view-keyboard-cursor view) (not (ltd:key-modifier key)))))))
         (:press
          (when claim (forget))
          (let ((command (session-key-command session event)))
@@ -672,7 +694,10 @@ under SESSION-LOCK."
        (session-note-modifiers session (ltd:key-event-modifiers event))
        (session-key-event session event)))
     (ltd:mouse-event (session-mouse-event session event))
-    (ltd:text-event (session-write session (utf8 (ltd:text-event-text event))))
+    (ltd:text-event
+     (sb-thread:with-mutex ((session-lock session))
+       (unless (session-search-takes-text session (ltd:text-event-text event))
+         (session-write session (utf8 (ltd:text-event-text event))))))
     (ltd:paste-event
      (sb-thread:with-mutex ((session-lock session))
        (session-paste session (ltd:paste-event-text event))))
@@ -700,5 +725,6 @@ under SESSION-LOCK."
                                           (ltd:selection-lost-event-selection event))
        (when (and (eq :primary (ltd:selection-lost-event-selection event))
                   (not (view-dragging-p (session-view session)))
-                  (not (view-keyboard-cursor (session-view session))))
+                  (not (view-keyboard-cursor (session-view session)))
+                  (not (view-search (session-view session))))
          (setf (view-selection (session-view session)) nil))))))

@@ -56,14 +56,15 @@ when the owner is supervising a display retained by failed startup."
 (defun open (&rest options &key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
                   (window-class "common-term") (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font
-                  fallback-fonts system-fallback colors)
+                  fallback-fonts system-fallback colors scrollbar search-regexp)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels; NIL is the
 default. BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are those faces, and the list
 FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those of
 the system come after them. COLORS is a plist of *COLOR-OPTIONS*, with colours as
-numbers."
+numbers. SCROLLBAR is true to show one, and SEARCH-REGEXP to begin searches as
+regular expressions."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
                    fallback-fonts system-fallback))
   (unless (member backend '(:auto :x11 :wayland))
@@ -90,6 +91,7 @@ numbers."
                    :operation :startup
                    :argument (when created-p
                                (or argv (list (or (uiop:getenv "SHELL") "/bin/sh")))))))
+    (session-set-view-options (host-session host) scrollbar search-regexp)
     (setf (host-settings host) *settings*)
     (when colors (session-set-colors (host-session host) colors))
     (handler-case

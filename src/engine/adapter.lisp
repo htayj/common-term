@@ -181,6 +181,12 @@ and whether the picture lies below the text."
 (defun first-line (screen) (nerimux/terminal:screen-first-line screen))
 (defun top-line (screen) (nerimux/terminal:screen-top-line screen))
 (defun text-line (screen line) (nerimux/terminal:screen-text-line screen line))
+(defun text-lines (screen first)
+  "The lines from number FIRST on, oldest first. Quicker than TEXT-LINE for each."
+  (nerimux/terminal:screen-text-lines screen first))
+(defun text-line-cells (line)
+  "The cells of LINE. The vector is the same as long as a line of the scrollback is."
+  (nerimux/terminal:text-line-cells line))
 (defun text-line-size (line) (size-name (nerimux/terminal:text-line-size line)))
 (defun text-line-cell (line column) (nerimux/terminal:text-line-cell line column))
 (defun text-line-wrapped-p (line) (nerimux/terminal:text-line-wrapped-p line))

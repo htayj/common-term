@@ -71,6 +71,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      nil session-paste-selection :primary)
     (:selection-mode "Start selecting with the keyboard, or stop."
      nil session-toggle-selection-mode)
+    (:search "Find text in the scrollback, or go to the next match."
+     t session-search)
     (:font-size-up "Draw the text larger."
      t session-change-font-size :up)
     (:font-size-down "Draw the text smaller."
@@ -118,12 +120,12 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode
+               "C-S-Space" :selection-mode "C-S-f" :search
                "C-S-z" :previous-prompt "C-S-x" :next-prompt
                "C-S-n" :new-window
-               "C-S-+" :font-size-up "C-S-=" :font-size-up "C-S-Kp-Add" :font-size-up
-               "C-S--" :font-size-down "C-S-Kp-Minus" :font-size-down
-               "C-S-Backspace" :font-size-reset
+               "C-+" :font-size-up "C-=" :font-size-up "C-Kp-Add" :font-size-up
+               "C--" :font-size-down "C-Kp-Minus" :font-size-down
+               "C-0" :font-size-reset
                "C-S-F5" :reload-configuration))
 
 (defvar *key-bindings* '()
@@ -184,6 +186,8 @@ written: one for \"C-+\" also hides that of \"C-S-=\" where Shift with = gives +
                  "$" (move :line-end) "End" (move :line-end)
                  "g" (move :top) "S-g" (move :bottom)
                  "v" (toggle :character) "Space" (toggle :character)
+                 "/" '(nil session-search)
+                 "n" '(t session-repeat-search :older) "S-n" '(t session-repeat-search :newer)
                  "S-v" (toggle :line) "C-v" (toggle :block)
                  "y" '(nil session-copy-and-leave) "Return" '(nil session-copy-and-leave)
                  "q" '(nil session-leave-selection-mode)

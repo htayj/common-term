@@ -10,7 +10,8 @@ and under :SETTINGS a plist of terminal profile settings.")
                     fallback-fonts system-fallback
                     rows columns backend renderer title window-class
                     profile settings keys term theme foreground background cursor-color
-                    selection-foreground selection-background palette link-command link-schemes
+                    selection-foreground selection-background palette
+                    scrollbar search-regexp link-command link-schemes
                     notification-command bell-command new-window-command)
   "Set what a window opens with unless the command line says otherwise. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FONT,
@@ -22,16 +23,18 @@ terminal profile and SETTINGS is a plist of its settings to change, as
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
 as \"common-term\". THEME names a theme, and FOREGROUND, BACKGROUND, CURSOR-COLOR,
 SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of up
-to 256, that replace the theme's. LINK-COMMAND, NOTIFICATION-COMMAND, BELL-COMMAND
-and NEW-WINDOW-COMMAND are programs with their arguments, as (\"xdg-open\"), or NIL,
-and LINK-SCHEMES is a list of what kinds of links may be opened; see
-*DEFAULT-WINDOW-OPTIONS*. Later calls add to earlier ones, but one with a THEME
-forgets the colours of those."
+to 256, that replace the theme's. Later calls add to earlier ones, but one with a
+THEME forgets the colours of those. SCROLLBAR is true to show a scrollbar, and
+SEARCH-REGEXP to have searches begin as regular expressions. LINK-COMMAND,
+NOTIFICATION-COMMAND, BELL-COMMAND and NEW-WINDOW-COMMAND are programs with their
+arguments, as (\"xdg-open\"), or NIL, and LINK-SCHEMES is a list of what kinds of
+links may be opened; see *DEFAULT-WINDOW-OPTIONS*."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
                    fallback-fonts system-fallback rows columns backend renderer title window-class profile term
                    theme foreground background cursor-color selection-foreground
-                   selection-background palette link-command link-schemes
-                   notification-command bell-command new-window-command))
+                   selection-background palette scrollbar search-regexp
+                   link-command link-schemes notification-command bell-command
+                   new-window-command))
   (when (member :theme options)
     (dolist (name *color-options*) (remf *configuration* name)))
   (loop for (name value) on options by #'cddr
@@ -205,7 +208,9 @@ still have the last word. An error in a file leaves everything as it was."
             (let ((options (launcher-options arguments)))
               (values *configuration* *key-bindings* *user-themes* *window-options*
                       (list :profile (getf options :profile :default)
-                            :colors (getf options :colors))))))
+                            :colors (getf options :colors)
+                            :scrollbar (getf options :scrollbar)
+                            :search-regexp (getf options :search-regexp))))))
       (when settings
         (setf *configuration* configuration *key-bindings* bindings *user-themes* themes
               *window-options* window-options)

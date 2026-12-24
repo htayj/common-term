@@ -143,6 +143,8 @@
    #:screen-first-line
    #:screen-top-line
    #:screen-text-line
+   #:screen-text-lines
+   #:text-line-cells
    #:text-line-size
    #:text-line-wrapped-p
    #:text-line-cell
@@ -338,6 +340,8 @@
    #:screen-first-line
    #:screen-top-line
    #:screen-text-line
+   #:screen-text-lines
+   #:text-line-cells
    #:text-line-size
    #:text-line-wrapped-p
    #:text-line-cell
