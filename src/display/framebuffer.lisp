@@ -24,7 +24,8 @@
       (setf (display-width d) new-width (display-height d) new-height
             (display-columns d) columns (display-rows d) rows
             (display-framebuffer-storage d) storage
-            (display-grid d) grid (display-damage d) damage)
+            (display-grid d) grid (display-damage d) damage
+            (display-margins d) (list *default-background* new-width new-height))
       (when (eq (display-renderer-kind d) :gpu)
         (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)))
     event))
@@ -54,6 +55,9 @@ A block cursor is the inversion of its cell instead."
                                (and cursor-p (cursor-at-p d row col)
                                     (eq (display-cursor-shape d) :block)))))
       (rotatef fg bg))
+    (when (and cursor-p (display-cursor-color d) (cursor-at-p d row col)
+               (eq (display-cursor-shape d) :block))
+      (setf fg bg bg (display-cursor-color d)))
     (values fg bg)))
 
 (defun cell-drawn-image (cell)
@@ -215,9 +219,9 @@ has one: a wide cell is drawn whole, from its first column."
                    (aref (display-grid d) row col))))
     (if (and cell (zerop (cell-width cell))) (1- col) col)))
 
-(defun set-cursor (d row col &key (visible t) (shape :block))
-  "Show the cursor at ROW and COL as a :BLOCK, :UNDERLINE or :BAR.
-On either half of a wide cell it covers both."
+(defun set-cursor (d row col &key (visible t) (shape :block) color)
+  "Show the cursor at ROW and COL as a :BLOCK, :UNDERLINE or :BAR, in COLOR or in
+that of the text. On either half of a wide cell it covers both."
   (assert-owner d)
   (setf col (cursor-cell-column d row col))
   (let* ((old-row (display-cursor-row d))
@@ -228,11 +232,14 @@ On either half of a wide cell it covers both."
       (let ((cell (aref (display-grid d) old-row old-col)))
         (when cell (render-cell d old-row old-col cell))))
     (setf (display-cursor-row d) row (display-cursor-col d) col
-          (display-cursor-visible d) visible (display-cursor-shape d) shape)
+          (display-cursor-visible d) visible (display-cursor-shape d) shape
+          (display-cursor-color d) color)
     (when (and visible row col (<= 0 row) (< row (display-rows d))
                (<= 0 col) (< col (display-columns d)))
       (let ((cell (aref (display-grid d) row col)))
-        (when cell (render-cell d row col cell)))))
+        (when cell
+          (render-cell d row col cell)
+          (paint-line-cursor d row col cell)))))
   d)
 
 (defun paint-row-remainder (d row start cell)
@@ -259,7 +266,7 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
     (push (list x y width height) (display-damage d))))
 
 (defun draw-frame (d grid &key cursor-row cursor-col cursor-visible
-                            (cursor-shape :block) reverse-screen (blink-phase t))
+                            (cursor-shape :block) cursor-color reverse-screen (blink-phase t))
   "Draw logical rows through the common X11/Wayland framebuffer interface."
   (assert-owner d)
   (let ((global-change (or (not (eql reverse-screen (display-reverse-screen d)))
@@ -284,5 +291,6 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
         (when (and (= scale 2) (< (* columns scale) (display-columns d))
                    (or row-change (not (same-cell-p last old-last))))
           (paint-row-remainder d row (* columns scale) last)))))
-  (set-cursor d cursor-row cursor-col :visible cursor-visible :shape cursor-shape)
+  (set-cursor d cursor-row cursor-col :visible cursor-visible :shape cursor-shape
+                                     :color cursor-color)
   d)
