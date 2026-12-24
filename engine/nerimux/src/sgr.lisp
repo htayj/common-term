@@ -20,6 +20,41 @@
   "Apply SGR parameter values PARAMS to SCREEN; NIL means reset."
   (%apply-sgr-parameters screen (or params '(0))))
 
+(defun apply-sgr-direct (screen parameters count)
+  "APPLY-SGR for the first COUNT numbers of the vector PARAMETERS, none of which has
+   sub-parameters."
+  (declare (type screen screen) (type (simple-array fixnum (*)) parameters)
+           (type (and fixnum unsigned-byte) count))
+  (if (zerop count)
+      (reset-sgr-pen screen)
+      (let ((index 0))
+        (declare (type (and fixnum unsigned-byte) index))
+        (flet ((parameter (index)
+                 (if (< index count) (aref parameters index) 0))
+               (set-colour (lead colour)
+                 (case lead
+                   (38 (setf (screen-cur-fg screen) colour))
+                   (48 (setf (screen-cur-bg screen) colour))
+                   (t (setf (screen-cur-ul-color screen) colour)))))
+          (declare (inline parameter set-colour))
+          (loop while (< index count)
+                do (let ((lead (aref parameters index))
+                         (kind (parameter (1+ index))))
+                     (cond ((not (and (or (= lead 38) (= lead 48) (= lead 58))
+                                      (< (+ index 2) count)
+                                      (or (= kind 5) (= kind 2))))
+                            (%dispatch-sgr-code screen lead)
+                            (incf index))
+                           ((= kind 5)
+                            (set-colour lead (clamp (parameter (+ index 2)) 0 255))
+                            (incf index 3))
+                           (t
+                            (set-colour lead (%encode-truecolor-rgb (parameter (+ index 2))
+                                                                    (parameter (+ index 3))
+                                                                    (parameter (+ index 4))))
+                            (incf index 5))))))))
+  (values))
+
 (defconstant +sgr-stack-limit+
   10
   "Entries the XTPUSHSGR stack holds, as in xterm.")

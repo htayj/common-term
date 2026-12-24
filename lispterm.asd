@@ -77,6 +77,7 @@
                (:file "csi-device-rules")
                (:file "csi-extended-rules")
                (:file "csi-compose")
+               (:file "csi-direct")
                (:file "parser-dcs")
                (:file "parser-apc")
                (:file "parser-core")
