@@ -561,6 +561,32 @@ touch within HEIGHT rows."
         minimize y into first maximize (+ y rows) into end
         finally (return (values (max 0 (min first height)) (max 0 (min end height))))))
 
+(defun put-image-rows (client window gc width height y depth bytes)
+  "Send XCLHB:PUT-IMAGE's request for HEIGHT rows of Z-format pixels in BYTES at row Y:
+its header, then the pixels as they are, which the general encoder writes one octet at
+a time."
+  (declare (type (simple-array (unsigned-byte 8) (*)) bytes))
+  (let* ((padded (* 4 (ceiling (length bytes) 4)))
+         (header (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+         (stream (xclhb:client-stream client))
+         (number (xclhb:client-request-sequence-number client)))
+    (xclhb::write-card8 header 0 72)
+    (xclhb::write-card8 header 1 xclhb:+image-format--zpixmap+)
+    (xclhb::write-card16 header 2 (/ (+ 24 padded) 4))
+    (xclhb::write-card32 header 4 window)
+    (xclhb::write-card32 header 8 gc)
+    (xclhb::write-card16 header 12 width)
+    (xclhb::write-card16 header 14 height)
+    (xclhb::write-int16 header 16 0)
+    (xclhb::write-int16 header 18 y)
+    (xclhb::write-card8 header 20 0)
+    (xclhb::write-card8 header 21 depth)
+    (write-sequence header stream)
+    (write-sequence bytes stream)
+    (dotimes (index (- padded (length bytes))) (write-byte 0 stream))
+    (setf (xclhb:client-request-sequence-number client) (if (= number #xffff) 0 (1+ number)))
+    number))
+
 (defmethod backend-blit ((backend (eql :x11)) d framebuffer rectangles)
   (handler-case
    (let* ((s (display-backend-state d))
@@ -589,8 +615,8 @@ touch within HEIGHT rows."
                                                          :initial-element 0)))
                   (pack-image-rows framebuffer bytes w y count stride (/ bpp 8)
                                    (zerop (x-state-byte-order s)) alpha red green blue)
-                  (xclhb:put-image c 2 (x-state-window s) (x-state-gc s) w count 0 y 0
-                                   (x-state-depth s) bytes))))
+                  (put-image-rows c (x-state-window s) (x-state-gc s) w count y
+                                  (x-state-depth s) bytes))))
      (x11-geometry-presented d)
      (xclhb:flush c))
    (stream-error (e) (error 'display-connection-lost :detail e))))

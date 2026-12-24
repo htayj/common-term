@@ -86,6 +86,40 @@
                      always (loop for row from (max 0 y) below (min height (+ y rows))
                                   always (and (<= first row) (< row end)))))))))
 
+(defun x11-requests ()
+  "The request written for rows of pixels is the one the general encoder writes."
+  (for-seeds (state 200)
+    (let* ((bytes (make-array (pick state 0 1 3 4 5 64 1000 4099 70000)
+                              :element-type '(unsigned-byte 8)))
+           (arguments (list (random (expt 2 29) state) (random (expt 2 29) state)
+                            (random 4000 state) (random 400 state) (random 3000 state)
+                            (pick state 24 32)))
+           (first (pick state 1 77 #xffff)))
+      (dotimes (index (length bytes)) (setf (aref bytes index) (random 256 state)))
+      (flet ((written (writer)
+               (uiop:with-temporary-file (:pathname path)
+                 (with-open-file (stream path :direction :output :if-exists :supersede
+                                              :element-type '(unsigned-byte 8))
+                   (let ((client (xclhb:make-client :stream stream)))
+                     (setf (xclhb:client-request-sequence-number client) first)
+                     (check :request-numbered (eql first (funcall writer client)))
+                     (check :request-counted
+                            (eql (xclhb:client-request-sequence-number client)
+                                 (if (= first #xffff) 0 (1+ first))))))
+                 (with-open-file (stream path :element-type '(unsigned-byte 8))
+                   (let ((octets (make-array (file-length stream)
+                                             :element-type '(unsigned-byte 8))))
+                     (read-sequence octets stream)
+                     octets)))))
+        (destructuring-bind (window gc width height y depth) arguments
+          (check :x11-request-as-the-general-encoder
+                 (equalp (written (lambda (client)
+                                    (lispterm.display.x11::put-image-rows
+                                     client window gc width height y depth bytes)))
+                         (written (lambda (client)
+                                    (xclhb:put-image client 2 window gc width height 0 y 0
+                                                     depth bytes))))))))))
+
 (defun shm-copy ()
   "The block copy fills the buffer as the copy of single pixels did."
   (for-seeds (state 300)
@@ -731,6 +765,7 @@ window draws of the same output."
 (defun run ()
   (let ((font (ltd::load-font nil 16)))
     (x11-packing)
+    (x11-requests)
     (shm-copy)
     (plain-cells font)
     (pty-reads)
