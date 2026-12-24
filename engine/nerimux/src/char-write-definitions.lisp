@@ -89,6 +89,8 @@ fact at compile time and is not retained at runtime."
     (first (or designators level-3-designators))))
 
 (defun %national-char (charset ch)
+  (when (eq charset :ascii)
+    (return-from %national-char ch))
   (destructuring-bind (&optional name (replacements "") (replaced "") &rest designators)
       (assoc charset *national-charsets*)
     (declare (ignore name designators))

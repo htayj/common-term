@@ -184,6 +184,7 @@ pure grid accessor."
 (defun repair-wide-cells (cells start end)
   "Blank every half of a wide character in CELLS from START below END whose other
 half is gone.  START and END must fall on row boundaries."
+  (declare (type simple-vector cells) (type fixnum start end))
   (loop with lead-p = nil
         for index from start below end
         for cell = (aref cells index)

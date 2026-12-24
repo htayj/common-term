@@ -113,7 +113,6 @@
    #:screen-rows
    #:screen-row
    #:%make-blank-rows
-   #:screen-ascii-pen
    #:screen-row-blank
    #:screen-ascii-cells
    #:screen-row-base

@@ -25,32 +25,62 @@
        (zerop (hash-table-count (screen-line-sizes screen)))
        (not (ascii-joins-p (screen-cluster screen) (screen-grapheme-clusters screen)))))
 
-(defun %ascii-pen (screen)
-  "The cell that says which pen the cells of SCREEN-ASCII-CELLS are in, after
-   making it the current one."
+(defconstant +ascii-pen-index+ 95
+  "Where a vector of SCREEN-ASCII-CELLS holds the cell that says its pen.")
+
+(declaim (inline %in-pen-p))
+
+(defun %in-pen-p (screen cells marks)
+  "Whether CELLS, an element of SCREEN-ASCII-CELLS, is in the pen of SCREEN, which
+   gives the cells it writes MARKS."
   (declare (type screen screen))
-  (let ((pen (screen-ascii-pen screen))
-        (marks (logior +mark-occupied+ (screen-cur-protection screen)
-                       (screen-bidi-marks screen) (screen-zone-marks screen))))
-    (if (and pen
-             (= (cell-fg pen) (screen-cur-fg screen))
-             (= (cell-bg pen) (screen-cur-bg screen))
-             (= (cell-attrs pen) (screen-cur-attrs screen))
-             (= (cell-attrs2 pen) (screen-cur-attrs2 screen))
-             (= (cell-ul-color pen) (screen-cur-ul-color screen))
-             (= (cell-marks pen) marks)
-             (eq (cell-hyperlink pen) (screen-current-hyperlink screen)))
-        pen
-        (progn
-          (fill (screen-ascii-cells screen) nil)
-          (setf (screen-ascii-pen screen)
-                (make-cell :fg (screen-cur-fg screen)
-                           :bg (screen-cur-bg screen)
-                           :attrs (screen-cur-attrs screen)
-                           :attrs2 (screen-cur-attrs2 screen)
-                           :ul-color (screen-cur-ul-color screen)
-                           :hyperlink (screen-current-hyperlink screen)
-                           :marks marks))))))
+  (and cells
+       (let ((pen (svref cells +ascii-pen-index+)))
+         (declare (type cell pen))
+         (and (= (cell-fg pen) (screen-cur-fg screen))
+              (= (cell-bg pen) (screen-cur-bg screen))
+              (= (cell-attrs pen) (screen-cur-attrs screen))
+              (= (cell-attrs2 pen) (screen-cur-attrs2 screen))
+              (= (cell-ul-color pen) (screen-cur-ul-color screen))
+              (= (cell-marks pen) marks)
+              (eq (cell-hyperlink pen) (screen-current-hyperlink screen))))))
+
+(defun %find-ascii-cells (screen marks)
+  "Bring the cells of the pen of SCREEN to the front of SCREEN-ASCII-CELLS, in
+   place of those of the pen used longest ago if it has none yet."
+  (declare (type screen screen))
+  (let* ((sets (screen-ascii-cells screen))
+         (last (1- (length sets)))
+         (found (loop for index from 1 to last
+                      when (%in-pen-p screen (svref sets index) marks)
+                        return index)))
+    (cond (found (rotatef (svref sets 0) (svref sets found)))
+          (t
+           (let ((cells (or (svref sets last)
+                            (make-array (1+ +ascii-pen-index+) :initial-element nil))))
+             (fill cells nil)
+             (setf (svref cells +ascii-pen-index+)
+                   (make-cell :fg (screen-cur-fg screen)
+                              :bg (screen-cur-bg screen)
+                              :attrs (screen-cur-attrs screen)
+                              :attrs2 (screen-cur-attrs2 screen)
+                              :ul-color (screen-cur-ul-color screen)
+                              :hyperlink (screen-current-hyperlink screen)
+                              :marks marks))
+             (loop for index from last above 0
+                   do (setf (svref sets index) (svref sets (1- index))))
+             (setf (svref sets 0) cells))))
+    (svref sets 0)))
+
+(defun %ascii-cells (screen)
+  "The vector of SCREEN-ASCII-CELLS for the pen of SCREEN."
+  (declare (type screen screen))
+  (let ((marks (logior +mark-occupied+ (screen-cur-protection screen)
+                       (screen-bidi-marks screen) (screen-zone-marks screen)))
+        (cells (svref (screen-ascii-cells screen) 0)))
+    (if (%in-pen-p screen cells marks)
+        cells
+        (%find-ascii-cells screen marks))))
 
 (declaim (inline %pen-copy))
 
@@ -68,12 +98,13 @@
 
 (declaim (inline %ascii-cell))
 
-(defun %ascii-cell (cells pen byte)
-  "The shared cell for the printable ASCII character BYTE in the pen of PEN."
-  (declare (type simple-vector cells) (type cell pen) (type (unsigned-byte 8) byte))
+(defun %ascii-cell (cells byte)
+  "The shared cell for the printable ASCII character BYTE in the pen of CELLS."
+  (declare (type simple-vector cells) (type (unsigned-byte 8) byte))
   (let ((index (- byte #x20)))
     (or (svref cells index)
-        (setf (svref cells index) (%pen-copy pen (code-char byte))))))
+        (setf (svref cells index)
+              (%pen-copy (svref cells +ascii-pen-index+) (code-char byte))))))
 
 (defun %end-ascii-run (screen row x y)
   "Record the character at column X of ROW, which is row Y, as the cluster being
@@ -117,8 +148,7 @@
                          (margin (min (screen-right-margin screen) (1- width)))
                          (limit (if (> x margin) (1- width) margin))
                          (row (screen-row screen y))
-                         (pen (%ascii-pen screen))
-                         (cells (screen-ascii-cells screen))
+                         (cells (%ascii-cells screen))
                          (autowrap (screen-autowrap screen)))
                     (declare (type simple-vector row cells)
                              (type (and fixnum unsigned-byte) y x limit margin))
@@ -132,7 +162,7 @@
                         (when (and (< (1+ x) width) (wide-tail-p (svref row (1+ x))))
                           (setf (svref row (1+ x))
                                 (make-cell :bg (cell-bg (svref row (1+ x))))))
-                        (setf (svref row x) (%ascii-cell cells pen byte)
+                        (setf (svref row x) (%ascii-cell cells byte)
                               last-row row last-x x last-y y)
                         (incf index)
                         (when (cell-block old)
