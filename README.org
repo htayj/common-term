@@ -80,6 +80,33 @@ return to the bottom on a key by default. The settings =scrollback-keys=,
 =scroll-on-key=, =scroll-on-output= and =erase-display-saves-screen= change them; see
 =bin/common-term --help=.
 
+* Pictures
+Programs can show pictures in three ways: Sixel, the kitty graphics protocol (raw
+pixels or PNG, plain or zlib-compressed) and the inline images of iTerm2
+(=OSC 1337 ; File=), which must be PNG files; JPEG and GIF are ignored. Pictures
+scroll with the text and into the scrollback, and text written over one replaces it
+cell by cell. For example:
+
+#+begin_src sh
+convert picture.jpg -resize 800x600 sixel:-
+printf '\e]1337;File=inline=1;width=50%%:%s\a' "$(base64 -w0 picture.png)"
+#+end_src
+
+These settings, for =:settings= or =--set=, change that:
+
+- =sixel-graphics=, =kitty-graphics=, =inline-images= turn each protocol on or off.
+  The =xterm= profile and those of the DEC terminals have all three off, so with
+  =:profile :xterm= add =:sixel-graphics t=.
+- =sixel-maximum-size= (4096): the widest and tallest Sixel picture in pixels.
+- =sixel-color-registers= (1024), =sixel-scrolling= (true) and =sixel-scrolls-right=
+  (false): where XTSMGRAPHICS, mode 80 and mode 8452 start.
+- =sixel-color-binding= (=late=): =early= keeps what is drawn when its colour register
+  is given another colour, for pictures with more colours than registers.
+- =sixel-aspect-ratio= (false): true honours the pixel shape a Sixel picture asks for
+  instead of drawing square pixels as xterm does.
+- =allow-graphics-file-transmission= (false): lets a kitty graphics command name a
+  local file.
+
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then
 =(asdf:load-system "common-term/autolith")= in the existing image. Invoke
