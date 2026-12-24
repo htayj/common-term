@@ -15,12 +15,13 @@ lines with ABOVE lines over them. It is never too small to take hold of."
 (defun scrollbar-rectangle (d scrollbar)
   (destructuring-bind (above shown total) scrollbar
     (let* ((cell-width (font-width (display-font d)))
+           (left (display-origin-x d)) (origin (display-origin-y d))
            (width (min cell-width (scrollbar-width cell-width))))
       (multiple-value-bind (top height)
           (scrollbar-thumb above shown total
                            (min (display-height d) (* (display-rows d) (font-height (display-font d)))))
-        (list (max 0 (- (min (display-width d) (* (display-columns d) cell-width)) width))
-              top width height)))))
+        (list (max 0 (- (min (display-width d) (+ left (* (display-columns d) cell-width))) width))
+              (+ origin top) width height)))))
 
 (defun move-scrollbar (d scrollbar)
   "Have SCROLLBAR drawn from now on. The rows it leaves are drawn afresh."
@@ -30,6 +31,7 @@ lines with ABOVE lines over them. It is never too small to take hold of."
         (destructuring-bind (x top width height) old
           (declare (ignore x width))
           (loop with cell-height = (font-height (display-font d))
+                initially (decf top (display-origin-y d))
                 for row from (floor top cell-height)
                   below (min (display-rows d) (ceiling (+ top height) cell-height))
                 do (setf (aref (display-grid d) row 0) nil))))

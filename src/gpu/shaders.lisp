@@ -61,6 +61,7 @@
   `(:shader :fragment
     (:uniform :ivec2 :u-target-size)
     (:uniform :ivec2 :u-cell-size)
+    (:uniform :ivec2 :u-origin)
     (:uniform :int :u-atlas-columns)
     (:uniform :sampler2d :u-atlas)
     (:input :ivec2 :v-origin 0 :flat)
@@ -73,9 +74,11 @@
      (:let :int :ch (:swizzle :u-cell-size :y))
      (:let :int :line (:swizzle :v-shape :y))
      (:let :int :sx (:choose (:= :line 0) 1 2))
-     (:let :int :dx (:- (:cast :int (:swizzle :fragment-coordinate :x)) (:swizzle :v-origin :x)))
+     (:let :int :dx (:- (:- (:cast :int (:swizzle :fragment-coordinate :x)) (:swizzle :u-origin :x))
+                        (:swizzle :v-origin :x)))
      (:let :int :dy (:- (:- (:- (:swizzle :u-target-size :y) 1)
-                               (:cast :int (:swizzle :fragment-coordinate :y)))
+                               (:- (:cast :int (:swizzle :fragment-coordinate :y))
+                                   (:swizzle :u-origin :y)))
                           (:swizzle :v-origin :y)))
      (:let :int :gx (:/ :dx :sx))
      (:let :int :gy (:choose (:>= :line 2)
@@ -133,15 +136,16 @@
      (:if (:and :underlined (:/= (:bit-and :flags (:uint 1024)) (:uint 0)))
       ((:set :over :v-rule)))
      (:let :uint :under (:swizzle :v-meta :w))
-     ;; BLEND-INK on the CPU.
+     ;; BLEND-INK on the CPU. The highest octet is how transparent the background is.
      (:let :uint :rgb
-       (:cast :uint (:+ (:+ (:* ,(ink-blend-form 16) 65536) (:* ,(ink-blend-form 8) 256))
-                        ,(ink-blend-form 0))))
+       (:+ (:cast :uint (:+ (:+ (:* ,(ink-blend-form 16) 65536) (:* ,(ink-blend-form 8) 256))
+                            ,(ink-blend-form 0)))
+           (:* (:cast :uint ,(ink-blend-form 24)) (:uint 16777216))))
      (:set :o-color
       (:vec4 (:/ (:cast :float (:bit-and (:shift-right :rgb (:uint 16)) (:uint 255))) (:float 255))
              (:/ (:cast :float (:bit-and (:shift-right :rgb (:uint 8)) (:uint 255))) (:float 255))
              (:/ (:cast :float (:bit-and :rgb (:uint 255))) (:float 255))
-             (:float 1))))))
+             (:/ (:cast :float (:- 255 (:cast :int (:shift-right :rgb (:uint 24))))) (:float 255)))))))
 
 (defun shader-form (stage)
   "Return a fresh editable syntax tree. Legal stages are :VERTEX and :FRAGMENT."

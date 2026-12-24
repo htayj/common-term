@@ -1057,6 +1057,75 @@ rendition and with a picture above and below it."
                     (format t "CURSOR-COLOR ~Dx~D: ~D exact frames~%" width height frames))
                (lispterm.gpu:renderer-close renderer)))))
 
+;;; Padding, and a default background that lets through what is behind the window.
+(defun chrome-grid (columns rows seed)
+  "A grid of every rendition, where many cells have default colours, and some a picture."
+  (let ((grid (rendition-grid columns rows seed)) (state (sb-ext:seed-random-state seed)))
+    (destructuring-bind (pixels width height) (noise-picture 40 40 seed)
+      (dotimes (index (array-total-size grid) grid)
+        (let ((cell (row-major-aref grid index)))
+          (setf (lispterm.display:cell-bg-default-p cell) (plusp (random 3 state))
+                (lispterm.display:cell-fg-default-p cell) (zerop (random 3 state)))
+          (when (and (zerop (random 5 state)) (eq :single (lispterm.display::cell-line-size cell)))
+            (setf (lispterm.display:cell-image cell)
+                  (lispterm.display:make-cell-image :pixels pixels :width width :height height
+                                                    :x (random 40 state) :y (random 40 state)
+                                                    :below-text (zerop (random 2 state))))))))))
+
+(defun check-chrome (context)
+  "Generated paddings, opacities, sizes and grids, drawn alike by both renderers."
+  (loop with frames = 0 with translucent = 0
+        for case below 72
+        for state = (sb-ext:seed-random-state (+ 130000 case))
+        do (let* ((font (if (zerop (mod case 3)) (outline-test-font (+ 11 (random 9 state)))
+                            (lispterm.display::load-font nil 16)))
+                  (padding-x (random 20 state)) (padding-y (random 20 state))
+                  (width (+ 1 (random 120 state))) (height (+ 1 (random 90 state)))
+                  (options (list :font font :owner sb-thread:*current-thread*
+                                 :padding-x padding-x :padding-y padding-y
+                                 :center-grid (zerop (random 3 state))
+                                 :alpha (if (zerop (random 4 state)) 255 (random 256 state))))
+                  (cpu (apply #'lispterm.display::make-display :renderer-request :cpu options))
+                  (gpu (apply #'lispterm.display::make-display :renderer-request :gpu options))
+                  (renderer nil))
+             (lispterm.display:resize-display cpu width height)
+             (lispterm.display:resize-display gpu width height)
+             (setf renderer (apply #'lispterm.gpu:make-renderer :context context
+                                   :width width :height height
+                                   :cell-width (lispterm.display:font-width font)
+                                   :cell-height (lispterm.display:font-height font)
+                                   (lispterm.display::grid-area-arguments gpu))
+                   (lispterm.display::display-renderer-kind gpu) :gpu
+                   (lispterm.display::display-renderer-state gpu) renderer)
+             (lispterm.display::clear-gpu-window gpu)
+             (unwind-protect
+                  (let ((*standard-output* (make-broadcast-stream)))
+                    (assert-parity cpu renderer (format nil "CHROME case ~D empty" case))
+                    (dotimes (step 10)
+                      ;; Another size half way, for which the renderer is told of a new area.
+                      (when (= step 5)
+                        (setf width (+ 1 (random 120 state)) height (+ 1 (random 90 state)))
+                        (lispterm.display:resize-display cpu width height)
+                        (lispterm.display:resize-display gpu width height))
+                      (let* ((columns (lispterm.display:display-columns cpu))
+                             (rows (lispterm.display:display-rows cpu))
+                             (seed (+ 130000 (* 100 case) step))
+                             (grid (chrome-grid columns rows seed)) (margin (random #x1000000 state))
+                             (above (random 50 state)) (scrollbar-p (zerop (random 2 state))))
+                        (dolist (display (list cpu gpu))
+                          (lispterm.display:paint-margins display margin)
+                          (apply #'lispterm.display:draw-frame display grid
+                                 :scrollbar (when scrollbar-p (list above rows (+ above rows)))
+                                 (rendition-frame-arguments columns rows seed)))
+                        (when (find-if (lambda (pixel) (< (ldb (byte 8 24) pixel) 255))
+                                       (assert-parity cpu renderer (format nil "CHROME case ~D step ~D" case step)))
+                          (incf translucent))
+                        (incf frames))))
+               (lispterm.gpu:renderer-close renderer)))
+        finally (assert (> translucent 300))
+                (format t "CHROME ~D generated hardware frames, ~D of them translucent~%"
+                        frames translucent)))
+
 (defun gpu-offscreen-check ()
   (let ((context (lispterm.gpu:open-context)) (renderer nil) (frames 0) (pixels 0))
     (unwind-protect
@@ -1067,6 +1136,7 @@ rendition and with a picture above and below it."
            (check-picture-scenes context)
            (check-antialiased-scenes context)
            (check-cursor-color-scenes context)
+           (check-chrome context)
            (check-renditions context)
            (check-scrollbar context)
            (check-bidi context)

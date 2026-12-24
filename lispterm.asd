@@ -112,7 +112,7 @@
                        (:file "src/display/sizing")
                        (:file "src/display/shape-run") (:file "src/display/dropped")
                        (:file "src/display/keysyms") (:file "src/display/keys")
-                       (:file "src/display/protocol")
+                       (:file "src/display/chrome") (:file "src/display/protocol")
                        (:file "src/display/framebuffer") (:file "src/display/paint")
                        (:file "src/display/scrollbar")))
 (defsystem "lispterm/display-x11" :depends-on ("lispterm/display" "sb-bsd-sockets" "xclhb")

@@ -62,12 +62,13 @@ SLOT-LIMIT is exclusive. OCTETS is borrowed read-only storage for GPU upload."
   "Validate one complete record and return its eight uint32 fields in wire order:
 column,row,slot,flags,fg,bg,span,line-code. SLOT-LIMIT is exclusive. UNDERLINE is
 NIL, T or one of *INSTANCE-UNDERLINE-STYLES*, whose code is three bits of the
-flags. UNDERLINE-COLOR, when given, is the 24 bits above the span."
+flags. UNDERLINE-COLOR, when given, is the 24 bits above the span. The highest octet of
+BACKGROUND is how transparent it is, and its colour is premultiplied."
   (instance-unsigned column (1- columns) :column)
   (instance-unsigned row (1- rows) :row)
   (instance-unsigned slot (1- slot-limit) :slot)
   (instance-unsigned foreground #xffffff :foreground)
-  (instance-unsigned background #xffffff :background)
+  (instance-unsigned background #xffffffff :background)
   (unless (every (lambda (v) (member v '(nil t))) (list bold hidden strike overline))
     (error "Instance flags must be boolean"))
   (unless (or (member underline '(nil t)) (member underline *instance-underline-styles*))
