@@ -59,11 +59,12 @@
 (defparameter *read-size* 65536
   "The most octets one PTY-READ returns. A caller that wants fewer binds it.")
 (defun %read-available (fd buffer size)
-  "Read what FD has now into BUFFER, up to SIZE octets, in as many reads as that takes.
-Return the count, or what the first read returned when it gave nothing."
+  "Read what FD, which does not block, has now into BUFFER, up to SIZE octets, in as many
+reads as that takes. Return the count, or what the first read returned when it gave
+nothing."
   (let ((total (%read fd buffer size)))
     (when (plusp total)
-      (loop while (and (< total size) (%ready fd 1 (%deadline 0)))
+      (loop while (< total size)
             do (let ((n (%read fd (cffi:inc-pointer buffer total) (- size total))))
                  (if (plusp n) (incf total n) (return)))))
     total))
