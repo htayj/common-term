@@ -223,5 +223,7 @@
     (setf (screen-profile screen) new)
     (when (= (screen-cursor-shape screen) (default-cursor-style old))
       (setf (screen-cursor-shape screen) (default-cursor-style new)))
+    (when (eq (screen-alternate-scroll screen) (profile-setting old :alternate-scroll))
+      (setf (screen-alternate-scroll screen) (profile-setting new :alternate-scroll)))
     (trim-scroll-history screen)
     (setf (screen-dirty-p screen) t)))

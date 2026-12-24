@@ -278,6 +278,83 @@
              (list (list (format nil "ab ~a" *reversed-shalom*) '(0 0 0 1 1 1 1)))
              calls))))
 
+(defun osc (control &rest arguments) (format nil "~C]~?~C\\" #\Esc control arguments #\Esc))
+
+(defun opened ()
+  "The links the session wants opened since this was last asked."
+  (loop for (argv) in (shiftf (lispterm::session-programs *session*) nil)
+        collect (car (last argv))))
+
+(defun control-click (row column)
+  (incf *now* 1)
+  (mouse :press 1 row column :control)
+  (mouse :release 1 row column :control)
+  (opened))
+
+(defun underlined (row)
+  (let ((grid (grid)))
+    (loop for column below (array-dimension grid 1)
+          when (ltd:cell-underline (aref grid row column)) collect column)))
+
+(defun links ()
+  "The link under the pointer is that of the character drawn there."
+  (with-session ()
+    (output "ab " (osc "8;;https://b.example/") *shalom* (osc "8;;") " cd")
+    (check :leftmost-letter '("https://b.example/") (control-click 0 3))
+    (check :rightmost-letter '("https://b.example/") (control-click 0 6))
+    (check :space-before nil (control-click 0 2))
+    (check :space-after nil (control-click 0 7))
+    (mouse :motion nil 0 4 :control)
+    (check :underlined-where-drawn '(3 4 5 6) (underlined 0)))
+  (with-session ()
+    ;; A link over the last two letters and the Latin after them: two places on the window.
+    (output (subseq *shalom* 0 2) (osc "8;;https://c.example/") (subseq *shalom* 2) "xy" (osc "8;;")
+            " z")
+    (check :drawn (format nil "~axy z" *reversed-shalom*) (row-text 0))
+    (check :first-part '("https://c.example/") (control-click 0 0))
+    (check :second-part '("https://c.example/") (control-click 0 5))
+    (check :between-them nil (control-click 0 2))
+    (mouse :motion nil 0 0 :control)
+    (check :both-parts-underlined '(0 1 4 5) (underlined 0)))
+  (with-session (:columns 24)
+    (output (esc "[2 k") "http://a.example/x")
+    (check :flush-right (format nil "~6@ahttp://a.example/x" "") (row-text 0))
+    (check :text-link-in-a-right-to-left-paragraph '("http://a.example/x") (control-click 0 6))
+    (check :its-end '("http://a.example/x") (control-click 0 23))
+    (check :left-of-it nil (control-click 0 5))
+    (mouse :motion nil 0 10 :control)
+    (check :underlined (loop for column from 6 to 23 collect column) (underlined 0))))
+
+(defun link-properties ()
+  "On generated lines of both directions with an OSC 8 link over part of the text, a
+click with Control on any column of the window opens the link exactly when the
+character drawn there was written under it, and those columns are underlined."
+  (dotimes (trial 300)
+    (let* ((state (sb-ext:seed-random-state (+ *seed* trial)))
+           (columns (+ 12 (random 20 state)))
+           (text (mixed-text state (- columns 2)))
+           (from (random (length text) state))
+           (to (+ from 1 (random (- (length text) from) state)))
+           (label (list :seed *seed* :trial trial)))
+      (with-session (:rows 3 :columns columns)
+        (output (random-element (list "" (esc "[2 k") (esc "[?2501h")) state)
+                (subseq text 0 from) (osc "8;;https://l.example/") (subseq text from to)
+                (osc "8;;") (subseq text to))
+        (let* ((order (order 0))
+               (line (engine:text-line (screen) (engine:top-line (screen))))
+               (linked (loop for shown below columns
+                             when (engine:cell-hyperlink
+                                   (engine:text-line-cell line (engine:logical-column order shown)))
+                               collect shown)))
+          (dotimes (probe 6)
+            (let ((shown (random columns state)))
+              (check (list label :click shown)
+                     (and (member shown linked) '("https://l.example/"))
+                     (control-click 0 shown))))
+          (when linked
+            (mouse :motion nil 0 (first linked) :control)
+            (check (list label :underlined) linked (underlined 0))))))))
+
 ;;; Generated screens
 
 (defparameter *alphabets*
@@ -551,6 +628,8 @@ highlights the columns of the window; the keyboard's cursor steps along the wind
   (keyboard-selection)
   (searching)
   (shaper-hook)
+  (links)
+  (link-properties)
   (order-properties)
   (left-to-right-properties)
   (pointer-properties)

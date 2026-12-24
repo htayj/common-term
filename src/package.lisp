@@ -43,7 +43,11 @@
            #:answer-selection-read #:report-mouse-event #:encode-key-event
            #:bidi-p #:line-order #:line-orders #:line-order-to-visual #:line-order-to-logical
            #:line-order-levels #:line-order-rtl-p #:visual-column #:logical-column
-           #:column-rtl-p #:paragraph-rtl-p #:cursor-line #:*bidi-paragraph-limit*))
+           #:column-rtl-p #:paragraph-rtl-p #:cursor-line #:*bidi-paragraph-limit*
+           #:cell-hyperlink #:mouse-tracking-p #:wheel-sends-keys-p #:bracketed-paste-p
+           #:consume-bell #:working-directory #:prompt-lines #:last-output
+           #:take-notifications #:live-notifications #:notification-reports-p
+           #:report-notification-activated #:report-notification-closed))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.

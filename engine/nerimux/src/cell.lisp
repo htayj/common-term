@@ -61,22 +61,38 @@
   "Left empty at the end of a line because the wide character that came next did
    not fit there.  It is no part of the text.")
 
-(defconstant +mark-bidi-explicit+
+(defconstant +mark-prompt+
   #b00010000
+  "Written as part of a shell prompt, as OSC 133 told.")
+
+(defconstant +mark-command+
+  #b00100000
+  "Written as part of the command line typed at a prompt.")
+
+(defconstant +mark-output+
+  #b00110000
+  "Written by a command.  It is also the mask of the three kinds.")
+
+(defconstant +mark-zone-start+
+  #b01000000
+  "The first character of a prompt or of the output of a command.")
+
+(defconstant +mark-bidi-explicit+
+  #x100
   "Written or erased in explicit bidirectional mode (BDSM reset): the application
    sends the text in visual order.")
 
 (defconstant +mark-bidi-rtl+
-  #b00100000
+  #x200
   "Written or erased while SCP had chosen the right-to-left direction.")
 
 (defconstant +mark-bidi-autodetect+
-  #b01000000
+  #x400
   "Written or erased while the paragraph direction was to be found from the text
    (mode 2501).")
 
 (defconstant +mark-bidi+
-  #b01110000
+  #x700
   "The bidirectional marks.  Those of the first cell of a paragraph are the
    paragraph's.")
 
@@ -178,7 +194,7 @@
   (glyph nil :type (or null soft-glyph))
   (hyperlink nil :type (or null string))
   (width 1       :type (integer 0 2))
-  (marks 0       :type (unsigned-byte 8))
+  (marks 0       :type (unsigned-byte 16))
   (image nil     :type (or null image-slice))
   (block nil     :type (or null block-part)))
 

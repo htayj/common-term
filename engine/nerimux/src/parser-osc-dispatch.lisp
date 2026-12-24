@@ -59,8 +59,28 @@
   (let ((text (if (screen-title-hex-input screen) (%hex-title-text body) body)))
     (when text (change-titles screen command text))))
 
+(defun %continued-prompt-p (body)
+  "Whether BODY announces the prompt of a further line of one command (k=c or k=s)
+   or a prompt on the right (k=r)."
+  (loop for option in (rest (lispterm.engine.compat:split-string body :separator #\;))
+        thereis (member option '("k=c" "k=s" "k=r") :test #'string=)))
+
 (defun %handle-osc-133 (screen body)
-  "OSC 133 (shell integration / semantic prompts)."
+  "OSC 133 (shell integration / semantic prompts): A, N and P begin a prompt, B and I
+   the command typed at it, C the output of the command, and D ends that.  What is
+   written in between is marked so."
+  (when (plusp (length body))
+    (let ((kind (char-upcase (char body 0))))
+      (when (or (= 1 (length body)) (char= #\; (char body 1)))
+        (case kind
+          ((#\A #\N #\P)
+           (setf (screen-zone-marks screen)
+                 (if (%continued-prompt-p body)
+                     +mark-prompt+
+                     (logior +mark-prompt+ +mark-zone-start+))))
+          ((#\B #\I) (setf (screen-zone-marks screen) +mark-command+))
+          (#\C (setf (screen-zone-marks screen) (logior +mark-output+ +mark-zone-start+)))
+          (#\D (setf (screen-zone-marks screen) 0))))))
   (when (and (plusp (length body)) (char-equal (char body 0) #\A))
     (let ((absolute
            (+ (screen-history-trimmed screen)
@@ -140,7 +160,7 @@
 
 (define-osc-rules ((0 1 2) (%handle-osc-title screen command body))
                   (8 (%handle-osc-8 screen body))
-                  (7 (set-screen-cwd screen (%osc7-path body)))
+                  (7 (set-screen-cwd screen (%osc7-path body) (%osc7-host body)))
                   (10
                    (%osc-color-command screen
                                        10
@@ -172,7 +192,9 @@
                   (52 (%handle-osc-52 body screen))
                   (60 (%report-allowed-features screen terminator))
                   (61 (%report-disallowed-features screen body terminator))
-                  ((9 99 777))
+                  (9 (%handle-osc-9 screen body))
+                  (99 (%handle-osc-99 screen body terminator))
+                  (777 (%handle-osc-777 screen body))
                   (66 (%handle-osc-66 screen body))
                   (133 (%handle-osc-133 screen body)))
 

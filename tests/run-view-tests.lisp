@@ -2,3 +2,5 @@
 (asdf:load-system "lispterm")
 (load (merge-pathnames "view-tests.lisp" *load-truename*))
 (lispterm.view.tests:run-tests)
+(load (merge-pathnames "desktop-view-tests.lisp" *load-truename*))
+(uiop:symbol-call :lispterm.view.tests :run-desktop-tests)

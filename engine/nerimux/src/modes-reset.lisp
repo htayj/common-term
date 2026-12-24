@@ -55,7 +55,10 @@
         (screen-keep-screen-on-column-change screen) nil
         (screen-saved-modes screen) nil
         (screen-sgr-stack screen) nil
-        (screen-sgr-stack-overflow screen) 0)
+        (screen-sgr-stack-overflow screen) 0
+        (screen-current-hyperlink screen) nil
+        (screen-zone-marks screen) 0
+        (screen-partial-notifications screen) nil)
   (clrhash (screen-soft-charsets screen))
   (reset-graphics screen)
   (change-title-modes screen nil nil)

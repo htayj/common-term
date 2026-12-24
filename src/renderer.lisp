@@ -102,6 +102,16 @@ the window in the end."
                (nerimux/terminal:screen-cursor-visible screen))
           (lispterm.engine:cursor-shape screen))))
 
+(defun underline-link (grid view screen)
+  "Underline the cells of GRID that show the link a click would open."
+  (loop with first = (view-first-line view screen)
+        for (number from to) in (nth-value 1 (view-link view screen))
+        for row = (- number first)
+        when (< -1 row (array-dimension grid 0))
+          do (loop for column from from below (min to (array-dimension grid 1))
+                   do (setf (ltd:cell-underline (aref grid row column)) t)))
+  grid)
+
 (defun color-highlight (session grid)
   "Give the highlighted cells of GRID the selection's colours, where it has any."
   (let* ((screen (session-screen session)) (view (session-view session))
@@ -136,8 +146,9 @@ the window in the end."
   (let* ((view (session-view session)) (screen (session-screen session))
          (grid (color-highlight
                 session
-                (multiple-value-call #'screen-grid screen (view-offset view screen)
-                  (view-highlight view screen)))))
+                (underline-link (multiple-value-call #'screen-grid screen (view-offset view screen)
+                                  (view-highlight view screen))
+                                view screen))))
     (reorder-grid (if (view-search view) (draw-search view screen grid) grid)
                   (lispterm.engine:line-orders screen (view-first-line view screen)
                                                (lispterm.engine:rows screen))
@@ -159,8 +170,8 @@ the window in the end."
               (evenp (floor (- now (session-cursor-still-since session)) interval)))
           (lispterm.engine:cursor-color screen))))
 
-(defun margin-color (screen)
-  (if (lispterm.engine:reverse-screen-p screen)
+(defun margin-color (screen reverse-p)
+  (if reverse-p
       (lispterm.engine:default-foreground screen)
       (lispterm.engine:default-background screen)))
 
@@ -194,6 +205,16 @@ that has lasted too long, so that it cannot freeze the window."
           ((null (session-hold-started session)) (setf (session-hold-started session) now) t)
           ((< (- now (session-hold-started session)) *synchronized-output-timeout*) t)
           (t (lispterm.engine:end-synchronized-output screen) nil))))
+
+(defparameter *flash-time* 1/10 "Seconds the visual bell inverts the window.")
+
+(defun session-flashing-p (session now)
+  "Whether the visual bell inverts the window at NOW. A flash starts when it is first
+drawn, so that every one is seen."
+  (when (shiftf (session-flash-wanted-p session) nil)
+    (setf (session-flash-until session) (+ now *flash-time*)))
+  (let ((until (session-flash-until session)))
+    (and until (or (< now until) (setf (session-flash-until session) nil)))))
 
 (defun window-name (text)
   "TEXT cut so that its UTF-8 form fits the 4096 octets of a Wayland message."
@@ -234,7 +255,8 @@ that has lasted too long, so that it cannot freeze the window."
            (phase (session-blink-phase session))
            (visible (session-blink-visible session))
            (next-blink (session-next-blink session))
-           (reset nil) (toggled nil))
+           (reset nil) (toggled nil)
+           (flashing (session-flashing-p session now)))
       (when dirty
         (setf visible (if held (frame-blink held)
                           (view-blink-p screen (view-offset view screen))))
@@ -242,6 +264,8 @@ that has lasted too long, so that it cannot freeze the window."
           (setf phase t next-blink (and visible (+ now 1/2)) reset t)))
       (when (and visible next-blink (>= now next-blink) (or held (not holding)))
         (setf phase (not phase) next-blink (+ now 1/2) dirty t toggled t))
+      (when (and (not (eq flashing (session-flash-shown-p session))) (or held (not holding)))
+        (setf dirty t))
       (when (and title (not (equal title (session-last-title session))))
         (ltd:set-title display (window-name title))
         (setf (session-last-title session) (copy-seq title)))
@@ -251,16 +275,19 @@ that has lasted too long, so that it cannot freeze the window."
       (when (or dirty cursor-changed)
         (lispterm.trace:trace-event :render-start :dirty (and dirty t))
         (if dirty
-            (let ((grid (if held (frame-grid held) (view-grid session))))
+            (let ((grid (if held (frame-grid held) (view-grid session)))
+                  (reverse-p (not (eq flashing
+                                      (and (if held (frame-reverse-screen held)
+                                               (lispterm.engine:reverse-screen-p screen))
+                                           t)))))
               ;; The hook sees the very grid that is drawn, under this lock hold.
               (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
-              (unless held (ltd:paint-margins display (margin-color screen)))
+              (unless held (ltd:paint-margins display (margin-color screen reverse-p)))
               (ltd:draw-frame display grid
                 :cursor-row (first cursor) :cursor-col (second cursor)
                 :cursor-visible (and (third cursor) (first look)) :cursor-shape (fourth cursor)
                 :cursor-color (second look)
-                :reverse-screen (if held (frame-reverse-screen held)
-                                    (lispterm.engine:reverse-screen-p screen))
+                :reverse-screen reverse-p
                 :scrollbar (cond (held (frame-scrollbar held))
                                  ((view-scrollbar-p view) (view-scrollbar view screen)))
                 :blink-phase phase))
@@ -278,6 +305,7 @@ that has lasted too long, so that it cannot freeze the window."
               (session-last-appearance session) appearance
               (session-force-frame session) nil
               (session-held-frame session) nil
+              (session-flash-shown-p session) (if dirty flashing (session-flash-shown-p session))
               (session-blink-phase session) phase (session-blink-visible session) visible
               (session-next-blink session) next-blink)
         (when reset

@@ -1,0 +1,24 @@
+# Sourced before a script changes the environment. Records the caller's value of
+# each variable that is changed for the terminal alone, so that the terminal can give
+# the programs it starts what its caller had. A line is NAME=VALUE, with \\ and \n for
+# a backslash and a newline, or NAME for a variable that was not set.
+if [[ ! ${COMTERM_CALLER_ENVIRONMENT+x} ]]; then
+ COMTERM_CALLER_ENVIRONMENT=$(
+  for name in PATH __EGL_VENDOR_LIBRARY_FILENAMES __EGL_VENDOR_LIBRARY_DIRS LIBGL_DRIVERS_PATH \
+   GBM_BACKENDS_PATH MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE \
+   EGL_PLATFORM DRI_PRIME LD_LIBRARY_PATH LD_PRELOAD CL_SOURCE_REGISTRY \
+   ASDF_OUTPUT_TRANSLATIONS COMTERM_RUNTIME COMTERM_SBCL LISPTERM_FONT \
+   LISPTERM_XKBCOMMON_LIBRARY LISPTERM_FREETYPE_LIBRARY LISPTERM_HARFBUZZ_LIBRARY LISPTERM_FC_MATCH \
+   LISPTERM_GPU_RUNTIME LISPTERM_TERMINFO "${!LISPTERM_@}" "${!AUTOLITH_@}" \
+   AUTOLITH_SOURCE_ROOT AUTOLITH_NIX_SOURCE_ROOT AUTOLITH_ASDF_CACHE LISPTERM_SBCL \
+   GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1; do
+   if [[ ${!name+x} ]]; then
+    value=${!name//\\/\\\\}
+    printf '%s=%s\n' "$name" "${value//$'\n'/\\n}"
+   else
+    printf '%s\n' "$name"
+   fi
+  done
+ )
+ export COMTERM_CALLER_ENVIRONMENT
+fi

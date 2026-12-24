@@ -49,9 +49,22 @@
         (t (when (member 0 features) (setf (screen-title-hex-input screen) on-p))
            (when (member 1 features) (setf (screen-title-hex-reports screen) on-p)))))
 
-(defun set-screen-cwd (screen cwd)
-  "Set the OSC 7 current working directory of SCREEN to CWD string."
-  (setf (screen-cwd screen) cwd))
+(defun set-screen-cwd (screen cwd &optional host)
+  "Set the OSC 7 current working directory of SCREEN to CWD string, on HOST."
+  (setf (screen-cwd screen) cwd
+        (screen-cwd-host screen) host))
+
+(defun set-hyperlink (screen uri &optional id)
+  "Link what is written from now on to URI, or to nothing when it is NIL.  The cells
+   of one link hold the same string: those written under one OSC 8, or under several
+   with the same ID and URI."
+  (let ((links (screen-hyperlinks screen)))
+    (when (> (hash-table-count links) 1000) (clrhash links))
+    (setf (screen-current-hyperlink screen)
+          (if (and uri id)
+              (let ((key (cons id uri)))
+                (or (gethash key links) (setf (gethash key links) uri)))
+              uri))))
 
 (defun push-title-stack (screen &optional (which 0))
   "XTWINOPS 22 ; WHICH: save the icon label (1), the window title (2) or both (0).

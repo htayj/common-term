@@ -22,6 +22,11 @@ them: START is its top left corner, and END its bottom line and the column after
   (clicks 0) click-point click-ended-at
   ;; The cell the keyboard is at while it selects, or NIL.
   keyboard-cursor
+  ;; The (ROW . COLUMN) of the window the pointer is in, or NIL, and whether the
+  ;; modifiers held now make a click there open a link.
+  pointer pointing-p
+  ;; The point and the URI of the link a button went down on, or NIL.
+  pressed-link
   ;; The TEXT-SEARCH whose prompt is open, the pattern of the last one and whether it was
   ;; a regular expression, and whether the next begins as one.
   search last-search regexp-p
@@ -306,16 +311,138 @@ NIL. Where no text is selected it is the cell the keyboard is at."
   "A value that differs, by EQUAL, when VIEW shows SCREEN differently."
   (multiple-value-bind (start end block-p) (view-highlight view screen)
     (let ((offset (view-offset view screen))
+          (link (nth-value 1 (view-link view screen)))
           (search (and (view-search view) (search-appearance (view-search view))))
           (scrollbar (and (view-scrollbar-p view) (view-scrollbar view screen))))
-      (when (or start (plusp offset) search scrollbar)
-        (list offset start end block-p search scrollbar)))))
+      (when (or start (plusp offset) search scrollbar link)
+        (list offset start end block-p search scrollbar link)))))
 
 (defun forget-pointer-and-keys (view)
   "The window that would have seen the drag and the claimed keys end is gone."
   (setf (view-dragging-p view) nil (view-claimed-keys view) nil
         (view-search view) nil (view-scrollbar-grip view) nil
-        (view-keyboard-cursor view) nil))
+        (view-keyboard-cursor view) nil
+        (view-pointer view) nil (view-pointing-p view) nil (view-pressed-link view) nil))
+
+;;; Links
+
+(defparameter *link-search-cells* 4096
+  "How far the text around a point is searched, each way, for a link that wraps.")
+
+(defun wrapped-lines-around (screen number)
+  "The first and last of the lines that NUMBER is one text with, or of those near it."
+  (let ((reach (ceiling *link-search-cells* (lispterm.engine:columns screen))))
+    (values (loop for first = number then (1- first)
+                  while (and (< (- number first) reach) (continued-p screen (1- first)))
+                  finally (return first))
+            (loop for last = number then (1+ last)
+                  while (and (< (- last number) reach) (continued-p screen last))
+                  finally (return last)))))
+
+(defun text-link-at (screen point)
+  "The URI in the text at POINT and its cells, as in LINK-AT, or NIL."
+  (let ((text (make-string-output-stream)) (places '()) (count 0) (at nil))
+    (multiple-value-bind (first last) (wrapped-lines-around screen (car point))
+      (loop for number from first to last
+            for line = (lispterm.engine:text-line screen number)
+            do (loop for column to (lispterm.engine:text-line-last-column screen line)
+                     for cell = (lispterm.engine:text-line-cell line column)
+                     do (when (and (= number (car point)) (= column (cdr point)))
+                          (setf at (if (zerop (lispterm.engine:cell-width cell)) (1- count) count)))
+                        (unless (zerop (lispterm.engine:cell-width cell))
+                          (write-char (lispterm.engine:cell-character cell) text)
+                          (push (list number column (+ column (lispterm.engine:cell-width cell)))
+                                places)
+                          (incf count)))))
+    (let* ((text (get-output-stream-string text))
+           (span (and at (find-if (lambda (span) (and (<= (car span) at) (< at (cdr span))))
+                                  (find-uris text)))))
+      (when span
+        (values (subseq text (car span) (cdr span))
+                (joined-ranges (subseq (nreverse places) (car span) (cdr span))))))))
+
+(defun joined-ranges (ranges)
+  "RANGES, each (LINE FROM TO), with those that touch made one."
+  (let ((joined '()))
+    (loop for (number from to) in ranges
+          for previous = (first joined)
+          do (if (and previous (= number (first previous)) (= from (third previous)))
+                 (setf (third previous) to)
+                 (push (list number from to) joined)))
+    (nreverse joined)))
+
+(defun shown-link-cells (view screen link)
+  "The cells in VIEW written under the OSC 8 link LINK, as in LINK-AT."
+  (loop with first = (view-first-line view screen)
+        for number from first below (+ first (lispterm.engine:rows screen))
+        for line = (lispterm.engine:text-line screen number)
+        append (joined-ranges
+                (loop for column to (lispterm.engine:text-line-last-column screen line)
+                      when (eq link (lispterm.engine:cell-hyperlink
+                                     (lispterm.engine:text-line-cell line column)))
+                        collect (list number column (1+ column))))))
+
+(defun link-at (view screen point)
+  "The URI of the link at POINT that may be opened, and the cells that show it, as a
+list of (LINE FROM TO) with TO excluded, or NIL. An OSC 8 link counts before the text."
+  (let* ((line (and point (lispterm.engine:text-line screen (car point))))
+         (link (and line (lispterm.engine:cell-hyperlink
+                          (lispterm.engine:text-line-cell line (cdr point))))))
+    (multiple-value-bind (uri cells)
+        (cond (link (values link (shown-link-cells view screen link)))
+              (line (text-link-at screen point)))
+      (let ((uri (and uri (openable-uri uri)))) (when uri (values uri cells))))))
+
+(defun note-pointer (view screen x y cell-width cell-height)
+  "Remember that the pointer is at pixel X, Y."
+  (let ((row (floor y cell-height)) (column (floor x cell-width)))
+    (setf (view-pointer view)
+          (when (and (< -1 row (lispterm.engine:rows screen))
+                     (< -1 column (lispterm.engine:columns screen)))
+            (cons row column)))))
+
+(defun pointer-point (view screen)
+  "The cell of the text that is drawn under the pointer, or NIL."
+  (when (view-pointer view)
+    (destructuring-bind (row . column) (view-pointer view)
+      (let* ((number (+ (view-first-line view screen) row))
+             (line (lispterm.engine:text-line screen number)))
+        (when line
+          (cons number (lispterm.engine:logical-column
+                        (lispterm.engine:line-order screen number)
+                        (if (eq :single (lispterm.engine:text-line-size line)) column
+                            (floor column 2)))))))))
+
+(defun view-link (view screen)
+  "The link a click would open now, as in LINK-AT, or NIL."
+  (when (view-pointing-p view) (link-at view screen (pointer-point view screen))))
+
+;;; Prompts and output that OSC 133 marked
+
+(defun scroll-to-prompt (view screen direction)
+  "Bring the prompt before the first line shown to the top, or with DIRECTION -1 the one
+after it, or return to the bottom when there is none."
+  (let* ((first (view-first-line view screen))
+         (prompts (lispterm.engine:prompt-lines screen))
+         (target (if (plusp direction)
+                     (find first prompts :test #'> :from-end t)
+                     (or (find first prompts :test #'<) (lispterm.engine:top-line screen)))))
+    (when target (scroll-view-and-cursor view screen (- first target)))))
+
+(defun select-last-output (view screen)
+  "Select the output of the last command that wrote any, scroll to where it starts unless
+that is in view, and return its text, or NIL for none."
+  (multiple-value-bind (start end) (lispterm.engine:last-output screen)
+    (when start
+      (setf (view-keyboard-cursor view) nil (view-dragging-p view) nil
+            (view-selection view)
+            (update-selection
+             (make-selection :anchor start :head end :columns (lispterm.engine:columns screen))
+             screen))
+      (let ((first (view-first-line view screen)))
+        (unless (< (1- first) (car start) (+ first (lispterm.engine:rows screen)))
+          (scroll-view view screen (- first (car start)))))
+      (view-selected-text view screen))))
 
 ;;; Selecting with the keyboard
 

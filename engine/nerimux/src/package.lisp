@@ -155,6 +155,7 @@
    #:resize-screen-window
    #:set-cursor-shape
    #:set-bell-pending
+   #:%control-char-p
    #:set-ansi-mode
    #:reset-ansi-mode
    #:designate-charset
@@ -173,7 +174,10 @@
    #:reset-osc-default-fg
    #:reset-osc-default-bg
    #:reset-osc-cursor-color
-   #:set-screen-cwd))
+   #:set-screen-cwd
+   #:set-hyperlink
+   #:screen-prompt-lines
+   #:screen-last-output))
 
 (defpackage #:nerimux/terminal/sgr
   (:use #:cl)
@@ -258,6 +262,9 @@
    #:take-selection-requests
    #:discard-selection-reads
    #:answer-selection-read
+   #:take-desktop-notifications
+   #:report-notification-activated
+   #:report-notification-closed
    #:*terminal-name*
    #:csi-final-byte-before-p
    #:csi-final-byte-p))
@@ -319,6 +326,15 @@
    #:set-screen-title
    #:set-screen-icon-label
    #:screen-cwd
+   #:screen-cwd-host
+   #:screen-alternate-scroll
+   #:screen-prompt-lines
+   #:screen-last-output
+   #:take-desktop-notifications
+   #:screen-live-notifications
+   #:screen-notification-reports-p
+   #:report-notification-activated
+   #:report-notification-closed
    #:screen-lock
    #:screen-resize
    #:screen-process-bytes

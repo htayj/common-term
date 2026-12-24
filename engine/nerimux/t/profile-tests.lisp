@@ -152,13 +152,13 @@
     (expect (equal '(1 4 5 7 8 10 11 13 14 15 16 17 18 19 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1007 1015 1016
                      1045 1047 1048 1049 1243 2004 2026 2027 2048 2501 8452)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
   (it "DECRQM reports each settable mode as it is set and reset"
-    (dolist (number '(1 5 6 7 25 42 45 47 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+    (dolist (number '(1 5 6 7 25 42 45 47 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1007 1015 1016
                       1045 1047 1049 2004 2026 2048 8452))
       (with-screen (s 20 5)
         (feed s (esc "[?~Dh" number))
