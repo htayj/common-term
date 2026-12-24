@@ -10,6 +10,7 @@
     ("--display" ":7" "wayland-3" "") ("--title" "a b" "λ—端末" "--" "") ("--class" "ct" "Ünï")
     ("--rows" "1" "24" "0" "-3" "x" "") ("--columns" "132" "80" "1e3") ("--font" "/f/a.ttf" "~/b.otb")
     ("--fallback-font" "DejaVu Sans Mono" "/f/b.ttf" "") ("--system-fallback") ("--emoji-font" "Noto Color Emoji" "/f/e.ttf" "")
+    ("--font-feature" "ss01" "-liga" "cv02=2" "") ("--ligatures" "never" "cursor" "always" "sometimes")
     ("--font-size" "18" "0" "big") ("--profile" "xterm" "vt100" "vt220" "vt525" "vt999" "")
     ("--terminal-id" "100" "520" "7" "x")
     ("--set" "scroll-on-key=true" "scroll-on-key=nil" "c1-transmission=8bit" "terminal-id=421"
