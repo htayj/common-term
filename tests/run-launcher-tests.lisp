@@ -96,6 +96,7 @@
              (and (equal "/fonts/cb.otb" (getf options :bold-font))
                   (equal "/fonts/i.ttf" (getf options :italic-font))
                   (equal "/fonts/cbi.otb" (getf options :bold-italic-font))))))
+  (check :no-scrollbar-by-default (null (getf (lispterm::launcher-options nil) :scrollbar)))
   (let ((lispterm::*configuration* '()))
     (lispterm:configure :fallback-fonts '("Configured") :system-fallback t)
     (check :configured-fallback-fonts
@@ -159,6 +160,15 @@
                            (equal '("C-S-v" :paste) (assoc "C-S-v" bindings :test #'equal)))))
              (check :keys-are-no-window-option
                     (null (getf (lispterm::launcher-options nil) :keys)))
+             (write-file "init.lisp"
+                         "(common-term:configure :scrollbar t :search-regexp t :keys '(\"M-s\" :search))")
+             (lispterm::load-configuration)
+             (let ((options (lispterm::launcher-options nil)))
+               (check :init-file-asks-for-a-scrollbar (eq t (getf options :scrollbar)))
+               (check :init-file-chooses-regexps (eq t (getf options :search-regexp)))
+               (check :init-file-binds-search
+                      (equal '("M-s" :search)
+                             (assoc "M-s" (common-term:key-bindings) :test #'equal))))
              (write-file "init.lisp" "(common-term:configure :rows 50) (error \"broken\")")
              (let ((*error-output* (make-broadcast-stream)))
                (lispterm::load-configuration))

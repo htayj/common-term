@@ -22,6 +22,11 @@ them: START is its top left corner, and END its bottom line and the column after
   (clicks 0) click-point click-ended-at
   ;; The cell the keyboard is at while it selects, or NIL.
   keyboard-cursor
+  ;; The TEXT-SEARCH whose prompt is open, the pattern of the last one and whether it was
+  ;; a regular expression, and whether the next begins as one.
+  search last-search regexp-p
+  ;; Whether to show a scrollbar, and how far below its top a drag holds it.
+  scrollbar-p scrollbar-grip
   ;; Keys whose press the window used, so that their release is not reported, each
   ;; with the function to call when it repeats, or NIL.
   claimed-keys)
@@ -241,6 +246,7 @@ that is no wider than nothing has the same corner twice."
 lines. With BLOCK-P the first takes a rectangle."
   (let ((again-p (and (equal point (view-click-point view)) (view-click-ended-at view)
                       (<= (- now (view-click-ended-at view)) *multi-click-time*))))
+    (when (view-search view) (close-search view))
     (setf (view-clicks view) (if again-p (1+ (mod (view-clicks view) 3)) 1)
           (view-click-point view) point
           (view-keyboard-cursor view) nil
@@ -288,12 +294,16 @@ NIL. Where no text is selected it is the cell the keyboard is at."
 (defun view-appearance (view screen)
   "A value that differs, by EQUAL, when VIEW shows SCREEN differently."
   (multiple-value-bind (start end block-p) (view-highlight view screen)
-    (let ((offset (view-offset view screen)))
-      (when (or start (plusp offset)) (list offset start end block-p)))))
+    (let ((offset (view-offset view screen))
+          (search (and (view-search view) (search-appearance (view-search view))))
+          (scrollbar (and (view-scrollbar-p view) (view-scrollbar view screen))))
+      (when (or start (plusp offset) search scrollbar)
+        (list offset start end block-p search scrollbar)))))
 
 (defun forget-pointer-and-keys (view)
   "The window that would have seen the drag and the claimed keys end is gone."
   (setf (view-dragging-p view) nil (view-claimed-keys view) nil
+        (view-search view) nil (view-scrollbar-grip view) nil
         (view-keyboard-cursor view) nil))
 
 ;;; Selecting with the keyboard
@@ -398,6 +408,7 @@ what LISPTERM.ENGINE:RESIZE returned. A rectangle covers other text now, so it g
     (when (view-keyboard-cursor view)
       (setf (view-keyboard-cursor view) (or (moved (view-keyboard-cursor view))
                                             (cons (last-line screen) 0))))
+    (when (view-search view) (move-search (view-search view) #'moved))
     (let ((selection (view-selection view)))
       (when selection
         (let ((anchor (moved (selection-anchor selection)))
@@ -414,8 +425,9 @@ what LISPTERM.ENGINE:RESIZE returned. A rectangle covers other text now, so it g
 (defun call-with-view-kept (view screen feed)
   "Call FEED, which gives SCREEN output, and keep VIEW in step with it. The
 highlight goes when the text under it changes. Only the grid can change, so only
-that much of the text is compared. The view stays put while the keyboard selects."
-  (cond ((view-keyboard-cursor view)
+that much of the text is compared. The view stays put during a search and while the
+keyboard selects."
+  (cond ((or (view-keyboard-cursor view) (view-search view))
          (setf (view-top view) (view-first-line view screen)))
         ((lispterm.engine:profile-setting (lispterm.engine:profile screen) :scroll-on-output)
          (setf (view-top view) nil)))
@@ -434,5 +446,6 @@ that much of the text is compared. The view stays put while the keyboard selects
                            (string= text (selected-text screen start (selection-end selection)
                                                         block-p)))))
         (setf (view-selection view) nil))
+      (when (view-search view) (refresh-search view screen))
       ;; A view with nothing left above the grid follows the bottom again.
       (when (zerop (view-offset view screen)) (setf (view-top view) nil)))))

@@ -37,6 +37,8 @@
   owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
   ;; The colour and size of the strip outside the grid as last painted, or NIL.
   margins
+  ;; The rectangle the scrollbar was last drawn in, or NIL.
+  scrollbar
   (reverse-screen nil) (blink-phase t))
 
 (defgeneric backend-open (backend display))

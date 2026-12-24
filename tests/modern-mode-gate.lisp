@@ -207,6 +207,10 @@
     (check :escape-leaves "" (keys "Escape"))
     (check :keys-go-out-again "x" (keys "x"))
     (check :pastes-its-own "keyb" (keys "v" "ctrl" "shift"))
+    (check :search-sends-nothing ""
+           (format nil "~A~{~A~}" (keys "f" "ctrl" "shift") (mapcar #'keys '("t" "e" "x"))))
+    (check :nor-does-taking-the-match "" (format nil "~A~A" (keys "Return" "ctrl") (keys "y")))
+    (check :match-was-copied "tex" (keys "v" "ctrl" "shift"))
     (unwind-protect
          (progn
            (common-term:bind-key "S-Insert" nil)

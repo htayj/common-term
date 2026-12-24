@@ -38,6 +38,7 @@ case $gate in
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
+  scripts/sbcl --script tests/run-search-tests.lisp
   scripts/sbcl --script tests/run-configuration-tests.lisp
   scripts/sbcl --script tests/run-vt100-rendition-tests.lisp
   scripts/sbcl --script tests/run-cell-picture-tests.lisp
