@@ -2,6 +2,15 @@
 
 (defconstant +maximum-graphics-path-length+ 4096)
 
+(defconstant +maximum-encoded-picture-size+ (* 64 1024 1024)
+  "The most octets of compressed or PNG data accepted for one picture.")
+
+(defun %png-format-p (keys)
+  (= 100 (graphics-key keys #\f 32)))
+
+(defun %compressed-p (keys)
+  (and (assoc #\o keys) t))
+
 (defun %transmitted-size (keys)
   "How many octets of pixels KEYS announce."
   (* (graphics-key keys #\s) (graphics-key keys #\v)
@@ -10,12 +19,18 @@
 (defun %file-transmission-p (keys)
   (char/= #\d (graphics-key keys #\t #\d)))
 
+(defun %check-picture-size (width height)
+  (unless (and (<= 1 width +maximum-image-dimension+)
+               (<= 1 height +maximum-image-dimension+))
+    (graphics-fail "EINVAL" "the image must be 1 to ~D pixels wide and high"
+                   +maximum-image-dimension+))
+  (when (> (* 4 width height) *graphics-storage-quota*)
+    (graphics-fail "ENOSPC" "the picture does not fit in the storage quota")))
+
 (defun %check-transmission (screen keys)
   "Refuse the image KEYS announce when it cannot be accepted whatever its data."
   (let ((format (graphics-key keys #\f 32))
-        (medium (graphics-key keys #\t #\d))
-        (width (graphics-key keys #\s))
-        (height (graphics-key keys #\v)))
+        (medium (graphics-key keys #\t #\d)))
     (when (eql #\T (graphics-key keys #\a #\t))
       (check-placement-keys keys))
     (case medium
@@ -25,30 +40,29 @@
          (graphics-fail "EINVAL" "reading image files is not allowed")))
       (#\s (graphics-fail "EINVAL" "shared memory is not supported"))
       (t (graphics-fail "EINVAL" "unknown transmission medium")))
-    (when (assoc #\o keys)
-      (graphics-fail "EINVAL" "compressed data is not supported"))
+    (unless (eql #\z (graphics-key keys #\o #\z))
+      (graphics-fail "EINVAL" "unknown compression"))
     (case format
-      ((24 32))
-      (100 (graphics-fail "EINVAL" "PNG data is not supported"))
-      (t (graphics-fail "EINVAL" "image format ~D is not supported" format)))
-    (unless (and (<= 1 width +maximum-image-dimension+)
-                 (<= 1 height +maximum-image-dimension+))
-      (graphics-fail "EINVAL" "the image must be 1 to ~D pixels wide and high"
-                     +maximum-image-dimension+))
-    (when (> (* 4 width height) *graphics-storage-quota*)
-      (graphics-fail "ENOSPC" "the picture does not fit in the storage quota"))
-    (when (and (%file-transmission-p keys)
-               (< 0 (graphics-key keys #\S) (%transmitted-size keys)))
-      (graphics-fail "EINVAL" "the image needs more data than the S key announces"))))
+      (100)
+      ((24 32)
+       (%check-picture-size (graphics-key keys #\s) (graphics-key keys #\v))
+       (when (and (%file-transmission-p keys) (not (%compressed-p keys))
+                  (< 0 (graphics-key keys #\S) (%transmitted-size keys)))
+         (graphics-fail "EINVAL" "the image needs more data than the S key announces")))
+      (t (graphics-fail "EINVAL" "image format ~D is not supported" format)))))
+
+(defun %upload-limit (keys)
+  "How many octets the payloads of the upload KEYS begin may decode to."
+  (cond ((%file-transmission-p keys) +maximum-graphics-path-length+)
+        ((or (%png-format-p keys) (%compressed-p keys)) +maximum-encoded-picture-size+)
+        (t (%transmitted-size keys))))
 
 (defun %add-upload-chunk (upload payload)
   "Decode PAYLOAD and add it to UPLOAD, which may hold no more than announced."
   (let* ((keys (graphics-upload-keys upload))
          (data (decode-graphics-payload payload))
          (size (+ (graphics-upload-size upload) (length data))))
-    (when (> size (if (%file-transmission-p keys)
-                      +maximum-graphics-path-length+
-                      (%transmitted-size keys)))
+    (when (> size (%upload-limit keys))
       (graphics-fail "EINVAL" "more data than the image needs"))
     (push data (graphics-upload-chunks upload))
     (setf (graphics-upload-size upload) size)))
@@ -70,21 +84,38 @@
           do (replace pixels data :start1 target :start2 source :end2 (+ source 3)))
     pixels))
 
-(defun %uploaded-pixels (upload)
-  "The RGBA pixels of the finished UPLOAD."
+(defun %received-octets (upload)
+  "What the finished UPLOAD transmitted, from the file it names if it names one."
   (let* ((keys (graphics-upload-keys upload))
-         (size (%transmitted-size keys))
          (octets (%upload-octets upload))
-         (data (if (%file-transmission-p keys)
-                   (read-graphics-file octets (graphics-key keys #\O) size
-                                       (eql #\t (graphics-key keys #\t)))
-                   octets)))
-    (unless (= size (length data))
-      (graphics-fail "EINVAL" "~D octets of data for an image that needs ~D"
-                     (length data) size))
-    (if (= 24 (graphics-key keys #\f 32))
-        (%opaque-pixels data)
-        data)))
+         (announced (graphics-key keys #\S)))
+    (if (%file-transmission-p keys)
+        (read-graphics-file octets (graphics-key keys #\O)
+                            (cond ((not (or (%png-format-p keys) (%compressed-p keys)))
+                                   (%transmitted-size keys))
+                                  ((plusp announced) announced))
+                            (eql #\t (graphics-key keys #\t)))
+        octets)))
+
+(defun %decompressed-octets (octets limit)
+  (multiple-value-bind (data size more-p) (inflate-zlib octets limit)
+    (when more-p
+      (graphics-fail "EINVAL" "the compressed data holds more than the image needs"))
+    (if (= size (length data)) data (subseq data 0 size))))
+
+(defun %uploaded-picture (upload)
+  "The width, the height and the RGBA pixels of the finished UPLOAD."
+  (let* ((keys (graphics-upload-keys upload))
+         (png-p (%png-format-p keys))
+         (size (if png-p +maximum-encoded-picture-size+ (%transmitted-size keys)))
+         (octets (%received-octets upload))
+         (data (if (%compressed-p keys) (%decompressed-octets octets size) octets)))
+    (cond (png-p (decode-png data))
+          ((/= size (length data))
+           (graphics-fail "EINVAL" "~D octets of data for an image that needs ~D"
+                          (length data) size))
+          (t (values (graphics-key keys #\s) (graphics-key keys #\v)
+                     (if (= 24 (graphics-key keys #\f 32)) (%opaque-pixels data) data))))))
 
 (defun %finish-upload (screen upload)
   "Carry out the a=q, a=t or a=T command whose data is now complete.  Returns the
@@ -93,15 +124,14 @@
     (error (graphics-upload-failure upload)))
   (let* ((keys (graphics-upload-keys upload))
          (action (graphics-key keys #\a #\t))
-         (pixels (%uploaded-pixels upload))
          (anonymous-p (and (zerop (graphics-key keys #\i)) (zerop (graphics-key keys #\I)))))
-    (if (or (eql action #\q) (and anonymous-p (eql action #\t)))
-        (graphics-key keys #\i)
-        (let ((image (store-graphics-image screen keys (graphics-key keys #\s)
-                                           (graphics-key keys #\v) pixels)))
-          (when (eql action #\T)
-            (place-graphics-image screen keys image))
-          (graphics-image-id image)))))
+    (multiple-value-bind (width height pixels) (%uploaded-picture upload)
+      (if (or (eql action #\q) (and anonymous-p (eql action #\t)))
+          (graphics-key keys #\i)
+          (let ((image (store-graphics-image screen keys width height pixels)))
+            (when (eql action #\T)
+              (place-graphics-image screen keys image))
+            (graphics-image-id image))))))
 
 (defun %receive-chunk (screen upload keys payload)
   "Add PAYLOAD, sent with KEYS, to UPLOAD, which ends unless the m key promises
