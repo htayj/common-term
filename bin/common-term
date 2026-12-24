@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$root"
 autolith=0
 for argument in "$@"; do
  [[ $argument != -- ]] || break
  [[ $argument != --autolith ]] || autolith=1
 done
 if ((autolith)); then
+ cd "$root"
  # A fresh session is required before TIOCSCTTY. --fork also handles invocation
  # from shells/UIOP that made us a process-group leader. Wait preserves status.
  exec setsid --fork --wait "$root/scripts/autolith-runtime" \
