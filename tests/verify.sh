@@ -83,6 +83,7 @@ case $gate in
   exec tests/vttest-gate.sh "${gate#vttest-}" ;;
  vttest-check) exec scripts/sbcl --script tests/vttest-protocol.lisp --vttest-check "$@" ;;
  vttest-harness) exec tests/vttest-harness-tests.sh ;;
+ image) exec tests/image-gate.sh "$@" ;;
  packaging) exec tests/packaging-gate.sh "$@" ;;
  git) exec tests/git-gate.sh "$@" ;;
  latency-unit) run_lisp_gate tests/run-latency-unit-tests.lisp "$@" ;;

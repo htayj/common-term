@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=common-term
+GenericName=Terminal
+Comment=Common Lisp terminal emulator
+Exec=common-term
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;
+StartupWMClass=common-term
