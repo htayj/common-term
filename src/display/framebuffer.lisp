@@ -190,10 +190,27 @@ has one: a wide cell is drawn whole, from its first column."
         (setf (aref mask (+ column (* row cell-width)))
               (coverage glyph (+ column (* part cell-width) (* row span cell-width))))))))
 
+(defvar *glyph-parts* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "The coverage of each cell of a glyph, by the glyph: a list of the cell's width and the
+vector of GLYPH-PART for each of its cells, made when first asked for.")
+
+(defun cached-glyph-part (glyph cell-width span part)
+  "GLYPH-PART, kept for as long as GLYPH lives. The octets are shared and not to be changed."
+  (let ((entry (gethash glyph *glyph-parts*)))
+    (unless (and entry (eql (first entry) cell-width) (= (length (second entry)) span))
+      (setf entry (list cell-width (make-array span :initial-element nil))
+            (gethash glyph *glyph-parts*) entry))
+    (or (svref (second entry) part)
+        (setf (svref (second entry) part) (glyph-part glyph cell-width span part)))))
+
+(defun assert-owner-thread (d)
+  "ASSERT-OWNER for what is called for every cell, by a caller that asserted the owner."
+  (unless (eq (display-owner d) sb-thread:*current-thread*) (assert-owner d)))
+
 (defun render-gpu-cell (d row col cell)
   "Give the GPU renderer one record for each column CELL covers: a wide cell is two
 tiles of the atlas side by side."
-  (assert-owner d)
+  (assert-owner-thread d)
   (multiple-value-bind (foreground plain background) (cell-colors d row col cell)
     (declare (ignore plain))
     (multiple-value-bind (glyph name) (cell-bitmap (display-font d) cell)
@@ -212,7 +229,7 @@ tiles of the atlas side by side."
             ;; Only glyph coverage is built on the CPU, never frame composition.
             (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) (+ col part) row
                       :glyph-key (list name (cell-glyph-style cell) (1+ part))
-                      :mask (glyph-part glyph cw span part)
+                      :mask (cached-glyph-part glyph cw span part)
                       :foreground foreground :background background
                       :underline (cell-underline-style cell)
                       :underline-color (cell-underline-color cell)
