@@ -14,12 +14,19 @@ Wayland fractional scale protocol has it."
 
 (defun enlarge-font (source scale)
   "SOURCE, which then belongs to the result, with cells SCALE times as large."
-  (make-enlarged-font
-   :source source :bytes (font-bytes source) :path (font-path source) :index (font-index source)
-   :size (max 1 (scale-length (font-size source) scale))
-   :width (max 1 (scale-length (font-width source) scale))
-   :height (max 1 (scale-length (font-height source) scale))
-   :ascent (scale-length (font-ascent source) scale)))
+  (let* ((recipe (font-recipe source))
+         (font (make-enlarged-font
+                :source source :recipe recipe :bytes (font-bytes source)
+                :path (font-path source) :index (font-index source)
+                :size (max 1 (scale-length (font-size source) scale))
+                :width (max 1 (scale-length (font-width source) scale))
+                :height (max 1 (scale-length (font-height source) scale))
+                :ascent (scale-length (font-ascent source) scale))))
+    (when (and recipe (font-recipe-emoji recipe))
+      (setf (font-emoji font)
+            (make-deferred-font (font-recipe-emoji recipe)
+                                (lambda (source) (open-emoji-font source font)))))
+    font))
 
 (defun enlarged-face (font name)
   (or (getf (enlarged-font-shown-faces font) name)

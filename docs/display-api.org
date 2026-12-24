@@ -10,13 +10,13 @@ Backends own transport, window handles and input translation.
 
 * Public operations
 - open-display &key backend display-name title columns rows font-path font-size
-  font-faces fallback-fonts system-fallback shown-font-size renderer returns a display. Backend :auto selects native Wayland when
+  font-faces fallback-fonts system-fallback emoji-font shown-font-size renderer returns a display. Backend :auto selects native Wayland when
   available, otherwise X11. Renderer defaults to :auto: try hardware GPU, then
   CPU on clean initialization unavailability. :gpu requires hardware and :cpu
   selects CPU explicitly. Cleanup failures propagate even in :auto mode.
 - change-font-size display direction draws the font a size larger (:up), smaller (:down)
   or as it was opened (:reset); change-font display &key font-path font-size font-faces
-  fallback-fonts system-fallback draws with another. The window keeps its size. Both
+  fallback-fonts system-fallback emoji-font draws with another. The window keeps its size. Both
   return the resize event of the new grid, and change-font-size NIL when nothing changed.
 - close-display display is idempotent; display-open-p display returns a boolean.
 - reopen-display display returns a new display with the saved configuration.

@@ -111,6 +111,9 @@
   (check :no-fallback-by-default
          (let ((options (lispterm::launcher-options nil)))
            (not (or (getf options :fallback-fonts) (getf options :system-fallback)))))
+  (check :emoji-font-option
+         (equal "Noto Color Emoji"
+                (getf (lispterm::launcher-options (list "--emoji-font" "Noto Color Emoji")) :emoji-font)))
   (check :system-fallback-option
          (getf (lispterm::launcher-options (list "--system-fallback")) :system-fallback))
   (check :no-font-option-by-default

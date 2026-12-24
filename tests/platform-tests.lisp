@@ -88,6 +88,21 @@
                       :terminus-of-the-true-size scale)))
     (check (ltd::enlarged-font-p (ltd::font-for-scale font 13/10)) :no-such-size-is-stretched)))
 
+(defun emoji-tests ()
+  "Coloured emoji fill the cells of a stretched bitmap font."
+  (let* ((name (asdf:system-relative-pathname
+                "lispterm" ".build/test-tools/share/fonts/noto/NotoColorEmoji.ttf"))
+         (font (ltd::load-font nil 16 :emoji-font (namestring name)))
+         (shown (ltd::font-for-scale font 13/10))
+         (glyph (ltd::cell-color-glyph
+                 shown (ltd:make-cell :char (code-char #x1f600) :width 2))))
+    (check (ltd::enlarged-font-p shown) :emoji-font-is-stretched)
+    (check (and glyph (= (* 2 (ltd:font-width shown)) (ltd::cell-image-width glyph))
+                (= (ltd:font-height shown) (ltd::cell-image-height glyph)))
+           :emoji-fills-its-cells)
+    (check (null (ltd::cell-color-glyph shown (ltd:make-cell :char #\A))) :letters-are-text)
+    (ltd::close-font shown)))
+
 ;;; Frame
 
 (defun frame-tests ()
@@ -547,7 +562,7 @@
 (defun run-tests ()
   (setf *checks* 0)
   (let ((*requests* nil) (*events* nil))
-    (dolist (test '(scale-tests glyph-tests frame-tests drop-tests wire-tests fractional-tests
+    (dolist (test '(scale-tests glyph-tests emoji-tests frame-tests drop-tests wire-tests fractional-tests
                     decoration-tests drag-machine-tests))
       (funcall test)
       (format t "~&~(~A~) ok~%" test)))
