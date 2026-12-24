@@ -44,7 +44,7 @@ expect() {
 start_server() {
   if [[ $case == x11-* ]]; then
     rm -f "$work/display"
-    Xvfb "$(tests/free-display)" -displayfd 3 -screen 0 1024x768x24 -nolisten tcp 3> "$work/display" 2> "$work/server" &
+    Xvfb "$(tests/free-display)" -displayfd 3 -screen 0 1024x768x24 -nolisten tcp -noreset 3> "$work/display" 2> "$work/server" &
     server=$!
     eventually test -s "$work/display" || fail "Xvfb did not start"
     DISPLAY=:$(cat "$work/display"); export DISPLAY
