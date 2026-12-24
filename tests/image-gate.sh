@@ -178,7 +178,7 @@ backend_checks() {
 own_variables='TERM|COLORTERM|TERMINFO_DIRS|COMTERM_PROGRAM'
 variables() { tr '\n\0' '\001\n' <"$1" | LC_ALL=C grep -avE "^($own_variables|_|SHLVL|PWD|OLDPWD)=" | LC_ALL=C sort; }
 children() {
- local name=$1 locale=$2 program=$3 out kind; shift 3
+ local name=$1 locale=$2 program=$3 out kind value launcher code=0; shift 3
  out=$work/environment-$name; mkdir "$out"
  cat >"$out/record" <<'RECORD'
 #!/usr/bin/env bash
@@ -197,7 +197,7 @@ RECORD
    "$1/record" "$1/shell"; printf "\a\033]9;text\a"
    for ((i = 0; i < 400; i++)); do [[ ! -e $1/finish ]] || exit 0; sleep .05; done' - "$out"
  ) >"$out/log" 2>&1 &
- fixtures+=("$!")
+ launcher=$!; fixtures+=("$launcher")
  wait_until test -s "$out/caller" || fail "environment $name: not started"
  variables "$out/caller" >"$out/expected"
  for kind in shell bell notification; do
@@ -214,6 +214,8 @@ RECORD
  done
  pass "environment $name: the terminal's own variables are there"
  touch "$out/finish"
+ wait "$launcher" || code=$?
+ expect "environment $name: exits 0" test "$code" == 0
  rm "$COMTERM_CONFIG_DIR/init.lisp"
 }
 environment() {
@@ -228,7 +230,7 @@ environment() {
 start_xvfb() {
  local n
  for n in $(seq 200 299); do [[ -e /tmp/.X11-unix/X$n || -e /tmp/.X$n-lock ]] || break; done
- Xvfb ":$n" -screen 0 1000x600x24 >"$work/xvfb.log" 2>&1 & fixtures+=("$!")
+ Xvfb ":$n" -screen 0 1000x600x24 -noreset >"$work/xvfb.log" 2>&1 & fixtures+=("$!")
  wait_until test -S "/tmp/.X11-unix/X$n" || fail 'x11: no server'
  export DISPLAY=:$n
 }
