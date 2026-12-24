@@ -53,8 +53,10 @@ The /density/ is how many framebuffer pixels there are for a logical pixel
 (=font-for-scale=). With an outline font it is the scale: the font is loaded at its
 size times the scale and the framebuffer has the pixels of the buffer. With a bitmap
 font at a whole scale it is 1, and each framebuffer pixel is repeated in the buffer.
-At any other scale the glyphs of a bitmap font are fitted to the scaled cell, each
-pixel having the mean ink of the dots under it, and the density is again the scale.
+At any other scale a bitmap font is replaced by the one of the true size, if its file
+or one beside it has that size, and otherwise its glyphs are stretched to the scaled
+cell, each pixel having the mean ink of the dots under it. The density is again the
+scale. Sizes the user chooses are those of the font before scaling (=base-font=).
 Both renderers draw the same framebuffer, and the GPU presents it directly unless
 pixels have to be repeated.
 
@@ -132,7 +134,7 @@ connection loss, reopen against a restarted compositor and file-descriptor clean
 The screenshot and machine-readable evidence are under
 =.git/autolith-tests/wayland/= by default.
 
-Run =tests/verify.sh wayland-platform [scale] [frame] [drop]= for scales 1 to 2 with
+Run =tests/verify.sh wayland-platform [scale] [frame] [font] [drop]= for scales 1 to 2 with
 both renderers, both kinds of font and both of Sway's renderers, for the title bar under
 a virtual pointer, and for drops from a second client.
 

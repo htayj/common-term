@@ -1,7 +1,7 @@
 ;;;; Output scale, window decorations and drops in real windows on a private headless
 ;;;; Sway. A virtual pointer drives them and a second client is the source of the drags.
 ;;;; Every picture is taken by grim from the compositor. Arguments choose sections of
-;;;; scale, frame, drop; without any all run.
+;;;; scale, frame, font, drop; without any all run.
 (defpackage #:lispterm.wayland-platform.gate
   (:use #:cl) (:export #:run) (:local-nicknames (#:wl #:lispterm.display.wayland)))
 (in-package #:lispterm.wayland-platform.gate)
@@ -241,6 +241,60 @@
                       (ltd:display-columns display) (ltd:display-rows display)))))
      :title "float-scale" :renderer renderer)))
 
+(defun font-change (compositor)
+  "The window keeps its size when its font changes, and returns to its grid."
+  (dolist (scale '(1 3/2 2))
+    (set-output scale)
+    (dolist (font (list nil (outline-font)))
+      (let ((pictures nil))
+        (dolist (renderer '(:cpu :gpu))
+          (call-with-display
+           (lambda (display)
+             (swaymsg "[title=\"float-font\"] move position 100 60")
+             (settle display)
+             (let ((rectangle (window-rectangle "float-font"))
+                   (first-size (ltd:font-size (ltd:base-font display))))
+               (flet ((label (name) (list compositor scale (if font :outline :bitmap) renderer name))
+                      (grid () (list (ltd:display-columns display) (ltd:display-rows display)))
+                      (show () (draw display) (settle display)))
+                 (flet ((check-window (step)
+                          (let* ((metrics (ltd:display-metrics display))
+                                 (repeat (getf metrics :buffer-scale))
+                                 (bar (getf metrics :title-bar-height)))
+                            (check (label (list step :window-keeps-its-size)) rectangle
+                                   (window-rectangle "float-font"))
+                            (check (label (list step :window-is-filled))
+                                   (list (third rectangle) (fourth rectangle))
+                                   (list (getf metrics :committed-width)
+                                         (+ bar (getf metrics :committed-height))))
+                            (check (label (list step :grid-fills-the-surface))
+                                   (list (floor (ltd:display-width display) (getf metrics :cell-width))
+                                         (floor (ltd:display-height display) (getf metrics :cell-height)))
+                                   (grid))
+                            (let ((screen (screen)))
+                              (when (= repeat 1)
+                                (check (label (list step :shown-pixel-for-pixel)) t
+                                       (same-picture-p screen display (ltd::scale-length (first rectangle) scale)
+                                                       (ltd::scale-length (+ bar (second rectangle)) scale))))
+                              (push (third screen) pictures)))))
+                   (check-window :opened)
+                   (check (label :larger) t (and (ltd:change-font-size display :up) t))
+                   (show)
+                   (check (label :size-is-the-next) t
+                          (< first-size (ltd:font-size (ltd:base-font display))))
+                   (check-window :up)
+                   (check (label :first-again) t (and (ltd:change-font-size display :reset) t))
+                   (show)
+                   (check (label :grid-again) '(40 10) (grid))
+                   (check-window :reset)
+                   (ltd:change-font display :font-path (if font nil (outline-font)) :font-size 20)
+                   (show)
+                   (check-window :other-font)))))
+           :title "float-font" :decorations :client :renderer renderer :font-path font))
+        (check (list compositor scale (if font :outline :bitmap) :renderers-agree) t
+               (and (= 8 (length pictures))
+                    (every #'equalp (subseq pictures 0 4) (subseq pictures 4))))))))
+
 (defun frame-section (compositor)
   (dolist (scale '(1 3/2))
     (set-output scale)
@@ -398,11 +452,12 @@
 (defun run (sections)
   (flet ((chosen (name) (or (null sections) (member name sections :test #'string=))))
     (dolist (compositor '("pixman" "gles2"))
-      (when (or (chosen "scale") (chosen "frame"))
+      (when (or (chosen "scale") (chosen "frame") (chosen "font"))
         (call-with-compositor compositor
                               (lambda ()
                                 (when (chosen "scale") (scale-section compositor))
-                                (when (chosen "frame") (frame-section compositor))))))
+                                (when (chosen "frame") (frame-section compositor))
+                                (when (chosen "font") (font-change compositor))))))
     (when (chosen "drop") (call-with-compositor "pixman" #'drop-section)))
   (format t "~&WAYLAND PLATFORM GATE ~:[FAIL ~D of ~D~;PASS ~*~D~]~%" (zerop *failures*) *failures* *checks*)
   (zerop *failures*))

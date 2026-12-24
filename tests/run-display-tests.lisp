@@ -1,7 +1,7 @@
 (load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
 (asdf:load-system "babel")
 (asdf:load-system "lispterm/display-wayland")
-(dolist (n '("package" "cells" "font-otb" "font-freetype" "font-scaled" "font" "dropped" "keysyms" "keys" "protocol" "framebuffer"))
+(dolist (n '("package" "cells" "font-otb" "font-freetype" "font-family" "font-fallback" "font-scaled" "font" "dropped" "keysyms" "keys" "protocol" "framebuffer"))
  (load (merge-pathnames (format nil "../src/display/~a.lisp" n) *load-truename*)))
 (load (merge-pathnames "display-tests.lisp" *load-truename*))
 (load (merge-pathnames "display-rendition-tests.lisp" *load-truename*))

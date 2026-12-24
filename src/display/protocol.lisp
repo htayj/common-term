@@ -29,6 +29,9 @@
   (columns 80) (rows 24) (width 0) (height 0) (open-p nil)
   ;; Kept by backends that are told when the window is minimised.
   (iconified-p nil)
+  ;; The scale of the output, and the framebuffer pixels drawn for a logical pixel.
+  ;; UNSCALED-FONT is the font asked for when FONT is another made for that scale.
+  (scale 1) (density 1) (unscaled-font nil)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
@@ -50,6 +53,13 @@
 (defmethod backend-metrics (backend display)
   (declare (ignore backend display))
   nil)
+
+(defgeneric backend-font-changed (backend display)
+  (:documentation "Take note of a new font and density. Return the width and height the
+framebuffer has with them, in the window as it is."))
+(defmethod backend-font-changed (backend display)
+  (declare (ignore backend))
+  (values (display-width display) (display-height display)))
 
 (defun assert-owner (display)
   (unless (eq (display-owner display) sb-thread:*current-thread*)
@@ -169,30 +179,90 @@
     (assert-owner display))
   (setf (display-framebuffer-storage display) pixels))
 
-(defun load-display-font (display &optional (scale 1))
-  "The font DISPLAY was opened with, SCALE times as large."
-  (destructuring-bind (&key font-path font-size font-faces &allow-other-keys)
-      (display-configuration display)
-    (apply #'load-font font-path
-           (if (= scale 1) font-size
-               (max 1 (scale-length (or font-size (configured-font-size) 16) scale)))
-           font-faces)))
+(defun load-display-font (display path size faces fallbacks system-fallback shown-size)
+  (let ((font (apply #'load-font path size
+                     :fallbacks fallbacks :system-fallback system-fallback
+                     :on-open (lambda (font) (record-loaded-font font (display-title display)))
+                     faces)))
+    (if (or (null shown-size) (eql shown-size (font-size font)))
+        font
+        (unwind-protect (resized-font font shown-size) (close-font font)))))
 
-(defun font-for-scale (display font scale)
-  "The font to draw on an output of SCALE in place of FONT, which is for one of
-scale 1, and how many pixels of the framebuffer it takes for each logical pixel.
-Outlines are drawn at the true size. A bitmap font keeps its dots, which a whole
-SCALE enlarges when the framebuffer is copied, and is fitted to any other."
-  (cond ((= scale 1) (values font 1))
-        ((font-any-size-p font) (values (load-display-font display scale) scale))
-        ((integerp scale) (values font 1))
-        (t (values (fit-font font scale) scale))))
+(defun base-font (display)
+  "The font DISPLAY was given, of which DISPLAY-FONT is the one for the output's scale."
+  (or (display-unscaled-font display) (display-font display)))
+
+(defun show-font (display font shown density)
+  "Draw with SHOWN, which stands for the base font FONT and takes DENSITY framebuffer
+pixels for each logical pixel."
+  (setf (display-font display) shown
+        (display-unscaled-font display) (unless (eq shown font) font)
+        (display-density display) density))
+
+(defun font-suits-window-p (display font &optional (density (display-density display)))
+  "Whether the window of DISPLAY holds a grid of FONT no larger than a grid may be."
+  (let ((change (/ density (display-density display))))
+    (and (<= (floor (* change (display-width display)) (font-width font)) 500)
+         (<= (floor (* change (display-height display)) (font-height font)) 300))))
+
+(defun close-display-fonts (font shown)
+  (unless (eq font shown) (close-font shown))
+  (close-font font))
+
+(defun replace-font (display font)
+  "Draw with FONT from now on, in the window as it is, and free the font before it.
+Return the event of the new grid. On an error the old font stays."
+  (let ((old (base-font display)) (old-shown (display-font display))
+        (old-density (display-density display)) (shown font) (density 1) (done-p nil))
+    (unwind-protect
+         (progn
+           (multiple-value-setq (shown density) (font-for-scale font (display-scale display)))
+           (unless (font-suits-window-p display shown density)
+             (error 'display-error :detail "The font is too small for the window"))
+           (show-font display font shown density)
+           (prog1 (multiple-value-call #'resize-display display
+                    (backend-font-changed (display-backend display) display))
+             (setf done-p t)))
+      (cond (done-p (close-display-fonts old old-shown))
+            (t (show-font display old old-shown old-density)
+               (backend-font-changed (display-backend display) display)
+               (close-display-fonts font shown))))))
+
+(defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback)
+  "Draw with another font, named as OPEN-DISPLAY takes it, as REPLACE-FONT does."
+  (assert-owner display)
+  (let ((font (load-display-font display font-path font-size font-faces fallback-fonts
+                                 system-fallback nil)))
+    (record-loaded-font font (display-title display))
+    (replace-font display font)))
+
+(defun change-font-size (display direction)
+  "Draw the font a size larger with :UP, a size smaller with :DOWN, or as it was opened
+with :RESET. Return the event of the new grid, or NIL when there is no such size or
+the window would hold too many cells of it."
+  (assert-owner display)
+  (let* ((old (base-font display)) (size (next-font-size old direction)))
+    (when size
+      (let ((font (resized-font old size)) (event nil))
+        (unwind-protect
+             (multiple-value-bind (shown density) (font-for-scale font (display-scale display))
+               (unwind-protect
+                    (when (font-suits-window-p display shown density)
+                      (record-loaded-font font (display-title display))
+                      (setf event t))
+                 (unless (eq shown font) (close-font shown))))
+          (unless event (close-font font)))
+        (when event (replace-font display font))))))
 
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term") (decorations :auto)
                           (columns 80) (rows 24) font-path font-size font-faces
+                          fallback-fonts system-fallback shown-font-size
                           (renderer :auto))
-  "FONT-FACES is a plist of the font files for :BOLD, :ITALIC and :BOLD-ITALIC text.
+  "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
+FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
+those of the system come last. A font is a file or a family. With SHOWN-FONT-SIZE
+the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to.
 DECORATIONS says who draws the title bar on Wayland: the compositor or else the
 window (:AUTO), the window (:CLIENT) or nobody (:NONE)."
   (unless (member decorations '(:auto :client :none))
@@ -213,10 +283,14 @@ window (:AUTO), the window (:CLIENT) or nobody (:NONE)."
                                  :title title :columns columns :rows rows
                                  :window-class window-class :decorations decorations
                                  :font-path font-path :font-size font-size
-                                 :font-faces font-faces :renderer renderer))))
+                                 :font-faces font-faces :fallback-fonts fallback-fonts
+                                 :system-fallback system-fallback
+                                 :shown-font-size shown-font-size :renderer renderer))))
     (handler-case
         (progn
-          (setf (display-font display) (load-display-font display))
+          (setf (display-font display)
+                (load-display-font display font-path font-size font-faces fallback-fonts
+                                   system-fallback shown-font-size))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))

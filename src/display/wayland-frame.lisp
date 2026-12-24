@@ -195,7 +195,8 @@ TEXT in FONT, each of whose pixels is REPEAT wide and high, and a close button."
     (unless (zerop inset)
       (list (wayland-state-width state) (wayland-state-height state) inset (frame-margin state)
             (wayland-state-scale state) (wayland-state-density state)
-            (wayland-state-title state) (wayland-state-focused-p state)))))
+            (wayland-state-title state) (wayland-state-focused-p state)
+            (funcall (wayland-state-title-font state))))))
 
 (defun update-frame (state)
   "Bring the frame up to date with the next commit of the terminal's surface, and return

@@ -1,58 +1,52 @@
-;;;; Fonts for outputs whose scale is not one: bitmap fonts fitted to larger cells.
+;;;; Fonts for outputs whose scale is not one.
 
 (in-package #:lispterm.display)
 
-(defstruct (scaled-font (:include font))
-  "SOURCE, a font of fixed dots, with each glyph fitted to the cells of this one."
-  source)
+(defstruct (enlarged-font (:include font))
+  "SOURCE, a bitmap font that comes in no other fitting size, with all it draws
+stretched to the cells of this one. SHOWN-FACES is a plist of its faces, likewise."
+  source (shown-faces nil))
 
 (defun scale-length (length scale)
   "LENGTH, not negative, times SCALE in whole pixels, halves rounded up as the
 Wayland fractional scale protocol has it."
   (floor (+ (* length scale) 1/2)))
 
-(defun axis-shares (dots pixels)
-  "For each of PIXELS spread over DOTS, a list of the dots it covers, each with its
-share. The shares of one pixel add up to DOTS."
-  (coerce (loop for pixel below pixels
-                collect (loop with start = (* pixel dots) with end = (+ start dots)
-                              for dot from (floor start pixels) below (ceiling end pixels)
-                              collect (cons dot (- (min end (* (1+ dot) pixels))
-                                                   (max start (* dot pixels))))))
-          'vector))
+(defun enlarge-font (source scale)
+  "SOURCE, which then belongs to the result, with cells SCALE times as large."
+  (make-enlarged-font
+   :source source :bytes (font-bytes source) :path (font-path source) :index (font-index source)
+   :size (max 1 (scale-length (font-size source) scale))
+   :width (max 1 (scale-length (font-width source) scale))
+   :height (max 1 (scale-length (font-height source) scale))
+   :ascent (scale-length (font-ascent source) scale)))
 
-(defun fitted-glyph (glyph width height new-width new-height)
-  "GLYPH, of WIDTH by HEIGHT dots, as octets of coverage in NEW-WIDTH by NEW-HEIGHT
-pixels: each pixel has the mean ink of the dots under it."
-  (let ((columns (axis-shares width new-width)) (rows (axis-shares height new-height))
-        (whole (* width height))
-        (out (make-array (* new-width new-height) :element-type '(unsigned-byte 8))))
-    (dotimes (y new-height out)
-      (dotimes (x new-width)
-        (setf (aref out (+ x (* y new-width)))
-              (floor (+ (* 2 (loop for (row . tall) in (aref rows y)
-                                   sum (* tall (loop for (column . wide) in (aref columns x)
-                                                     sum (* wide (coverage glyph (+ column (* row width))))))))
-                        whole)
-                     (* 2 whole)))))))
+(defun enlarged-face (font name)
+  (or (getf (enlarged-font-shown-faces font) name)
+      (let ((face (named-face (enlarged-font-source font) name)))
+        (when face
+          (setf (getf (enlarged-font-shown-faces font) name)
+                (make-enlarged-font :source face :size (font-size font)
+                                    :width (font-width font) :height (font-height font)
+                                    :ascent (font-ascent font)))))))
 
-(defun scaled-glyph (font char span)
-  (let ((source (scaled-font-source font)))
-    (fitted-glyph (glyph-bitmap source char span)
-                  (* span (font-width source)) (font-height source)
-                  (* span (font-width font)) (font-height font))))
+(defun enlarged-glyph (font char span)
+  "Each pixel has the mean ink of the dots under it."
+  (let* ((source (enlarged-font-source font))
+         (columns (* span (font-width source))) (rows (font-height source))
+         (width (* span (font-width font))) (height (font-height font)))
+    (resampled (glyph-bitmap source char span) columns rows width height
+               0 0 (/ width columns) (/ height rows))))
 
-(defun fit-font (font scale)
-  "FONT and its faces with cells SCALE times as large."
-  (make-scaled-font
-   :source font :bytes (font-bytes font) :path (font-path font)
-   :width (max 1 (scale-length (font-width font) scale))
-   :height (max 1 (scale-length (font-height font) scale))
-   :ascent (scale-length (font-ascent font) scale)
-   :faces (loop for (name face) on (font-faces font) by #'cddr
-                collect name collect (fit-font face scale))))
-
-(defun font-any-size-p (font)
-  "Whether FONT has outlines, which can be drawn at any size."
-  (and (freetype-font-p font)
-       (logtest +ft-face-scalable+ (face-flags (freetype-font-face font)))))
+(defun font-for-scale (font scale)
+  "The font to draw on an output of SCALE where FONT would be drawn on one of scale 1,
+and how many framebuffer pixels it takes for each logical pixel. Outlines are drawn at
+the true size. A bitmap font keeps its dots at a whole SCALE, by which they are enlarged
+when the framebuffer is copied. At any other its own dots of the true size are used if
+it has them, and its cells are stretched if not."
+  (let ((size (max 1 (scale-length (font-size font) scale))))
+    (cond ((= scale 1) (values font 1))
+          ((font-scalable-p font) (values (resized-font font size) scale))
+          ((integerp scale) (values font 1))
+          ((member size (font-sizes font)) (values (resized-font font size) scale))
+          (t (values (enlarge-font (resized-font font (font-size font)) scale) scale)))))

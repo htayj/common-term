@@ -96,6 +96,22 @@
              (and (equal "/fonts/cb.otb" (getf options :bold-font))
                   (equal "/fonts/i.ttf" (getf options :italic-font))
                   (equal "/fonts/cbi.otb" (getf options :bold-italic-font))))))
+  (let ((lispterm::*configuration* '()))
+    (lispterm:configure :fallback-fonts '("Configured") :system-fallback t)
+    (check :configured-fallback-fonts
+           (let ((options (lispterm::launcher-options nil)))
+             (and (equal '("Configured") (getf options :fallback-fonts))
+                  (getf options :system-fallback))))
+    (check :fallback-font-options-replace-them-in-order
+           (equal '("First One" "/fonts/2.ttf")
+                  (getf (lispterm::launcher-options
+                         (list "--fallback-font" "First One" "--fallback-font" "/fonts/2.ttf"))
+                        :fallback-fonts))))
+  (check :no-fallback-by-default
+         (let ((options (lispterm::launcher-options nil)))
+           (not (or (getf options :fallback-fonts) (getf options :system-fallback)))))
+  (check :system-fallback-option
+         (getf (lispterm::launcher-options (list "--system-fallback")) :system-fallback))
   (check :no-font-option-by-default
          (null (getf (lispterm::launcher-options (list "--no-init")) :font)))
   (let ((directory (uiop:ensure-directory-pathname
