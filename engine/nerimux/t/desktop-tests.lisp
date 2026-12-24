@@ -252,15 +252,14 @@
                                '(:show :report-p :close-report-p :expire))))
         (expect (equal '(:close "ab") (second entries))))))
 
-  (it "a query is answered in the order of other replies, with its own terminator"
+  (it "a query is answered in the order of other replies, and with ST even after BEL"
     (with-screen (s 20 3)
       (feed s (osc "99;i=q1:p=?;"))
       (feed s (csi "5" #\n))
       (feed s (format nil "~C]99;p=?;~C" #\Escape (code-char 7)))
       (expect (equal (list (osc "99;i=q1:p=?;o=always,unfocused,invisible:p=title,body,?:u=0,1,2:w=1")
                            (csi "0" #\n)
-                           (format nil "~C]99;i=0:p=?;o=always,unfocused,invisible:p=title,body,?:u=0,1,2:w=1~C"
-                                   #\Escape (code-char 7)))
+                           (osc "99;i=0:p=?;o=always,unfocused,invisible:p=title,body,?:u=0,1,2:w=1"))
                      (replies s)))
       (setf (lispterm.engine:notification-reports-p s) t)
       (feed s (osc "99;i=q1:p=?;"))
@@ -277,6 +276,32 @@
       (expect (equal (list (osc "99;i=q:p=alive;") (osc "99;i=q:p=alive;a,b")
                            (osc "99;i=a;") (osc "99;i=a:p=close;"))
                      (replies s)))))
+
+  (it "p=alive without a usable identifier is not answered"
+    (with-screen (s 20 3)
+      (dolist (text '("99;p=alive;" "99;i=:p=alive;" "99;i=!:p=alive;"))
+        (feed s (osc "~A" text)))
+      (expect (null (replies s)))
+      (feed s (format nil "~C]99;i=q:p=alive;~C" #\Escape (code-char 7)))
+      (expect (equal (list (osc "99;i=q:p=alive;")) (replies s)))))
+
+  (it "every OSC 99 reply ends with ST and names the identifier asked with"
+    (for-each-seed (seed 500)
+      (with-screen (s 20 3)
+        (setf (lispterm.engine:notification-reports-p s) (zerop (random 2)))
+        (let ((id (one-of nil "" "a" "x-1" "!")) (kind (one-of "?" "alive")))
+          (feed s (format nil "~C]99;~@[i=~A:~]p=~A;~A" #\Escape id kind
+                          (one-of (string (code-char 7)) (esc "\\"))))
+          (let* ((known-p (member id '("a" "x-1") :test #'equal))
+                 (replies (replies s))
+                 (start (esc "]99;i=~A:p=~A;" (if known-p id "0") kind)))
+            (if (or known-p (string= kind "?"))
+                (let ((reply (first replies)))
+                  (expect (= 1 (length replies)))
+                  (expect (eql 0 (search start reply)))
+                  (expect (= (- (length reply) 2) (search (esc "\\") reply)))
+                  (expect (null (find (code-char 7) reply))))
+                (expect (null replies))))))))
 
   (it "allow-notifications off shows and answers nothing"
     (let ((s (make-screen 20 3 :profile (nerimux/terminal:make-profile :default :allow-notifications nil))))

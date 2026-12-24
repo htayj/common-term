@@ -139,9 +139,10 @@
                    (remove partial (screen-partial-notifications screen)))
              (%show-partial-notification screen partial)))))
 
-(defun %report-notification (screen id metadata payload &optional (terminator *string-terminator*))
+(defun %report-notification (screen id metadata payload)
+  "Queue an OSC 99 reply.  As in kitty it ends with ST, whatever ended the request."
   (screen-enqueue-reply screen (format nil "~C]99;i=~A~@[:~A~];~A~A" #\Escape (or id "0")
-                                       metadata payload terminator)))
+                                       metadata payload *string-terminator*)))
 
 (defun report-notification-activated (screen id)
   "Tell the application that the user activated the notification ID."
@@ -157,7 +158,7 @@
     (format nil "~:[~;a=report:c=1:~]o=always,unfocused,invisible:p=title,body,?~:[~;,close,alive~]:u=0,1,2:w=1"
             reports-p reports-p)))
 
-(defun %handle-osc-99 (screen body terminator)
+(defun %handle-osc-99 (screen body)
   (when (%notifications-allowed-p screen)
     (let* ((end (position #\; body))
            (metadata (%notification-metadata (subseq body 0 end)))
@@ -166,11 +167,11 @@
            (kind (or (cdr (assoc #\p metadata)) "title")))
       (flet ((kind-p (name) (string= kind name)))
         (cond ((kind-p "?")
-               (%report-notification screen id "p=?" (%notification-features screen) terminator))
+               (%report-notification screen id "p=?" (%notification-features screen)))
               ((kind-p "alive")
-               (%report-notification screen id "p=alive"
-                                     (format nil "~{~A~^,~}" (screen-live-notifications screen))
-                                     terminator))
+               (when id
+                 (%report-notification screen id "p=alive"
+                                       (format nil "~{~A~^,~}" (screen-live-notifications screen)))))
               ((kind-p "close") (when id (%queue-notification screen (list :close id))))
               ((kind-p "title") (%add-notification-part screen id metadata t payload))
               ;; A part we have no use for, such as an icon, can still be the last.
