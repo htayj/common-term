@@ -3,8 +3,13 @@
 ;;;; checkout and against the engine of a reference commit and compares what the two
 ;;;; print.  Only what both engines export alike is used here.
 ;;;;
-;;;; Each case prints its number, its digest and how many of its steps signalled an
-;;;; error.  The gate lets no case of this checkout signal, and compares the digests
+;;;; A full reset (RIS) returns the reference engine to 80 columns and leaves this
+;;;; one at its width unless it is in 132-column mode.  That difference is meant, and
+;;;; the engine's own tests hold it; here the host gives the screen a size drawn for
+;;;; the step right after every full reset, so that both engines go on at one size.
+;;;;
+;;;; Each case prints its number, its digest, whether a step signalled an error,
+;;;; which ends the case, and how many full resets were followed by such a resize.  The gate lets no case of this checkout signal, and compares the digests
 ;;;; of the cases in which the reference did not.
 ;;;;
 ;;;; The environment gives DIFFERENTIAL_SEED and DIFFERENTIAL_CASES.  With
@@ -550,17 +555,41 @@ parameters no program should send."
 
 ;;; The cases
 
+(defvar *reset-resizes* 0)
+
+(defun reset-end (octets start end)
+  "The index after the first c between START and END that may end a full reset: one
+that follows ESC with nothing but C0 controls between, which the parser carries out
+and reads on.  NIL when there is none."
+  (loop for index from start below end
+        when (and (= (aref octets index) #x63)
+                  (loop for before from (1- index) downto 0
+                        for octet = (aref octets before)
+                        do (cond ((= octet #x1B) (return t))
+                                 ((>= octet #x20) (return nil)))))
+          return (1+ index)))
+
 (defun feed-in-chunks (screen octets)
   (loop with size = (pick '(nil nil nil 1 1 2 3 5000))
+        with columns = (between 1 50)
+        with rows = (between 1 16)
         with start = 0
         while (< start (length octets))
-        do (let ((end (min (length octets)
-                           (+ start (cond (size (if (chance 3) (between 1 9) size))
-                                          ((chance 50) (between 1 9))
-                                          (t (between 1 400)))))))
+        do (let* ((chunk-end (min (length octets)
+                                  (+ start (cond (size (if (chance 3) (between 1 9) size))
+                                                 ((chance 50) (between 1 9))
+                                                 (t (between 1 400))))))
+                  (end (or (reset-end octets start chunk-end) chunk-end))
+                  (resets (ty:screen-reset-generation screen)))
              (when *dump*
-               (format *dump* "fed ~S~%" (coerce (subseq octets start end) 'list)))
+               (format *dump* "fed ~S~%" (coerce (subseq octets start end) 'list))
+               (finish-output *dump*))
              (nerimux/terminal/emulator::screen-process-bytes screen octets :start start :end end)
+             (when (/= resets (ty:screen-reset-generation screen))
+               (incf *reset-resizes*)
+               (when *dump*
+                 (format *dump* "full reset, then ~D columns and ~D rows~%" columns rows))
+               (ac::resize-screen-window screen columns rows))
              (when *dump*
                (note-state screen))
              (setf start end))))
@@ -576,7 +605,7 @@ parameters no program should send."
                       (nerimux/terminal/profile:make-profile :default)))
          (screen (ty:make-screen width height :profile profile))
          (mix (pick *mixes*)))
-    (setf *digest* 0 *signals* 0)
+    (setf *digest* 0 *signals* 0 *reset-resizes* 0)
     (note "case" (list index width height limit))
     (dotimes (step (between 1 8))
       (handler-case
@@ -591,7 +620,10 @@ parameters no program should send."
           (incf *signals*)
           (format *error-output* "case ~D: ~A~%" index
                   (substitute #\Space #\Newline (princ-to-string condition)))
-          (note "error" (type-of condition))))
+          (note "error" (type-of condition))
+          ;; An engine that signalled is in the middle of a sequence with what it had
+          ;; read so far; the case counts as signalled and is not fed further.
+          (return-from run-case *digest*)))
       (note "step" step)
       (note-state screen))
     *digest*))
@@ -603,7 +635,8 @@ parameters no program should send."
     (let ((*dump* (and (eql index dump-case) *standard-output*)))
       (when (or (null dump-case) (eql index dump-case))
         (let ((digest (run-case index)))
-          (unless dump-case (format t "~D ~16,'0X ~D~%" index digest *signals*))))))
+          (unless dump-case (format t "~D ~16,'0X ~D ~D~%" index digest *signals* *reset-resizes*)
+            (finish-output))))))
   (finish-output))
 
 (flet ((setting (name)
