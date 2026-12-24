@@ -194,6 +194,7 @@
 (:file "graphics-tests")
 (:file "graphics-placement-tests")
 (:file "reflow-tests")
+(:file "bidi-tests")
 (:file "graphics-png-tests")
 (:file "graphics-sixel-tests")
 (:file "graphics-inline-tests")
