@@ -27,7 +27,9 @@
   (partial #()) (inbox nil) (leftovers nil) (sent 0)
   (forward-mask 0) (synchronous-mask 0) (focused-p nil)
   (forwarded nil) (in-flight nil) (awaiting-p nil) (keys nil)
-  (text "") (feedback nil) (caret 0) spot sent-spot)
+  ;; TEXT is what the server composes. It is SHOWN-P unless empty or without the focus.
+  ;; RESETS counts the resets not answered yet, before which nothing it draws counts.
+  (text "") (feedback nil) (caret 0) (shown-p nil) (resets 0) spot sent-spot)
 
 (defparameter *xim-atoms*
   (append '("XIM_SERVERS" "_XIM_XCONNECT" "_XIM_PROTOCOL" "_XIM_MOREDATA")
@@ -71,7 +73,7 @@
 (defun xim-forget-server (xim)
   "Return to the state without a server, and use the keys it still had."
   (let ((keys (append (when (xim-in-flight xim) (list (xim-in-flight xim))) (xim-keys xim)))
-        (forwarded (xim-forwarded xim)) (composing-p (string/= "" (xim-text xim))))
+        (forwarded (xim-forwarded xim)))
     (incf (xim-generation xim))
     (setf (xim-phase xim) :waiting (xim-deadline xim) nil (xim-server xim) nil
           (xim-step xim) 0 (xim-im xim) nil (xim-ic xim) nil (xim-style xim) nil
@@ -79,8 +81,8 @@
           (xim-forward-mask xim) 0 (xim-synchronous-mask xim) 0
           (xim-forwarded xim) nil
           (xim-in-flight xim) nil (xim-awaiting-p xim) nil (xim-keys xim) nil
-          (xim-text xim) "" (xim-feedback xim) nil (xim-caret xim) 0 (xim-sent-spot xim) nil)
-    (when composing-p (queue-event (xim-display xim) (make-preedit-event)))
+          (xim-resets xim) 0 (xim-sent-spot xim) nil)
+    (clear-preedit xim)
     (dolist (key keys)
       (use-key xim key)
       (let ((release (cdr (assoc key forwarded)))) (when release (use-key xim release))))))
@@ -107,7 +109,9 @@
                   state (apply function client
                                (lambda (reply)
                                  (when (= generation (xim-generation xim)) (funcall callback reply)))
-                               rest))))
+                               rest)))
+               ;; Most of these are sent while a reply is read, when nothing else sends them off.
+               (xclhb:flush client))
              (try (atoms)
                (if (null atoms)
                    (setf (xim-phase xim) :waiting (xim-deadline xim) nil)
@@ -122,8 +126,7 @@
                                            (connect-xim xim owner))))
                                    (first atoms))
                               (try (rest atoms))))
-                        (first atoms)))
-               (xclhb:flush client)))
+                        (first atoms)))))
       (ask #'xclhb:get-property
            (lambda (reply)
              (try (when (= 32 (xclhb:get-property-reply-format reply))
@@ -131,8 +134,7 @@
                              (coerce (xclhb:get-property-reply-value reply)
                                      '(simple-array (unsigned-byte 8) (*))))
                             'list))))
-           0 (x-state-root state) (named-atom state "XIM_SERVERS") xclhb:+atom--atom+ 0 1024)
-      (xclhb:flush client))))
+           0 (x-state-root state) (named-atom state "XIM_SERVERS") xclhb:+atom--atom+ 0 1024))))
 
 (defun connect-xim (xim owner)
   (let ((state (xim-state xim)))
@@ -342,7 +344,9 @@ without a list of styles is not asked for them."
            (unless (string= text "") (queue-event (xim-display xim) (make-text-event :text text)))
            (when (logbitp 0 flags) (send :sync-reply)))))
       (:preedit-start (when (here-p) (send :preedit-start-reply -1)))
-      (:preedit-draw (when (here-p) (preedit-drawn xim reader)))
+      (:reset-ic-reply
+       (when (here-p) (setf (xim-resets xim) (max 0 (1- (xim-resets xim))))))
+      (:preedit-draw (when (and (here-p) (zerop (xim-resets xim))) (preedit-drawn xim reader)))
       (:preedit-caret
        (when (here-p)
          (let ((position (read-signed reader)))
@@ -363,6 +367,13 @@ without a list of styles is not asked for them."
 
 ;;; Text being composed. The server changes a part of it at a time.
 
+(defun show-preedit (xim)
+  "Say what is being composed now, unless that is nothing and was nothing."
+  (let ((show-p (and (xim-focused-p xim) (string/= "" (xim-text xim)))))
+    (cond (show-p (announce-preedit xim))
+          ((xim-shown-p xim) (queue-event (xim-display xim) (make-preedit-event))))
+    (setf (xim-shown-p xim) show-p)))
+
 (defun announce-preedit (xim)
   (let* ((feedback (xim-feedback xim)) ; 1 is reversed and 4 highlighted
          (marked (lambda (value) (logtest 5 value)))
@@ -372,9 +383,8 @@ without a list of styles is not asked for them."
                                      :start start :end (and end (1+ end))))))
 
 (defun clear-preedit (xim)
-  (let ((composing-p (string/= "" (xim-text xim))))
-    (setf (xim-text xim) "" (xim-feedback xim) nil (xim-caret xim) 0)
-    (when composing-p (announce-preedit xim))))
+  (setf (xim-text xim) "" (xim-feedback xim) nil (xim-caret xim) 0)
+  (show-preedit xim))
 
 (defun preedit-drawn (xim reader)
   (let* ((caret (read-signed reader)) (first (read-signed reader)) (count (read-signed reader))
@@ -394,7 +404,7 @@ without a list of styles is not asked for them."
           (xim-feedback xim) (append (subseq (xim-feedback xim) 0 start) feedback
                                      (subseq (xim-feedback xim) end))
           (xim-caret xim) (max 0 (min caret (length (xim-text xim)))))
-    (announce-preedit xim)))
+    (show-preedit xim)))
 
 (defun move-preedit-caret (xim position direction)
   (let ((length (length (xim-text xim))) (caret (xim-caret xim)))
@@ -402,11 +412,12 @@ without a list of styles is not asked for them."
           (max 0 (min length (case direction
                                (0 (1+ caret)) (1 (1- caret)) (8 0) (9 length) (10 position)
                                (t caret)))))
-    (when (plusp length) (announce-preedit xim))))
+    (show-preedit xim)))
 
 (defun reset-xim (xim)
   (when (eq :ready (xim-phase xim))
     (clear-preedit xim)
+    (incf (xim-resets xim))
     (send-xim xim (xim-context-message :reset-ic (xim-im xim) (xim-ic xim)))))
 
 ;;; The focus and the cursor
@@ -415,7 +426,7 @@ without a list of styles is not asked for them."
   (let ((xim (x-state-xim state)))
     (when xim
       (setf (xim-focused-p xim) focused-p)
-      (unless focused-p (clear-preedit xim))
+      (show-preedit xim)
       (when (eq :ready (xim-phase xim))
         (send-xim xim (xim-context-message (if focused-p :set-ic-focus :unset-ic-focus)
                                            (xim-im xim) (xim-ic xim)))))))
