@@ -21,6 +21,8 @@
   x11-grid
   ;; Pause is independent of whether the triggering read had a suffix.
   geometry-paused-p output-bytes (output-offset 0)
+  ;; The most octets asked of the PTY at once: about what one slice of time feeds.
+  (read-size 16384)
   (lock (sb-thread:make-mutex :name "lispterm screen"))
   (transport-state :open) process-state
   (bytes-received 0) (frames 0) (force-frame t) last-cursor last-title
@@ -272,47 +274,93 @@ window size already updated."
       (when (shiftf (view-preedit (session-view session)) nil)
         (setf (session-input-method-reset-p session) t)))))
 
+(defparameter *read-slice* 1/125
+  "Seconds of a turn of the window owner that go to feeding output before it sees to
+input and the window again.")
+(defparameter *feed-piece* 512
+  "Octets fed between two looks at the clock. A slice ends at most one piece late, and
+some output takes the engine tens of milliseconds for each thousand octets.")
+(defparameter *most-read* 65536
+  "The most octets asked of the PTY at once.")
+(defparameter *least-read* 1024
+  "The fewest octets asked of the PTY at once. A read that brings as many as were asked
+for is followed by another in the same slice: the program writes faster than it is read.")
+(defparameter *read-clock* #'get-internal-real-time)
+
+(defun session-feed-slice (session bytes start deadline)
+  "Feed BYTES from START in pieces until they end, a deferred resize pauses them or
+DEADLINE passes. Return where the next octet is and whether a resize paused them.
+Call under SESSION-LOCK."
+  (let ((screen (session-screen session)) (end (length bytes))
+        (defer-p (not (null (session-x11-grid session)))))
+    (call-with-view-kept (session-view session) screen
+      (lambda ()
+        (loop with next = start
+              do (multiple-value-bind (reached paused-p)
+                     (lispterm.engine:feed screen bytes :start next
+                                                        :end (min end (+ next *feed-piece*))
+                                                        :defer-geometry defer-p)
+                   (setf next reached)
+                   (when (or paused-p (= next end) (>= (funcall *read-clock*) deadline))
+                     (return (values next paused-p)))))))))
+
 (defun session-read-output (session)
-  "Drain input and feed at most one PTY read or its saved suffix."
+  "Drain input, then feed output for one slice of time: the saved suffix of an earlier
+read first, then PTY reads for as long as each is large. Return the bytes first
+fed, or :EOF or NIL when there were none."
   (session-flush-input session)
   (unless (session-queue-responses session) (return-from session-read-output nil))
-  (let* ((pty (session-pty session))
-         (saved (session-output-bytes session))
-         (bytes (unless (session-geometry-paused-p session)
-                  (or saved
-                      (let ((bytes (lispterm.pty:pty-read pty :timeout 0)))
-                        (when (vectorp bytes)
-                          (lispterm.trace:trace-event :pty-read :bytes (length bytes)))
-                        bytes))))
-         (process (lispterm.pty:pty-process pty))
-         (process-state (and process (lispterm.pty:process-poll process))))
-    (sb-thread:with-mutex ((session-lock session))
-      (setf (session-process-state session) process-state)
-      (cond ((eq bytes :eof)
-             (setf (session-transport-state session)
-                   (if process :hangup :waiting-for-slave)))
-            (bytes
-             (setf (session-transport-state session) :open)
-             (unless saved (incf (session-bytes-received session) (length bytes)))
-             (let ((start (session-output-offset session)))
-               (multiple-value-bind (next paused-p)
-                   (call-with-view-kept (session-view session) (session-screen session)
-                     (lambda ()
-                       (lispterm.engine:feed (session-screen session) bytes :start start
-                                             :defer-geometry (not (null (session-x11-grid session))))))
-                 (setf (session-geometry-paused-p session) paused-p
-                       (session-output-bytes session) (and (< next (length bytes)) bytes)
-                       (session-output-offset session) (if (session-output-bytes session) next 0))
-                 (lispterm.trace:trace-event :feed-done :bytes (- next start)
-                   :screen (session-screen session))))
-             (session-observe-geometry session)
-             (session-observe-reset session)
-             (session-take-signals session)
-             (setf (nerimux/terminal:screen-passthrough-queue (session-screen session)) nil
-                   (nerimux/terminal:screen-clipboard-queue (session-screen session)) nil
-                   (nerimux/terminal:screen-notification-queue (session-screen session)) nil))))
-    (session-queue-responses session)
-    bytes))
+  (let ((pty (session-pty session)) (result nil) (fed 0)
+        (deadline (+ (funcall *read-clock*) (* *read-slice* internal-time-units-per-second))))
+    (loop
+      (let* ((saved (session-output-bytes session))
+             (bytes (unless (session-geometry-paused-p session)
+                      (or saved
+                          (let ((bytes (let ((lispterm.pty:*read-size* (session-read-size session)))
+                                         (lispterm.pty:pty-read pty :timeout 0))))
+                            (when (vectorp bytes)
+                              (lispterm.trace:trace-event :pty-read :bytes (length bytes)))
+                            bytes))))
+             (process (lispterm.pty:pty-process pty))
+             (process-state (and process (lispterm.pty:process-poll process))))
+        (sb-thread:with-mutex ((session-lock session))
+          (setf (session-process-state session) process-state)
+          (cond ((eq bytes :eof)
+                 (setf (session-transport-state session)
+                       (if process :hangup :waiting-for-slave)))
+                (bytes
+                 (setf (session-transport-state session) :open)
+                 (unless saved (incf (session-bytes-received session) (length bytes)))
+                 (let ((start (session-output-offset session)))
+                   (multiple-value-bind (next paused-p)
+                       (session-feed-slice session bytes start deadline)
+                     (setf (session-geometry-paused-p session) paused-p
+                           (session-output-bytes session) (and (< next (length bytes)) bytes)
+                           (session-output-offset session) (if (session-output-bytes session) next 0))
+                     (incf fed (- next start))
+                     (lispterm.trace:trace-event :feed-done :bytes (- next start)
+                       :screen (session-screen session))))
+                 (session-observe-geometry session)
+                 (session-observe-reset session)
+                 (session-take-signals session)
+                 (setf (nerimux/terminal:screen-passthrough-queue (session-screen session)) nil
+                       (nerimux/terminal:screen-clipboard-queue (session-screen session)) nil
+                       (nerimux/terminal:screen-notification-queue (session-screen session)) nil))))
+        (unless (vectorp result) (setf result bytes))
+        (let* ((size (session-read-size session))
+               (full-p (and (vectorp bytes) (>= (length bytes) size)))
+               (left-p (and (session-output-bytes session) t))
+               (time-p (< (funcall *read-clock*) deadline)))
+          ;; Ask for no more than a slice feeds, so that what is read but not yet shown
+          ;; stays a matter of milliseconds whatever the speed of the engine.
+          (cond ((and left-p (not (session-geometry-paused-p session)))
+                 (setf (session-read-size session)
+                       (max *least-read* (min fed *most-read*))))
+                ((and full-p time-p)
+                 (setf (session-read-size session) (min *most-read* (* 2 size)))))
+          (unless (and (session-queue-responses session) full-p time-p (not left-p)
+                       (not (session-geometry-paused-p session)))
+            (return result)))))))
 
 
 (defun session-resize (session rows columns &key x11-configure-p)

@@ -61,6 +61,31 @@ compositor has let go of it."
                                 (/= (shm-buffer-generation buffer) (wayland-state-generation state)))
                        (destroy-shm-buffer state buffer) t))
                    (wayland-state-buffers state))))
+(defun copy-pixels (pixels pointer width height scale)
+  "Fill the buffer at POINTER with the WIDTH by HEIGHT PIXELS, each repeated SCALE times
+across and down: the dots of a bitmap font at a whole scale. Otherwise SCALE is 1."
+  (declare (type (simple-array (unsigned-byte 32) (*)) pixels)
+           (type sb-sys:system-area-pointer pointer)
+           (type (integer 0 65535) width height) (type (integer 1 64) scale)
+           (optimize speed))
+  (unless (>= (length pixels) (* width height))
+    (wire-error "framebuffer is smaller than its dimensions" nil))
+  (if (= scale 1)
+      (sb-sys:with-pinned-objects (pixels)
+        (sb-kernel:system-area-ub8-copy (sb-sys:vector-sap pixels) 0 pointer 0
+                                        (* 4 width height)))
+      (let ((row-octets (* 4 width scale)))
+        (dotimes (y height)
+          (let ((source (* y width)) (first (* y scale row-octets)))
+            (dotimes (x width)
+              (let ((pixel (aref pixels (+ source x))))
+                (dotimes (repeat scale)
+                  (setf (sb-sys:sap-ref-32 pointer (+ first (* 4 (+ (* x scale) repeat))))
+                        pixel))))
+            (loop for repeat from 1 below scale
+                  do (sb-kernel:system-area-ub8-copy pointer first pointer
+                                                     (+ first (* repeat row-octets))
+                                                     row-octets)))))))
 (defun protocol-present (state pixels width height)
   "Copy the newest CPU image into an idle SHM buffer. At most two buffers
 per size generation. Busy old buffers survive resize until compositor release."
@@ -90,11 +115,7 @@ per size generation. Busy old buffers survive resize until compositor release."
     (unless (and (= width (framebuffer-length state logical-width))
                  (= height (framebuffer-length state logical-height)))
       (wire-error "framebuffer and surface dimensions differ" nil))
-    ;; Dots of a bitmap font are repeated here at a whole scale. Otherwise SCALE is 1.
-    (dotimes (y bh)
-      (dotimes (x bw)
-        (setf (cffi:mem-aref (shm-buffer-pointer buffer) :uint32 (+ x (* y bw)))
-              (aref pixels (+ (floor x scale) (* (floor y scale) width))))))
+    (copy-pixels pixels (shm-buffer-pointer buffer) width height scale)
     ;; The buffer now holds the framebuffer as it is at this instant.
     (lispterm.trace:trace-event :copy :path :shm :buffer (shm-buffer-id buffer)
       :width bw :height bh :scale scale :store buffer)

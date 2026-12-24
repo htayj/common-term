@@ -152,8 +152,17 @@ without padding is all of it."
       (error 'renderer-unavailable :detail (format nil "GPU interface ~A is unavailable" name)))
     (symbol-function symbol)))
 
+(defvar *gpu-symbols* (make-hash-table :test 'equal :synchronized t)
+  "The symbols GPU-CALL found, by name, for as long as they are those of the GPU package.")
+
 (defun gpu-call (name &rest arguments)
-  (apply (gpu-interface name) arguments))
+  (let ((symbol (gethash name *gpu-symbols*)))
+    (if (and symbol (fboundp symbol)
+             (eq (symbol-package symbol) (find-package "LISPTERM.GPU")))
+        (apply (symbol-function symbol) arguments)
+        (let ((function (gpu-interface name)))
+          (setf (gethash name *gpu-symbols*) (find-symbol name (find-package "LISPTERM.GPU")))
+          (apply function arguments)))))
 
 (defun gpu-unavailable-p (condition)
   "Only initialization unavailability permits auto fallback, never retained resources."

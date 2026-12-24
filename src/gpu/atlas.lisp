@@ -11,8 +11,8 @@
     (error "~A must be an integer in [1, ~D], got ~S" name maximum value))
   value)
 
-(defun snapshot-glyph-key (key)
-  "Validate and detach an EQUAL key from caller-owned mutable data."
+(defun checked-glyph-key (key)
+  "KEY, a proper (grapheme style cell) list, or an error."
   (unless (and (listp key) (eql (list-length key) 3))
     (error "Glyph key must be a proper three-element (grapheme style cell) list"))
   (destructuring-bind (grapheme style cell) key
@@ -20,8 +20,23 @@
       (error "Glyph grapheme must be a character or nonempty string"))
     (unless (member style '(nil t :italic :bold-italic))
       (error "Glyph style must be NIL, T for bold, :ITALIC or :BOLD-ITALIC"))
-    (unless (member cell '(1 2)) (error "Glyph cell must be 1, or 2 for the second of a wide glyph"))
+    (unless (member cell '(1 2)) (error "Glyph cell must be 1, or 2 for the second of a wide glyph")))
+  key)
+
+(defun snapshot-glyph-key (key)
+  "Validate and detach an EQUAL key from caller-owned mutable data."
+  (destructuring-bind (grapheme style cell) (checked-glyph-key key)
     (list (if (stringp grapheme) (copy-seq grapheme) grapheme) style cell)))
+
+(defun same-mask-p (a b)
+  "Whether the masks A and B are EQUALP."
+  (if (and (typep a '(simple-array (unsigned-byte 8) (*)))
+           (typep b '(simple-array (unsigned-byte 8) (*))))
+      (locally (declare (type (simple-array (unsigned-byte 8) (*)) a b) (optimize speed))
+        (and (= (length a) (length b))
+             (loop for index of-type fixnum below (length a)
+                   always (= (aref a index) (aref b index)))))
+      (equalp a b)))
 
 (defstruct atlas-entry key mask (pending-p t))
 (defclass glyph-atlas ()
@@ -117,7 +132,7 @@ ATLAS-CANDIDATE-PROBES counts actual slot reads for per-frame profiling."
     (multiple-value-bind (slot found) (gethash key (atlas-index atlas))
       (when found
         (let ((entry (aref (atlas-entries atlas) slot)))
-          (unless (equalp mask (atlas-entry-mask entry))
+          (unless (same-mask-p mask (atlas-entry-mask entry))
             (error "A glyph key cannot change its mask; use a new key or atlas"))
           (return-from atlas-ensure-glyph
             (values slot (atlas-epoch atlas) (atlas-entry-pending-p entry))))))
@@ -144,28 +159,30 @@ the next free slot. Return NIL with the entries untouched when the glyph needs
 eviction or growth: the caller then runs a full ATLAS-BEGIN-FRAME frame.
 The epoch never moves here. Free slots never reappear, so the free cursor of the
 last full frame stays a valid lower bound."
-  (let ((key (snapshot-glyph-key key)))
-    (checked-mask atlas mask)
-    (multiple-value-bind (slot found) (gethash key (atlas-index atlas))
-      (if found
-          (let ((entry (aref (atlas-entries atlas) slot)))
-            (unless (equalp mask (atlas-entry-mask entry))
-              (error "A glyph key cannot change its mask; use a new key or atlas"))
-            (setf (gethash key (atlas-protected atlas)) t)
-            (values slot (atlas-epoch atlas) (atlas-entry-pending-p entry)))
-          (let ((slot (atlas-next-candidate atlas t)))
-            (when slot
-              (setf (aref (atlas-entries atlas) slot) (make-atlas-entry :key key :mask (copy-seq mask))
-                    (gethash key (atlas-index atlas)) slot
-                    (gethash key (atlas-protected atlas)) t)
-              (values slot (atlas-epoch atlas) t)))))))
+  (checked-glyph-key key)
+  (checked-mask atlas mask)
+  (multiple-value-bind (slot found) (gethash key (atlas-index atlas))
+    (if found
+        (let ((entry (aref (atlas-entries atlas) slot)))
+          (unless (same-mask-p mask (atlas-entry-mask entry))
+            (error "A glyph key cannot change its mask; use a new key or atlas"))
+          ;; The table keeps the entry's own key, detached when the entry was made.
+          (unless (gethash key (atlas-protected atlas))
+            (setf (gethash (atlas-entry-key entry) (atlas-protected atlas)) t))
+          (values slot (atlas-epoch atlas) (atlas-entry-pending-p entry)))
+        (let ((slot (atlas-next-candidate atlas t)) (key (snapshot-glyph-key key)))
+          (when slot
+            (setf (aref (atlas-entries atlas) slot) (make-atlas-entry :key key :mask (copy-seq mask))
+                  (gethash key (atlas-index atlas)) slot
+                  (gethash key (atlas-protected atlas)) t)
+            (values slot (atlas-epoch atlas) t))))))
 
 (defun atlas-reference-valid-p (atlas slot epoch &optional key)
   "Epoch references are conservative: any eviction invalidates every old reference."
   (and (eql epoch (atlas-epoch atlas)) (integerp slot)
        (<= 0 slot) (< slot (atlas-capacity atlas))
        (let ((entry (aref (atlas-entries atlas) slot)))
-         (and entry (or (null key) (equal (snapshot-glyph-key key) (atlas-entry-key entry))) t))))
+         (and entry (or (null key) (equal (checked-glyph-key key) (atlas-entry-key entry))) t))))
 
 (defun atlas-glyph-snapshots (atlas pending-only)
   (loop for entry across (atlas-entries atlas) for slot from 0

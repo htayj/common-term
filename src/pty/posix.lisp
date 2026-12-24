@@ -56,10 +56,24 @@
           do (cond ((plusp rc) (return t)) ((zerop rc) (return nil))
                    ((/= (%errno) sb-posix:eintr) (%fail 'pty-io-error :poll)))
           when (zerop (%remaining deadline)) return nil)))
+(defparameter *read-size* 65536
+  "The most octets one PTY-READ returns. A caller that wants fewer binds it.")
+(defun %read-available (fd buffer size)
+  "Read what FD, which does not block, has now into BUFFER, up to SIZE octets, in as many
+reads as that takes. Return the count, or what the first read returned when it gave
+nothing."
+  (let ((total (%read fd buffer size)))
+    (when (plusp total)
+      (loop while (< total size)
+            do (let ((n (%read fd (cffi:inc-pointer buffer total) (- size total))))
+                 (if (plusp n) (incf total n) (return)))))
+    total))
 (defun pty-read (pty &key (timeout 0.1))
-  (let ((deadline (%deadline timeout)))
+  "The octets PTY has within TIMEOUT seconds, at most *READ-SIZE* of them, :EOF, or NIL
+for none."
+  (let ((deadline (%deadline timeout)) (size (max 1 (min *read-size* 262144))))
     (%ensure-open pty)
-    (cffi:with-foreign-object (buffer :unsigned-char 16384)
+    (cffi:with-foreign-object (buffer :unsigned-char size)
       (loop
         ;; Cancellation is published without waiting for this syscall lock.
         ;; Once requested, no waiting reader can start another poll slice.
@@ -68,12 +82,12 @@
           (when (or (%close-requested-p pty) (not (pty-open-p pty)))
             (return-from pty-read :eof))
           (when (%ready (pty-master-fd pty) 1 (min deadline (%deadline 0.05)))
-            (let ((n (%read (pty-master-fd pty) buffer 16384)))
+            (let ((n (%read-available (pty-master-fd pty) buffer size)))
               (cond ((plusp n)
                      (return-from pty-read
                        (let ((out (make-array n :element-type '(unsigned-byte 8))))
-                         (dotimes (i n out)
-                           (setf (aref out i) (cffi:mem-aref buffer :unsigned-char i))))))
+                         (sb-kernel:copy-ub8-from-system-area buffer 0 out 0 n)
+                         out)))
                     ((or (zerop n) (= (%errno) sb-posix:eio)) (return-from pty-read :eof))
                     ((not (member (%errno) (list sb-posix:eintr sb-posix:eagain)))
                      (%fail 'pty-io-error :read))))))

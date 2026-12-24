@@ -190,10 +190,27 @@ has one: a wide cell is drawn whole, from its first column."
         (setf (aref mask (+ column (* row cell-width)))
               (coverage glyph (+ column (* part cell-width) (* row span cell-width))))))))
 
+(defvar *glyph-parts* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "The coverage of each cell of a glyph, by the glyph: a list of the cell's width and the
+vector of GLYPH-PART for each of its cells, made when first asked for.")
+
+(defun cached-glyph-part (glyph cell-width span part)
+  "GLYPH-PART, kept for as long as GLYPH lives. The octets are shared and not to be changed."
+  (let ((entry (gethash glyph *glyph-parts*)))
+    (unless (and entry (eql (first entry) cell-width) (= (length (second entry)) span))
+      (setf entry (list cell-width (make-array span :initial-element nil))
+            (gethash glyph *glyph-parts*) entry))
+    (or (svref (second entry) part)
+        (setf (svref (second entry) part) (glyph-part glyph cell-width span part)))))
+
+(defun assert-owner-thread (d)
+  "ASSERT-OWNER for what is called for every cell, by a caller that asserted the owner."
+  (unless (eq (display-owner d) sb-thread:*current-thread*) (assert-owner d)))
+
 (defun render-gpu-cell (d row col cell)
   "Give the GPU renderer one record for each column CELL covers: a wide cell is two
 tiles of the atlas side by side."
-  (assert-owner d)
+  (assert-owner-thread d)
   (multiple-value-bind (foreground plain background) (cell-colors d row col cell)
     (declare (ignore plain))
     (multiple-value-bind (glyph name) (cell-bitmap (display-font d) cell)
@@ -212,7 +229,7 @@ tiles of the atlas side by side."
             ;; Only glyph coverage is built on the CPU, never frame composition.
             (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) (+ col part) row
                       :glyph-key (list name (cell-glyph-style cell) (1+ part))
-                      :mask (glyph-part glyph cw span part)
+                      :mask (cached-glyph-part glyph cw span part)
                       :foreground foreground :background background
                       :underline (cell-underline-style cell)
                       :underline-color (cell-underline-color cell)
@@ -236,6 +253,44 @@ tiles of the atlas side by side."
         (render-gpu-cell d row col cell)
         (render-cpu-cell d row col cell))))
 
+(defun paint-plain-cell (fb stride x y width height glyph glyph-width fg bg rule-color
+                         underline rule-x cell-height strike overline cursor-left cursor-top
+                         shown)
+  "Draw WIDTH by HEIGHT pixels of a cell of single size without a picture at X, Y of FB,
+as the general loop of RENDER-CPU-CELL does."
+  (declare (type (simple-array (unsigned-byte 32) (*)) fb)
+           (type (integer 0 65535) stride x y width height glyph-width rule-x cell-height
+                 cursor-left cursor-top)
+           (type (unsigned-byte 32) fg bg rule-color)
+           (optimize speed))
+  (let ((ink-pixel (color-pixel fg)) (blank-pixel (color-pixel bg)))
+    (declare (type (unsigned-byte 32) ink-pixel blank-pixel))
+    (macrolet ((rows (coverage)
+                 `(dotimes (gy height)
+                    (let ((base (+ x (* (+ y gy) stride)))
+                          (glyph-row (* gy glyph-width))
+                          (cursor-row-p (>= gy cursor-top))
+                          (stroke-row-p (or (eql gy strike) (and overline (zerop gy)))))
+                      (declare (type (integer 0 #.most-positive-fixnum) base glyph-row))
+                      (dotimes (gx width)
+                        (let* ((cursor-dot (or (< gx cursor-left) cursor-row-p))
+                               (stroke (and (not cursor-dot) stroke-row-p))
+                               (rule (and underline (not cursor-dot) (not stroke)
+                                          (underline-dot-p underline (+ rule-x gx) gy cell-height)))
+                               (ink (cond ((or cursor-dot stroke rule) 255)
+                                          ((not shown) 0)
+                                          (t ,coverage))))
+                          (declare (type (integer 0 255) ink))
+                          (setf (aref fb (+ base gx))
+                                (cond (rule (color-pixel rule-color))
+                                      ((= ink 255) ink-pixel)
+                                      ((= ink 0) blank-pixel)
+                                      (t (color-pixel (blend-ink fg bg ink)))))))))))
+      (typecase glyph
+        (simple-bit-vector (rows (* 255 (sbit glyph (+ gx glyph-row)))))
+        ((simple-array (unsigned-byte 8) (*)) (rows (aref glyph (+ gx glyph-row))))
+        (t (rows (coverage glyph (+ gx glyph-row))))))))
+
 (defun render-cpu-cell (d row col cell)
   (let* ((f (display-font d)) (cw (font-width f)) (ch (font-height f))
          (sx (cell-x-scale cell)) (size (cell-line-size cell))
@@ -256,6 +311,16 @@ tiles of the atlas side by side."
       (declare (ignore plain))
       (let ((glyph (cell-bitmap f cell)) (rule-color (or (cell-underline-color cell) fg))
             (fb (display-framebuffer d)) (stride (display-width d)))
+        (when (and (null image) (= sx 1) (not double-height)
+                   (typep fb '(simple-array (unsigned-byte 32) (*)))
+                   (<= 0 x right) (<= 0 y (display-height d)))
+          (paint-plain-cell fb stride x y (min glyph-width (- right x))
+                            (min ch (- (display-height d) y)) glyph glyph-width fg bg rule-color
+                            underline (* col cw) ch strike (and overline t) cursor-left cursor-top
+                            (and shown t))
+          (when (< x right)
+            (push (list x y (min glyph-width (- right x)) ch) (display-damage d)))
+          (return-from render-cpu-cell nil))
         (dotimes (dy ch)
           (let ((gy (if double-height
                         (floor (+ dy (if (eq size :double-height-bottom) ch 0)) 2)

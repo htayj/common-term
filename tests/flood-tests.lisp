@@ -1,0 +1,522 @@
+;;;; Output floods: the bounded read slice, frame pacing, and the fast paths of a frame
+;;;; against the plain definitions they replace. Device boundaries are simulated and
+;;;; time is virtual, except where a real PTY is read.
+(defpackage #:lispterm.flood.tests (:use #:cl) (:export #:run))
+(in-package #:lispterm.flood.tests)
+
+(defvar *checks* 0)
+(defvar *seed* 0 "The seed of the generated case being checked, printed when it fails.")
+
+(defun check (name value)
+  (incf *checks*)
+  (unless value (error "Flood check failed: ~S (seed ~D)" name *seed*)))
+
+(defun call-with-functions (bindings thunk)
+  "Call THUNK with the functions named in BINDINGS replaced, and put them back."
+  (let ((saved (mapcar (lambda (binding) (cons (car binding) (symbol-function (car binding))))
+                       bindings)))
+    (unwind-protect
+         (progn
+           (dolist (binding bindings) (setf (symbol-function (car binding)) (cdr binding)))
+           (funcall thunk))
+      (dolist (binding saved) (setf (symbol-function (car binding)) (cdr binding))))))
+
+(defun ignoring (&rest ignored) (declare (ignore ignored)) nil)
+
+(defmacro for-seeds ((state count) &body body)
+  "Run BODY COUNT times, STATE bound to a random state made from *SEED*."
+  `(dotimes (case ,count)
+     (let* ((*seed* (+ 1000 case)) (,state (sb-ext:seed-random-state *seed*)))
+       ,@body)))
+
+(defun pick (state &rest choices)
+  (nth (random (length choices) state) choices))
+
+(defun ms (n) (* n (/ internal-time-units-per-second 1000)))
+
+;;; The fast paths of a frame
+
+(defun reference-image-rows (framebuffer width y count stride octets lsb-first-p masks)
+  "The octets X11 is sent for COUNT rows, each pixel converted by itself."
+  (let ((bytes (make-array (* stride count) :element-type '(unsigned-byte 8) :initial-element 0)))
+    (destructuring-bind (alpha red green blue) masks
+      (dotimes (dy count bytes)
+        (dotimes (x width)
+          (let* ((rgb (aref framebuffer (+ x (* (+ y dy) width))))
+                 (pixel (logior (if (zerop alpha) 0
+                                    (lispterm.display.x11::channel-pixel (ldb (byte 8 24) rgb) alpha))
+                                (lispterm.display.x11::channel-pixel (ldb (byte 8 16) rgb) red)
+                                (lispterm.display.x11::channel-pixel (ldb (byte 8 8) rgb) green)
+                                (lispterm.display.x11::channel-pixel (ldb (byte 8 0) rgb) blue)))
+                 (p (+ (* dy stride) (* x octets))))
+            (dotimes (i octets)
+              (setf (aref bytes (+ p i))
+                    (ldb (byte 8 (* 8 (if lsb-first-p i (- octets i 1)))) pixel)))))))))
+
+(defun x11-packing ()
+  "Rows packed from tables are those converted pixel by pixel, for any visual."
+  (for-seeds (state 400)
+    (let* ((format (pick state '(4 (0 #xff0000 #xff00 #xff)) '(4 (#xff000000 #xff0000 #xff00 #xff))
+                         '(4 (0 #xff #xff00 #xff0000)) '(3 (0 #xff0000 #xff00 #xff))
+                         '(2 (0 #xf800 #x7e0 #x1f)) '(4 (0 #x3ff00000 #xffc00 #x3ff))))
+           (octets (first format)) (masks (second format))
+           (width (1+ (random 9 state))) (height (1+ (random 5 state)))
+           (y (random height state)) (count (- height y))
+           (stride (+ (* octets width) (random 4 state)))
+           (lsb-first-p (zerop (random 2 state)))
+           (framebuffer (make-array (* width height) :element-type '(unsigned-byte 32)))
+           (bytes (make-array (* stride count) :element-type '(unsigned-byte 8) :initial-element 0)))
+      (dotimes (index (length framebuffer))
+        (setf (aref framebuffer index) (random (expt 2 32) state)))
+      (apply #'lispterm.display.x11::pack-image-rows framebuffer bytes width y count stride octets
+             lsb-first-p (mapcar #'lispterm.display.x11::channel-table masks))
+      (check :x11-rows-as-converted-singly
+             (equalp bytes (reference-image-rows framebuffer width y count stride octets
+                                                 lsb-first-p masks)))))
+  (for-seeds (state 300)
+    (let* ((height (1+ (random 40 state)))
+           (rectangles (loop repeat (1+ (random 5 state))
+                             collect (list (random 50 state) (- (random 60 state) 10)
+                                           (random 20 state) (random 30 state)))))
+      (multiple-value-bind (first end) (lispterm.display.x11::damaged-rows rectangles height)
+        (check :damaged-rows-inside-the-window (<= 0 first height))
+        (check :damaged-rows-end-inside-the-window (<= 0 end height))
+        (check :damaged-rows-cover-every-rectangle
+               (loop for (nil y nil rows) in rectangles
+                     always (loop for row from (max 0 y) below (min height (+ y rows))
+                                  always (and (<= first row) (< row end)))))))))
+
+(defun shm-copy ()
+  "The block copy fills the buffer as the copy of single pixels did."
+  (for-seeds (state 300)
+    (let* ((width (1+ (random 12 state))) (height (1+ (random 12 state)))
+           (scale (1+ (random 3 state)))
+           (pixels (make-array (+ (* width height) (random 3 state))
+                               :element-type '(unsigned-byte 32)))
+           (bw (* width scale)) (bh (* height scale)))
+      (dotimes (index (length pixels)) (setf (aref pixels index) (random (expt 2 32) state)))
+      (cffi:with-foreign-object (buffer :uint32 (* bw bh))
+        (dotimes (index (* bw bh)) (setf (cffi:mem-aref buffer :uint32 index) #xdeadbeef))
+        (lispterm.display.wayland::copy-pixels pixels buffer width height scale)
+        (check :shm-buffer-as-copied-singly
+               (loop for y below bh
+                     always (loop for x below bw
+                                  always (= (cffi:mem-aref buffer :uint32 (+ x (* y bw)))
+                                            (aref pixels (+ (floor x scale)
+                                                            (* (floor y scale) width)))))))))))
+
+(defun random-cell (state)
+  (let ((wide-p (zerop (random 12 state))))
+    (ltd:make-cell
+     :char (if wide-p (code-char #x754c)
+               (pick state #\A #\g #\_ #\| #\Space #\@ (code-char #x2500) (code-char #x3bb) #\M #\.))
+     :width (if wide-p 2 1)
+     :fg (and (plusp (random 4 state)) (random #x1000000 state))
+     :bg (and (plusp (random 4 state)) (random #x1000000 state))
+     :bold (zerop (random 4 state)) :italic (zerop (random 6 state))
+     :faint (zerop (random 6 state)) :inverse (zerop (random 5 state))
+     :underline (pick state nil nil nil :single :double :curly :dotted :dashed t)
+     :underline-color (and (zerop (random 3 state)) (random #x1000000 state))
+     :strike (zerop (random 6 state)) :overline (zerop (random 6 state))
+     :conceal (zerop (random 12 state)) :blink (zerop (random 8 state)))))
+
+(defun random-grid (state rows columns)
+  (let ((grid (make-array (list rows columns))))
+    (dotimes (row rows grid)
+      (let ((column 0))
+        (loop while (< column columns)
+              do (let ((cell (random-cell state)))
+                   (when (and (= 2 (ltd:cell-width cell)) (= column (1- columns)))
+                     (setf cell (ltd:make-cell :char #\x)))
+                   (setf (aref grid row column) cell)
+                   (incf column)
+                   (when (= 2 (ltd:cell-width cell))
+                     (setf (aref grid row column)
+                           (let ((half (ltd::copy-cell cell)))
+                             (setf (ltd:cell-char half) #\Space (ltd:cell-width half) 0)
+                             half))
+                     (incf column))))))))
+
+(defun offscreen-display (font width height &key general-p)
+  "A display that draws with the CPU into memory. With GENERAL-P its framebuffer is not a
+simple array, so that every cell takes the general loop."
+  (let ((display (ltd::make-display :font font :owner sb-thread:*current-thread*)))
+    (ltd::resize-display display width height)
+    (when general-p
+      (let ((pixels (ltd::display-framebuffer-storage display)))
+        (setf (ltd::display-framebuffer-storage display)
+              (make-array (length pixels) :element-type '(unsigned-byte 32) :adjustable t
+                                          :initial-contents pixels))))
+    display))
+
+(defun plain-cells (font)
+  "The typed loop for plain cells draws the pixels of the general loop."
+  (for-seeds (state 300)
+    (let* ((rows (1+ (random 3 state))) (columns (+ 2 (random 6 state)))
+           (width (+ (* columns (ltd:font-width font)) (random (ltd:font-width font) state)))
+           (height (+ (* rows (ltd:font-height font)) (random (ltd:font-height font) state)))
+           (fast (offscreen-display font width height))
+           (general (offscreen-display font width height :general-p t)))
+      (dotimes (frame 3)
+        (let ((grid (random-grid state rows columns))
+              (arguments (list :cursor-row (random rows state) :cursor-col (random columns state)
+                               :cursor-visible (plusp (random 3 state))
+                               :cursor-shape (pick state :block :underline :bar)
+                               :cursor-color (and (zerop (random 3 state)) (random #x1000000 state))
+                               :reverse-screen (zerop (random 5 state))
+                               :blink-phase (plusp (random 3 state)))))
+          (apply #'ltd:draw-frame fast grid arguments)
+          (apply #'ltd:draw-frame general grid arguments)
+          (check :plain-cells-as-the-general-loop
+                 (every #'= (ltd::display-framebuffer-storage fast)
+                        (ltd::display-framebuffer-storage general))))))))
+
+;;; Reading a real PTY
+
+(defun pty-reads ()
+  "A read gathers what the PTY has, up to the size asked for, and loses nothing."
+  (let ((pty (lispterm.pty:open-pty :rows 24 :columns 80)) (total 0) (largest 0)
+        (state (sb-ext:seed-random-state 7)) (wanted 400000))
+    (unwind-protect
+         (progn
+           (lispterm.pty:spawn-on-pty
+            pty (list "/bin/sh" "-c"
+                      (format nil "stty raw -echo; head -c ~D /dev/zero | tr '\\0' 'x'" wanted)))
+           (loop with deadline = (+ (get-internal-real-time) (* 60 internal-time-units-per-second))
+                 while (< total wanted)
+                 do (when (> (get-internal-real-time) deadline) (error "PTY read test timed out"))
+                    (let* ((size (pick state 1 100 4096 5000 20000 65536 100000))
+                           (bytes (let ((lispterm.pty:*read-size* size))
+                                    (lispterm.pty:pty-read pty :timeout 1))))
+                      (when (vectorp bytes)
+                        (check :read-within-the-size-asked (<= 1 (length bytes) size))
+                        (check :read-octets-intact (every (lambda (octet) (= octet 120)) bytes))
+                        (setf largest (max largest (length bytes)))
+                        (incf total (length bytes))
+                        ;; Let the program run ahead, so that several reads wait at once.
+                        (when (>= size 20000) (sleep .02)))))
+           (check :every-octet-read-once (= total wanted))
+           (check :one-read-gathers-several (> largest 4096)))
+      (lispterm.pty:close-pty pty :terminate t :timeout 1))))
+
+;;; The slice of time that feeds output
+
+(defun random-output (state length)
+  "LENGTH octets of text with line ends, colours, cursor movement and erasing."
+  (let ((out (make-array length :element-type '(unsigned-byte 8) :fill-pointer 0)))
+    (flet ((add (text) (loop for char across text
+                             while (< (fill-pointer out) length)
+                             do (vector-push (char-code char) out))))
+      (loop while (< (fill-pointer out) length)
+            do (case (random 12 state)
+                 (0 (add (format nil "~C~C" #\Return #\Newline)))
+                 (1 (add (format nil "~C[~D;~DH" #\Escape (1+ (random 6 state)) (1+ (random 20 state)))))
+                 (2 (add (format nil "~C[~Dm" #\Escape (pick state 0 1 4 7 31 42 93 104))))
+                 (3 (add (format nil "~C[~DK" #\Escape (random 3 state))))
+                 (4 (add (format nil "~C[~DJ" #\Escape (random 3 state))))
+                 (5 (add (format nil "~C[38;2;~D;~D;~Dm" #\Escape (random 256 state)
+                                 (random 256 state) (random 256 state))))
+                 (t (add (coerce (loop repeat (1+ (random 30 state))
+                                       collect (code-char (+ 32 (random 95 state))))
+                                 'string))))))
+    (coerce out '(simple-array (unsigned-byte 8) (*)))))
+
+(defun screen-text (screen)
+  (with-output-to-string (out)
+    (dotimes (row (lispterm.engine:rows screen))
+      (dotimes (column (lispterm.engine:columns screen))
+        (write-char (lispterm.engine:cell-character (lispterm.engine:cell-at screen row column))
+                    out)))
+    (format out "~D,~D" (lispterm.engine:cursor-row screen) (lispterm.engine:cursor-column screen))))
+
+(defun make-flood-session (rows columns)
+  (let ((session (lispterm::make-session nil rows columns)))
+    (setf (lispterm::session-pty session) (lispterm.pty::%make-pty :open-p nil))
+    session))
+
+(defun read-slices ()
+  "Fed in slices of time from reads of any size, a stream leaves the screen it leaves fed
+at once; a slice ends on time; and what is asked of the PTY follows what a slice feeds."
+  (for-seeds (state 200)
+    (let* ((output (random-output state (+ 2000 (random 30000 state))))
+           (session (make-flood-session 6 20))
+           (whole (lispterm::make-session nil 6 20))
+           (offset 0) (now 0) (piece-cost (ms (pick state 0 0 1 3 9)))
+           (pieces-in-call 0) (most-pieces 0) (sizes nil)
+           (feed (symbol-function 'lispterm.engine:feed))
+           (lispterm::*read-clock* (lambda () now)))
+      (lispterm.engine:feed (lispterm::session-screen whole) output)
+      (call-with-functions
+       (list (cons 'lispterm.pty:pty-read
+                   (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
+                     (declare (ignore pty timeout))
+                     (push size sizes)
+                     ;; Sometimes the program has written less than is asked for.
+                     (let ((count (min (- (length output) offset)
+                                       (if (zerop (random 4 state)) (1+ (random size state)) size))))
+                       (when (plusp count)
+                         (prog1 (subseq output offset (+ offset count)) (incf offset count))))))
+             (cons 'lispterm.pty:pty-process #'ignoring)
+             (cons 'lispterm.engine:feed
+                   (lambda (&rest arguments)
+                     (incf pieces-in-call) (incf now piece-cost)
+                     (apply feed arguments))))
+       (lambda ()
+         (loop repeat 100000
+               until (and (= offset (length output))
+                          (null (lispterm::session-output-bytes session)))
+               do (setf pieces-in-call 0)
+                  (lispterm::session-read-output session)
+                  (setf most-pieces (max most-pieces pieces-in-call))
+                  ;; A read the slice could not finish is followed by one of what it fed.
+                  (when (lispterm::session-output-bytes session)
+                    (check :reads-follow-the-engine
+                           (<= (lispterm::session-read-size session)
+                               (max lispterm::*least-read*
+                                    (* pieces-in-call lispterm::*feed-piece*))))))))
+      (check :sliced-stream-all-fed
+             (and (= offset (length output)) (null (lispterm::session-output-bytes session))))
+      (check :sliced-stream-leaves-the-same-screen
+             (string= (screen-text (lispterm::session-screen session))
+                      (screen-text (lispterm::session-screen whole))))
+      (check :every-octet-counted-once
+             (= (length output) (lispterm::session-bytes-received session)))
+      (check :reads-within-bounds
+             (every (lambda (size) (<= lispterm::*least-read* size lispterm::*most-read*)) sizes))
+      (when (plusp piece-cost)
+        ;; A slice feeds until its time is over and not one piece longer.
+        (check :slice-ends-on-time
+               (<= most-pieces (ceiling (* lispterm::*read-slice* internal-time-units-per-second)
+                                        piece-cost)))))))
+
+;;; The window owner under a flood
+
+(defstruct flood
+  (now 0) (flooding-p t) (trickle nil) (piece-cost (ms 3)) (frame-cost (ms 5))
+  (dirty nil) (draws nil) (events nil) (written nil) (turn-pieces 0))
+
+(defun call-with-owner (flood thunk)
+  "Call THUNK with a session, a host and a schedule whose PTY, engine, window and clock
+FLOOD stands in for. Feeding a piece and drawing a frame take its virtual time."
+  (let* ((session (make-flood-session 6 20))
+         (host (lispterm::%make-host :session session :display :fake :state :attached))
+         (schedule (lispterm::make-owner-schedule))
+         (clock (lambda () (flood-now flood)))
+         (lispterm::*owner-clock* clock) (lispterm::*read-clock* clock))
+    (call-with-functions
+     (list (cons 'lispterm.pty:pty-read
+                 (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
+                   (declare (ignore pty timeout))
+                   (cond ((flood-flooding-p flood)
+                          (make-array size :element-type '(unsigned-byte 8) :initial-element 120))
+                         ((flood-trickle flood)
+                          (make-array (flood-trickle flood) :element-type '(unsigned-byte 8)
+                                                            :initial-element 120)))))
+           (cons 'lispterm.pty:pty-process #'ignoring)
+           (cons 'lispterm.pty:pty-resize #'ignoring)
+           (cons 'lispterm.pty:pty-write
+                 (lambda (pty bytes &key timeout)
+                   (declare (ignore pty timeout))
+                   (push (cons (flood-now flood) (copy-seq bytes)) (flood-written flood))
+                   (length bytes)))
+           (cons 'lispterm.engine:feed
+                 (lambda (screen octets &key (start 0) (end (length octets)) defer-geometry)
+                   (declare (ignore screen defer-geometry))
+                   (when (< start end)
+                     (incf (flood-turn-pieces flood))
+                     (incf (flood-now flood)
+                           (if (flood-flooding-p flood) (flood-piece-cost flood) 0))
+                     (setf (flood-dirty flood) t))
+                   (values end nil)))
+           (cons 'lispterm::window-geometry-intent #'ignoring)
+           (cons 'lispterm::window-set-cell-metrics #'ignoring)
+           (cons 'lispterm::window-publish-state #'ignoring)
+           (cons 'ltd:poll-events
+                 (lambda (&rest ignored)
+                   (declare (ignore ignored))
+                   (shiftf (flood-events flood) nil)))
+           (cons 'ltd:geometry-tick #'ignoring)
+           (cons 'ltd:geometry-status #'ignoring)
+           (cons 'ltd:display-metrics #'ignoring)
+           (cons 'lispterm::render-session
+                 (lambda (session display &key now)
+                   (declare (ignore display now))
+                   (when (flood-dirty flood)
+                     (push (flood-now flood) (flood-draws flood))
+                     (incf (flood-now flood) (flood-frame-cost flood))
+                     (incf (lispterm::session-frames session))
+                     (setf (flood-dirty flood) nil)))))
+     (lambda () (funcall thunk session host schedule)))))
+
+(defun turn (flood host schedule)
+  "One turn of the owner. An idle turn passes the time it would sleep."
+  (setf (flood-turn-pieces flood) 0)
+  (let ((wait (lispterm::owner-iteration host schedule)))
+    (when (lispterm:host-errors host)
+      (error "The owner recorded ~S (seed ~D)" (lispterm:host-errors host) *seed*))
+    (check :owner-still-attached (eq :attached (lispterm::host-state-value host)))
+    (when (and wait (plusp wait))
+      (incf (flood-now flood) (ceiling (* wait internal-time-units-per-second))))
+    wait))
+
+(defun gaps (times)
+  "The differences between the successive TIMES, given latest first."
+  (loop for (later earlier) on times while earlier collect (- later earlier)))
+
+(defun owner-flood ()
+  (let ((period (/ internal-time-units-per-second 60))
+        (slice (* lispterm::*read-slice* internal-time-units-per-second)))
+    ;; A key pressed in the middle of a flood is written in the turn that polls it, and
+    ;; a turn is no longer than a slice, a piece and a frame.
+    (for-seeds (state 100)
+      (let ((flood (make-flood :piece-cost (ms (pick state 1 3 10 25))
+                               :frame-cost (ms (pick state 1 5 40)))))
+        (call-with-owner flood
+          (lambda (session host schedule)
+            (declare (ignore session))
+            (let ((longest 0))
+              (dotimes (index (+ 20 (random 40 state))) (turn flood host schedule))
+              (dotimes (index 30)
+                (let ((start (flood-now flood)) (key (code-char (+ 97 (mod index 26)))))
+                  (setf (flood-events flood) (list (ltd:make-key-event :key key)))
+                  (check :turn-returns-at-once-under-flood (eql 0 (turn flood host schedule)))
+                  (setf longest (max longest (- (flood-now flood) start)))
+                  (check :key-written-in-its-turn
+                         (equalp (cdr (first (flood-written flood)))
+                                 (lispterm::utf8 (string key))))
+                  (check :turn-feeds-at-least-one-piece (plusp (flood-turn-pieces flood)))
+                  (check :turn-feeds-for-one-slice
+                         (<= (flood-turn-pieces flood)
+                             (ceiling slice (flood-piece-cost flood))))))
+              (check :turn-no-longer-than-slice-piece-and-frame
+                     (<= longest (+ slice (flood-piece-cost flood) (flood-frame-cost flood)))))))))
+    ;; Under a flood there is at most one frame for each frame period, drawing takes a
+    ;; bounded share of the time, and the flood never goes long without a frame.
+    (for-seeds (state 100)
+      (let* ((flood (make-flood :piece-cost (ms (pick state 1 3 10))
+                                :frame-cost (ms (pick state 1 5 20 60 200))))
+             (share lispterm::*flood-frame-share*)
+             (gap (* lispterm::*flood-frame-gap* internal-time-units-per-second)))
+        (call-with-owner flood
+          (lambda (session host schedule)
+            (declare (ignore session))
+            (dotimes (index 600) (turn flood host schedule))
+            (let* ((draws (flood-draws flood)) (gaps (gaps draws))
+                   (cost (flood-frame-cost flood)) (turn-time (+ slice (flood-piece-cost flood))))
+              (check :frames-drawn-under-flood (> (length draws) 2))
+              ;; Deadlines keep their phase, so a late frame may be followed sooner, but
+              ;; any N frames take up N periods of the deadlines.
+              (check :at-most-one-frame-a-period
+                     (let ((times (coerce (reverse draws) 'vector)))
+                       (loop for first from 0 below (length times)
+                             always (loop for last from (1+ first) below (length times)
+                                          always (>= (- (aref times last) (aref times first))
+                                                     (* (- last first 1) period))))))
+              (check :frame-followed-by-its-hold
+                     (every (lambda (between) (>= between (+ cost (min gap (* share cost)))))
+                            gaps))
+              (check :flood-never-long-without-a-frame
+                     (every (lambda (between)
+                              (<= between (+ cost (max period (min gap (* share cost)))
+                                             turn-time period)))
+                            gaps))
+              (when (<= (* share cost) gap)
+                (check :drawing-takes-a-bounded-share
+                       (<= (* (length gaps) cost (1+ share))
+                           (- (first draws) (first (last draws)))))))
+            ;; When the flood stops, what it left is drawn a frame period later at most.
+            (setf (flood-flooding-p flood) nil)
+            (let ((stopped (flood-now flood)) (before (length (flood-draws flood))))
+              (setf (flood-dirty flood) t)
+              (dotimes (index 6) (turn flood host schedule))
+              (check :final-state-drawn (not (flood-dirty flood)))
+              (check :final-state-drawn-once (= (1+ before) (length (flood-draws flood))))
+              (check :final-state-drawn-promptly
+                     (<= (- (first (flood-draws flood)) stopped) (+ period (ms 10)))))))))
+    ;; Output that takes little time to feed is not a flood: its frames keep their pace.
+    (let ((flood (make-flood :flooding-p nil :trickle 100 :frame-cost (ms 5))))
+      (call-with-owner flood
+        (lambda (session host schedule)
+          (declare (ignore session))
+          (dotimes (index 400)
+            (turn flood host schedule)
+            (incf (flood-now flood) (ms 1)))
+          (let ((gaps (gaps (flood-draws flood))))
+            (check :steady-output-draws (> (length gaps) 10))
+            (check :steady-output-keeps-the-frame-rate
+                   (every (lambda (between) (<= (- period (ms 1)) between (+ period (ms 7))))
+                          gaps))))))))
+
+;;; The frame after a flood
+
+(defun final-frame (font)
+  "The frame shown after a flood, most of whose frames were skipped, is the frame a new
+window draws of the same output."
+  (for-seeds (state 150)
+    (let* ((rows 6) (columns 20) (now 0)
+           (output (random-output state (+ 3000 (random 20000 state))))
+           (offset 0) (draws 0)
+           (width (* columns (ltd:font-width font))) (height (* rows (ltd:font-height font)))
+           (display (offscreen-display font width height))
+           (session (make-flood-session rows columns))
+           (host (lispterm::%make-host :session session :display display :state :attached))
+           (schedule (lispterm::make-owner-schedule))
+           (feed (symbol-function 'lispterm.engine:feed))
+           (render (symbol-function 'lispterm::render-session))
+           (piece-cost (ms (pick state 2 6 12)))
+           (clock (lambda () now))
+           (lispterm::*owner-clock* clock) (lispterm::*read-clock* clock))
+      (call-with-functions
+       (list (cons 'lispterm.pty:pty-read
+                   (lambda (pty &key timeout &aux (size lispterm.pty:*read-size*))
+                     (declare (ignore pty timeout))
+                     (let ((count (min size (- (length output) offset))))
+                       (when (plusp count)
+                         (prog1 (subseq output offset (+ offset count)) (incf offset count))))))
+             (cons 'lispterm.pty:pty-process #'ignoring)
+             (cons 'lispterm.pty:pty-resize #'ignoring)
+             (cons 'lispterm.pty:pty-write (lambda (pty bytes &key timeout)
+                                             (declare (ignore pty timeout)) (length bytes)))
+             (cons 'lispterm.engine:feed
+                   (lambda (&rest arguments) (incf now piece-cost) (apply feed arguments)))
+             (cons 'lispterm::window-geometry-intent #'ignoring)
+             (cons 'ltd:present (lambda (display) (setf (ltd::display-damage display) nil)))
+             (cons 'ltd:set-title #'ignoring)
+             (cons 'ltd:set-icon-name #'ignoring)
+             (cons 'lispterm::render-session
+                   (lambda (session display &rest ignored)
+                     (declare (ignore ignored))
+                     (let ((frames (lispterm::session-frames session)))
+                       (funcall render session display :now (/ now internal-time-units-per-second))
+                       (when (/= frames (lispterm::session-frames session))
+                         (incf draws) (incf now (ms 30)))))))
+       (lambda ()
+         (let ((turns 0))
+           (loop repeat 100000
+                 until (and (= offset (length output))
+                            (null (lispterm::session-output-bytes session)))
+                 do (lispterm::owner-iteration host schedule) (incf turns))
+           (dotimes (index 4)
+             (incf now (ms 20))
+             (lispterm::owner-iteration host schedule))
+           (when (lispterm:host-errors host)
+             (error "The owner recorded ~S (seed ~D)" (lispterm:host-errors host) *seed*))
+           (check :flood-skipped-frames (< draws (max 3 (floor turns 2))))
+           (let ((fresh (offscreen-display font width height))
+                 (whole (lispterm::make-session nil rows columns)))
+             (funcall feed (lispterm::session-screen whole) output)
+             (funcall render whole fresh :now (/ now internal-time-units-per-second))
+             (check :final-frame-is-the-frame-from-scratch
+                    (equalp (ltd::display-framebuffer-storage display)
+                            (ltd::display-framebuffer-storage fresh))))))))))
+
+(defun run ()
+  (let ((font (ltd::load-font nil 16)))
+    (x11-packing)
+    (shm-copy)
+    (plain-cells font)
+    (pty-reads)
+    (read-slices)
+    (owner-flood)
+    (final-frame font))
+  (format t "FLOOD PASS: ~D checks~%" *checks*))

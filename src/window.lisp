@@ -410,7 +410,31 @@ Other commands are rejected; the PTY session and renderer are never touched."
 (defparameter *owner-clock* #'get-internal-real-time)
 (defparameter *owner-wait* (lambda (host seconds) (declare (ignore host)) (sleep seconds)))
 
-(defstruct owner-schedule (next-frame 0) (io-backoff 0))
+(defstruct owner-schedule
+  (next-frame 0) (io-backoff 0)
+  ;; While output floods no frame is drawn before FLOOD-HOLD. FED is the time spent
+  ;; feeding output since FRAME-END, when the last frame was done, OCTETS what the
+  ;; session had received by then, and LAST-OUTPUT when output last arrived.
+  (flood-hold 0) (fed 0) (frame-end 0) (octets 0) (last-output 0))
+
+(defparameter *flood-frame-share* 8
+  "While output floods, a frame is followed by this many times the time it took in
+which none is drawn, so that drawing takes a bounded share of the time.")
+(defparameter *flood-frame-gap* 1/4
+  "The longest, in seconds, that a flood of output goes without a frame.")
+
+(defparameter *flood-octets* 65536
+  "Output of this many octets since the last frame is a flood, however little time the
+engine took for it.")
+
+(defun owner-flooded-p (schedule session now)
+  "Whether output arrived within the last frame period, and since the last frame either
+feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
+  (let ((fed (owner-schedule-fed schedule)))
+    (and (< (- now (owner-schedule-last-output schedule)) (/ internal-time-units-per-second 60))
+         (or (and (plusp fed) (>= (* 2 fed) (- now (owner-schedule-frame-end schedule))))
+             (>= (- (session-bytes-received session) (owner-schedule-octets schedule))
+                 *flood-octets*)))))
 
 (defun owner-iteration (host schedule)
   "Bound input draining and output reading; poll independently of draw pacing."
@@ -456,22 +480,36 @@ Other commands are rejected; the PTY session and renderer are never touched."
                        (setf (owner-schedule-io-backoff schedule)
                              (+ now (* 1/10 internal-time-units-per-second))))
                       ((and (vectorp result) (plusp (length result)))
-                       (setf output-p t))))
+                       (setf output-p t)
+                       (let ((end (funcall *owner-clock*)))
+                         (setf (owner-schedule-last-output schedule) end)
+                         (incf (owner-schedule-fed schedule) (- end now))))))
             (error (condition) (input-failure condition)))))
       (session-serve-programs session (lambda (condition)
                                         (host-record-error host :start-program condition)))
       (let ((now (funcall *owner-clock*)))
-        (when (>= now (owner-schedule-next-frame schedule))
+        ;; Output that stops for a frame period is shown. While it floods, frames are
+        ;; skipped until the hold of the last one is over.
+        (when (and (>= now (owner-schedule-next-frame schedule))
+                   (not (and (< now (owner-schedule-flood-hold schedule))
+                             (owner-flooded-p schedule session now))))
           (let ((frames (session-frames session)))
             (handler-case (display-step host :poll-p nil)
               (error (condition) (display-failure condition)))
             (when (/= frames (session-frames session))
               (let* ((period (/ internal-time-units-per-second 60))
-                     (deadline (owner-schedule-next-frame schedule)))
+                     (deadline (owner-schedule-next-frame schedule))
+                     (end (funcall *owner-clock*)))
                 (setf (owner-schedule-next-frame schedule)
                       (if (> (- now deadline) period)
                           (+ now period)
-                          (+ deadline (* period (1+ (floor (- now deadline) period)))))))))))
+                          (+ deadline (* period (1+ (floor (- now deadline) period)))))
+                      (owner-schedule-frame-end schedule) end
+                      (owner-schedule-fed schedule) 0
+                      (owner-schedule-octets schedule) (session-bytes-received session)
+                      (owner-schedule-flood-hold schedule)
+                      (+ end (min (* *flood-frame-gap* internal-time-units-per-second)
+                                  (* *flood-frame-share* (- end now))))))))))
     ;; A budget-limited writable FIFO gets another fair turn immediately. A zero
     ;; write must wait, rather than spin on non-writable PTY input. Pending output
     ;; still gets its normal bounded read on each turn.
