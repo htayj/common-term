@@ -56,6 +56,7 @@
 (defun %shift-cursor-lines (screen count)
   (when (cursor-in-margins-p screen)
     (%scroll-rows screen (screen-cursor-y screen) (screen-scroll-bottom screen) count)
+    (shift-wrapped-lines screen (screen-cursor-y screen) (screen-scroll-bottom screen) count)
     (cursor-cr screen)))
 
 (defun insert-lines (screen n)

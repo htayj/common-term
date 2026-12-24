@@ -30,6 +30,19 @@
 (defconstant +attr2-overline+
   #b00000010)
 
+(defconstant +attr2-curly-underline+
+  #b00000100)
+
+(defconstant +attr2-dotted-underline+
+  #b00001000)
+
+(defconstant +attr2-dashed-underline+
+  #b00010000)
+
+(defconstant +attr2-underline-styles+
+  #b00011101
+  "Every underline bit of ATTRS2.  The single underline is +ATTR-UNDERLINE+.")
+
 (defconstant +mark-occupied+
   #b00000001
   "A character was written here.  DEC calls a position without one unoccupied:
@@ -42,6 +55,11 @@
 (defconstant +mark-guarded+
   #b00000100
   "Written between SPA and EPA; the ordinary erases spare it too.")
+
+(defconstant +mark-wrap-padding+
+  #b00001000
+  "Left empty at the end of a line because the wide character that came next did
+   not fit there.  It is no part of the text.")
 
 (defconstant +true-color-flag+
   #x1000000

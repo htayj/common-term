@@ -170,11 +170,18 @@ A zero write ends this attempt immediately; a positive partial write may retry."
   (let ((screen (session-screen session)))
     (and (= rows (lispterm.engine:rows screen)) (= columns (lispterm.engine:columns screen)))))
 
+(defun session-resize-screen (session rows columns)
+  "Resize the engine's grid. A paused feed waits for a size the application chose."
+  (let* ((screen (session-screen session))
+         (move (lispterm.engine:resize screen rows columns
+                                       :window-p (not (session-geometry-paused-p session)))))
+    (when move (move-view (session-view session) screen move))))
+
 (defun session-restore-x11-grid (session)
   "Adopt the last grid published by a successful configure. Call under SESSION-LOCK."
   (let ((grid (session-x11-grid session)))
     (when (and grid (not (session-screen-size-p session (car grid) (cdr grid))))
-      (lispterm.engine:resize (session-screen session) (car grid) (cdr grid))
+      (session-resize-screen session (car grid) (cdr grid))
       (setf (session-force-frame session) t))))
 (defun winsize-pixels (cells cell-pixels)
   ;; Zero means unknown, including an axis not representable by struct winsize.
@@ -282,7 +289,7 @@ window size already updated."
            (session-restore-x11-grid session))
           ((not (session-x11-grid session))
            (session-update-winsize session rows columns)
-           (lispterm.engine:resize (session-screen session) rows columns)))
+           (session-resize-screen session rows columns)))
     (session-report-size session)
     (setf (session-force-frame session) t)))
 
@@ -387,7 +394,8 @@ window keeps every key but the modifiers, though most do nothing."
         (profile (lispterm.engine:profile (session-screen session))))
     (or (and selecting-p (selection-mode-command event))
         (action-command
-         (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)))
+         (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)
+                     (lispterm.engine:profile-setting profile :default-keys)))
         (and selecting-p (not (ltd:key-modifier (ltd:key-event-key event)))
              '(nil identity)))))
 

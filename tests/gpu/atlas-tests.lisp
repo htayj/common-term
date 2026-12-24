@@ -67,6 +67,11 @@
     (let ((cycle (list "cycle" nil 1)))
       (setf (cdddr cycle) cycle)
       (atlas-test-rejects (lambda () (lispterm.gpu:atlas-begin-frame atlas (list cycle)))))
+    (dolist (key '(("x" :italic 1) ("x" :bold-italic 2) ("x" t 2)))
+      (check (lispterm.gpu:atlas-begin-frame (lispterm.gpu:make-atlas :tile-width 2 :tile-height 2
+                                                                      :capacity 1 :max-capacity 4)
+                                             (list key))
+             "A glyph key of every style and cell is accepted"))
     (dolist (key '(nil ("" nil 1) ("x" :yes 1) ("x" nil 3) (42 nil 1)))
       (atlas-test-rejects (lambda () (lispterm.gpu:atlas-begin-frame atlas (list key)))))
     (dolist (args '((:tile-width 0 :tile-height 1 :capacity 1 :max-capacity 1)
@@ -145,6 +150,17 @@
                     (loop for offset from 160 below 192 by 4 collect (atlas-test-u32 octets offset)))
              "32-byte little-endian packed record")
       (check (equal '(#x56 #x34 #x12 0) (coerce (subseq octets 176 180) 'list)) "Byte order"))
+    (lispterm.gpu:instance-buffer-write buffer 2 1 :slot 11 :foreground #x123456
+                                      :background #xabcdef :underline :dotted :strike t
+                                      :overline t :underline-color #x0a0b0c :cursor :bar)
+    (let ((octets (lispterm.gpu:instance-buffer-octets buffer)))
+      (check (equal (list 2 1 11 (+ 2 16 32 64 (* 3 128) 1024) #x123456 #xabcdef
+                          (+ 1 (ash #x0a0b0c 8)) 0)
+                    (loop for offset from 160 below 192 by 4 collect (atlas-test-u32 octets offset)))
+             "Lines, underline kind and colour packed"))
+    (lispterm.gpu:instance-buffer-write buffer 2 1 :slot 11 :foreground #x123456
+                                      :background #xabcdef :span 2 :bold t :underline t :hidden t
+                                      :line-size :double-height-bottom)
     (check (equal '((160 192)) (lispterm.gpu:instance-buffer-dirty-ranges buffer)) "Exact dirty range")
     (check (equal '(1) (lispterm.gpu:instance-buffer-dirty-rows buffer)) "Dirty rows")
     (lispterm.gpu:instance-buffer-clear-dirty buffer)
@@ -160,7 +176,9 @@
     (lispterm.gpu:instance-buffer-clear-dirty buffer)
     (dolist (args '((-1 0) (3 0) (0 2) (0 0 :slot 12) (0 0 :slot -1)
                     (0 0 :foreground #x1000000) (0 0 :background -1)
-                    (0 0 :span 0) (0 0 :hidden :yes) (0 0 :line-size :bogus)))
+                    (0 0 :span 0) (0 0 :hidden :yes) (0 0 :line-size :bogus)
+                    (0 0 :underline :wavy) (0 0 :strike 1) (0 0 :overline :yes)
+                    (0 0 :underline-color #x1000000) (0 0 :underline-color -1)))
       (atlas-test-rejects (lambda () (apply #'lispterm.gpu:instance-buffer-write buffer args))))
     (check (null (lispterm.gpu:instance-buffer-dirty-ranges buffer)) "Invalid writes are atomic"))
   (dolist (args '((:columns 0 :rows 1) (:columns 1 :rows -1)

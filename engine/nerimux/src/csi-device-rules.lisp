@@ -61,7 +61,7 @@
                      ((and (null intermed) (eql private #\?) (char= final #\n) (= p1 26))
                       (enqueue-keyboard-language-reply screen))
                      ((and (null intermed) (eql private #\?) (char= final #\S) (rest params))
-                      (enqueue-graphics-attribute-reply screen p1 p2))
+                      (enqueue-graphics-attribute-reply screen p1 p2 (or (third params) 0)))
                      ((and (null private) (eql intermed #\$) (char= final #\w))
                       (when (sequence-honoured-p screen :decrqpsr)
                         (enqueue-presentation-state-reply screen p1)))

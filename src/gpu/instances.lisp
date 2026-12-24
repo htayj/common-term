@@ -6,9 +6,17 @@
 (defconstant +instance-hidden+ 4)
 (defconstant +instance-underline-cursor+ 8)
 (defconstant +instance-bar-cursor+ 16)
+(defconstant +instance-strike+ 32)
+(defconstant +instance-overline+ 64)
+(defconstant +instance-underline-style-shift+ 7)
+(defconstant +instance-underline-color+ 1024)
+
+(defparameter *instance-underline-styles* '(:single :double :curly :dotted :dashed)
+  "The kinds of underline, in the order of their codes in a record's flags.")
 
 (defparameter *instance-cell-keys*
-  '(:foreground :background :bold :underline :hidden :span :line-size :cursor)
+  '(:foreground :background :bold :underline :hidden :span :line-size :cursor
+    :strike :overline :underline-color)
   "What a record takes from a retained cell, besides its position and glyph slot.")
 
 (defclass cell-instance-buffer ()
@@ -49,24 +57,35 @@ SLOT-LIMIT is exclusive. OCTETS is borrowed read-only storage for GPU upload."
 
 (defun instance-record-fields (columns rows slot-limit column row
                                &key (slot 0) (foreground 0) (background 0)
-                                 bold underline hidden (span 1) (line-size :single) cursor)
+                                 bold underline hidden (span 1) (line-size :single) cursor
+                                 strike overline underline-color)
   "Validate one complete record and return its eight uint32 fields in wire order:
-column,row,slot,flags,fg,bg,span,line-code. SLOT-LIMIT is exclusive."
+column,row,slot,flags,fg,bg,span,line-code. SLOT-LIMIT is exclusive. UNDERLINE is
+NIL, T or one of *INSTANCE-UNDERLINE-STYLES*, whose code is three bits of the
+flags. UNDERLINE-COLOR, when given, is the 24 bits above the span."
   (instance-unsigned column (1- columns) :column)
   (instance-unsigned row (1- rows) :row)
   (instance-unsigned slot (1- slot-limit) :slot)
   (instance-unsigned foreground #xffffff :foreground)
   (instance-unsigned background #xffffff :background)
-  (unless (every (lambda (v) (member v '(nil t))) (list bold underline hidden))
+  (unless (every (lambda (v) (member v '(nil t))) (list bold hidden strike overline))
     (error "Instance flags must be boolean"))
+  (unless (or (member underline '(nil t)) (member underline *instance-underline-styles*))
+    (error "Invalid instance underline: ~S" underline))
+  (when underline-color (instance-unsigned underline-color #xffffff :underline-color))
   (unless (member span '(1 2)) (error "Instance span must be 1 or 2"))
   (unless (member cursor '(nil :underline :bar)) (error "Invalid instance cursor: ~S" cursor))
   (list column row slot
         (logior (if bold +instance-bold+ 0) (if underline +instance-underline+ 0)
                 (if hidden +instance-hidden+ 0)
                 (ecase cursor ((nil) 0) (:underline +instance-underline-cursor+)
-                  (:bar +instance-bar-cursor+)))
-        foreground background span (instance-line-size-code line-size)))
+                  (:bar +instance-bar-cursor+))
+                (if strike +instance-strike+ 0) (if overline +instance-overline+ 0)
+                (ash (or (position underline *instance-underline-styles*) 0)
+                     +instance-underline-style-shift+)
+                (if underline-color +instance-underline-color+ 0))
+        foreground background (logior span (ash (or underline-color 0) 8))
+        (instance-line-size-code line-size)))
 
 (defun instance-store-record (octets offset fields)
   "Store FIELDS as little-endian uint32s at OFFSET when the bytes differ.
@@ -90,10 +109,11 @@ OFFSET. FIELDS are the INSTANCE-BUFFER-WRITE keywords. Return true when OCTETS c
 
 (defgeneric instance-buffer-write (buffer column row &key slot foreground background
                                                         bold underline hidden span line-size
-                                                        cursor))
+                                                        cursor strike overline underline-color))
 (defmethod instance-buffer-write ((buffer cell-instance-buffer) column row
                                  &key (slot 0) (foreground 0) (background 0)
-                                   bold underline hidden (span 1) (line-size :single) cursor)
+                                   bold underline hidden (span 1) (line-size :single) cursor
+                                   strike overline underline-color)
   "Validate the complete record before mutation; dirty only changed records.
 Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
   (let* ((fields (instance-record-fields
@@ -101,7 +121,8 @@ Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
                   (instance-buffer-slot-limit buffer) column row
                   :slot slot :foreground foreground :background background
                   :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                  :cursor cursor))
+                  :cursor cursor :strike strike :overline overline
+                  :underline-color underline-color))
          (index (+ column (* row (instance-buffer-columns buffer)))))
     (when (instance-store-record (instance-buffer-octets buffer) (* index +instance-stride+) fields)
       (setf (sbit (instance-buffer-dirty buffer) index) 1)
@@ -132,6 +153,8 @@ Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
 
 (export '(+instance-stride+ +instance-bold+ +instance-underline+ +instance-hidden+
           +instance-underline-cursor+ +instance-bar-cursor+
+          +instance-strike+ +instance-overline+ +instance-underline-style-shift+
+          +instance-underline-color+
           instance-buffer-columns instance-buffer-rows instance-buffer-slot-limit
           instance-buffer-dirty-ranges instance-buffer-dirty-rows instance-buffer-clear-dirty
           instance-line-size-code))

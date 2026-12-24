@@ -29,9 +29,9 @@
   "Push XTVERSION reply (DCS>|nerimux VERSION ST) onto SCREEN's response queue."))
 
 (defparameter *device-extensions*
-  '((1) (6 :decsca) (7 :decdld) (8 :decudk) (9) (21 :declrmm) (22) (28 :rectangles))
+  '((1) (4) (6 :decsca) (7 :decdld) (8 :decudk) (9) (21 :declrmm) (22) (28 :rectangles))
   "The DA1 extensions we implement, each with the level gate that says from which
-   level on: 132 columns, selective erase, soft character sets, user-defined keys,
+   level on: 132 columns, Sixel graphics, selective erase, soft character sets, user-defined keys,
    national replacement sets, horizontal scrolling, ANSI colour and rectangular
    editing.  Applications use an extension once it is listed, so list only what
    works.")
@@ -48,7 +48,10 @@
          (cons (level-decscl-parameter level)
                (loop for (extension gate) in *device-extensions*
                      when (and (or (null gate) (<= (sequence-minimum-level gate) level))
-                               (or (/= extension 22) (profile-advertise-color profile)))
+                               (case extension
+                                 (4 (profile-sixel-graphics profile))
+                                 (22 (profile-advertise-color profile))
+                                 (t t)))
                        collect extension))))))
 
 (defun secondary-device-attributes (profile)
@@ -117,15 +120,12 @@
                           (multiple-value-call #'%pen-to-sgr-params
                             (area-common-rendition screen rectangle)))))
 
-(defun enqueue-graphics-attribute-reply (screen item action)
-  "XTSMGRAPHICS, CSI ? ITEM ; ACTION ; value S.  Colour registers (1), Sixel (2) and
-   ReGIS (3) geometry are known items, but there are no graphics: every valid
-   request answers status 3, failure.  1 is a bad ITEM and 2 a bad ACTION."
+(defun enqueue-graphics-attribute-reply (screen item action value)
+  "XTSMGRAPHICS, CSI ? ITEM ; ACTION ; VALUE S, answered with CSI ? ITEM ; status S and
+   on success the values after the status."
   (%enqueue-reply screen
-                  (format nil "~C[?~D;~DS" #\Escape item
-                          (cond ((not (<= 1 item 3)) 1)
-                                ((not (<= 1 action 4)) 2)
-                                (t 3)))))
+                  (format nil "~C[?~D~{;~D~}S" #\Escape item
+                          (graphics-attribute screen item action value))))
 
 (defun enqueue-displayed-extent-reply (screen)
   "DECRPDE, CSI lines ; columns ; 1 ; 1 ; 1 \" w: the whole of page 1 is shown."

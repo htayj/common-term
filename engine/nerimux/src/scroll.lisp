@@ -74,6 +74,14 @@
             do (repair-row screen row)))
     (setf (screen-dirty-p screen) t)))
 
+(defun shift-wrapped-lines (screen top bottom count)
+  "Make the wrap flags follow what %SCROLL-ROWS moved.  Rows moved in part, between
+   side margins, no longer continue one another."
+  (if (full-width-margins-p screen)
+      (%shift-line-wrapped screen top bottom count)
+      (loop for row from top to bottom do (%clear-line-wrapped screen row)))
+  (%end-line-above screen top))
+
 (defconstant +max-scrollback-lines+
   (nerimux/terminal/profile:profile-setting-default :scrollback-lines)
   "Scrollback cap, in rows, unless the profile sets another.")
@@ -135,6 +143,8 @@
       (%push-row-to-scrollback screen top))
     (%scroll-rows screen top bottom 1)
     (%shift-line-wrapped-up screen top bottom)
+    (when (and (full-width-margins-p screen) (or (plusp top) (screen-alt-cells screen)))
+      (%end-line-above screen top))
     (clamp-row-cursor screen)))
 
 (defun clear-scrollback (screen)
@@ -185,7 +195,7 @@
   (let ((top    (screen-scroll-top    screen))
         (bottom (screen-scroll-bottom screen)))
     (%scroll-rows screen top bottom -1)
-    (%clear-all-line-wrapped screen)
+    (shift-wrapped-lines screen top bottom -1)
     (clamp-row-cursor screen)))
 
 (defun decstbm (screen top bottom)

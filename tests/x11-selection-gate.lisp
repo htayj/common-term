@@ -281,6 +281,29 @@
   (check-input :nor-any-bytes "")
   (output (esc "[?1049l")))
 
+(defun resize-window (columns)
+  (xdotool "windowsize" *window* (* 8 columns) 384)
+  (check (list :window-columns columns) t
+         (and (wait-until (lambda ()
+                            (= columns (lispterm.engine:columns
+                                        (lispterm::session-screen (lispterm::host-session *host*))))))
+              t)))
+
+(defun wrapping-in-a-narrower-window ()
+  (let ((line (format nil "~{word~D~^ ~}" (loop for number from 10 to 19 collect number))))
+    (output (esc "[2J") (esc "[H") line (format nil "~c~c" #\Return #\Newline) "漢字 next")
+    (let ((wide (picture :before-resizing)))
+      (resize-window 30)
+      (clicks 3 2 4)
+      (middle-click 5 1)
+      (check-input :wrapped-line (format nil "~A~%" line))
+      (clicks 2 4 7)
+      (middle-click 5 1)
+      (check-input :moved-down "next")
+      (clicks 1 10 1)
+      (resize-window 80)
+      (check :same-picture-again '() (changed-cells wide (picture :resized-back))))))
+
 (defun run (renderer)
   (let ((*pictures* nil))
     (format t "~&(:renderer ~S)~%" renderer)
@@ -293,6 +316,7 @@
            (rectangle-and-keyboard-selections)
            (other-clients)
            (tracking-and-alternate-screen)
+           (wrapping-in-a-narrower-window)
            (check :host-errors nil (lispterm:host-errors *host*)))
       (stop-host))
     *pictures*))

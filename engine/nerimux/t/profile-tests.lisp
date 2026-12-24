@@ -13,6 +13,7 @@
                      (:disallowed-window-ops (20 21)) (:decscusr-default-report 1)
                      (:erase-display-saves-screen nil) (:scrollback-keys t)
                      (:scroll-on-key t) (:scroll-on-output t)
+                     (:reflow-on-resize t)
                      (:cursor-blink t) (:decrqss-valid-flag 1) (:advertise-color t)))
         (destructuring-bind (setting expected) row
           (expect (equal expected (nerimux/terminal:profile-setting profile setting)))))
@@ -151,14 +152,14 @@
     (expect (equal '(1 4 5 7 10 11 13 14 15 16 17 18 19 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
-    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
-                     1045 1047 1048 1049 2004 2026 2027 2048)
+    (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+                     1045 1047 1048 1049 2004 2026 2027 2048 8452)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 
   (it "DECRQM reports each settable mode as it is set and reset"
-    (dolist (number '(1 5 6 7 25 42 45 47 66 67 69 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
-                      1045 1047 1049 2004 2026 2048))
+    (dolist (number '(1 5 6 7 25 42 45 47 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1015 1016
+                      1045 1047 1049 2004 2026 2048 8452))
       (with-screen (s 20 5)
         (feed s (esc "[?~Dh" number))
         (replies s)
@@ -236,7 +237,7 @@
 (describe "terminal-suite/profile-replies"
 
   (it "device attributes identify the terminal-id"
-    (dolist (row '((:default "[?64;1;6;7;8;9;21;22;28c" "[>41;10;0c")
+    (dolist (row '((:default "[?64;1;4;6;7;8;9;21;22;28c" "[>41;10;0c")
                    (:xterm "[?64;1;6;7;8;9;21;22;28c" "[>41;10;0c")
                    (:vt100 "[?1;2c" "[>0;10;0c")
                    (:vt102 "[?6c" "[>0;10;0c")
@@ -256,7 +257,7 @@
 
   (it "8-bit C1 transmission replaces the introducer and the string terminator"
     (let ((screen (profile-screen :default :c1-transmission :8bit)))
-      (expect (equal (list (format nil "~C?64;1;6;7;8;9;21;22;28c" (code-char #x9B)))
+      (expect (equal (list (format nil "~C?64;1;4;6;7;8;9;21;22;28c" (code-char #x9B)))
                      (reply-to screen (esc "[c"))))
       (expect (equal (list (format nil "~C1$r1;5r~C" (code-char #x90) (code-char #x9C)))
                      (reply-to screen (esc "P$qr~C\\" #\Escape))))
@@ -407,9 +408,9 @@
       (expect (equal (list (esc "[6;1R")) (reply-to s (esc "[6n"))))
       (expect (null (reply-to s (esc "[?7$p"))))
       (expect (null (reply-to s (esc "[4$p"))))
-      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;4;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (feed s (esc "[63;1\"p"))
-      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;4;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (expect (equal (list (esc "[4;2$y")) (reply-to s (esc "[4$p"))))))
 
   (it "DECSTR turns autowrap off, or leaves it on as xterm does"
@@ -454,7 +455,7 @@
     (let ((s (profile-screen :default)))
       (feed s (esc "[2,q"))
       (feed s (esc "[10,q"))
-      (expect (equal (list (esc "[?64;1;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
+      (expect (equal (list (esc "[?64;1;4;6;7;8;9;21;22;28c")) (reply-to s (esc "[c"))))
       (feed s (esc "[64;1\"p"))
       (expect (= 4 (nerimux/terminal:screen-operating-level s)))))
 

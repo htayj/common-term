@@ -29,7 +29,9 @@ Backends own transport, window handles and input translation.
   :columns :rows :width :height :cell-width :cell-height :backend.
 
 * Cell and event values
-make-cell &key char width fg bg bold inverse underline combining glyph. Combining
+make-cell &key char width fg bg bold inverse underline combining glyph italic faint
+strike overline conceal underline-color. Underline is NIL, :single (or T), :double,
+:curly, :dotted or :dashed, in underline-color or else the colour of the text. Combining
 lists the characters that joined char in one cluster. They are struck over it as
 far as the font has them. Glyph is a bit array of rows and columns, the dots of a
 whole cell, drawn scaled in place of char. Width is 2 on a wide

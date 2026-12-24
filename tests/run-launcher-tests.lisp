@@ -67,6 +67,21 @@
   (let ((options (lispterm::launcher-options (list "--font" "/fonts/a.ttf" "--font-size" "18"))))
     (check :font-options
            (and (equal "/fonts/a.ttf" (getf options :font)) (= 18 (getf options :font-size)))))
+  (let ((options (lispterm::launcher-options
+                  (list "--bold-font" "/fonts/b.ttf" "--italic-font" "/fonts/i.ttf"
+                        "--bold-italic-font" "/fonts/bi.ttf"))))
+    (check :font-face-options
+           (and (equal "/fonts/b.ttf" (getf options :bold-font))
+                (equal "/fonts/i.ttf" (getf options :italic-font))
+                (equal "/fonts/bi.ttf" (getf options :bold-italic-font)))))
+  (let ((lispterm::*configuration* '()))
+    (lispterm:configure :bold-font "/fonts/cb.otb" :italic-font "/fonts/ci.otb"
+                        :bold-italic-font "/fonts/cbi.otb")
+    (let ((options (lispterm::launcher-options (list "--italic-font" "/fonts/i.ttf"))))
+      (check :configured-font-faces
+             (and (equal "/fonts/cb.otb" (getf options :bold-font))
+                  (equal "/fonts/i.ttf" (getf options :italic-font))
+                  (equal "/fonts/cbi.otb" (getf options :bold-italic-font))))))
   (check :no-font-option-by-default
          (null (getf (lispterm::launcher-options (list "--no-init")) :font)))
   (let ((directory (uiop:ensure-directory-pathname

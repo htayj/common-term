@@ -25,9 +25,14 @@
    #:+attr-strikethrough+
    #:+attr2-double-underline+
    #:+attr2-overline+
+   #:+attr2-curly-underline+
+   #:+attr2-dotted-underline+
+   #:+attr2-dashed-underline+
+   #:+attr2-underline-styles+
    #:+mark-occupied+
    #:+mark-protected+
    #:+mark-guarded+
+   #:+mark-wrap-padding+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
@@ -66,6 +71,8 @@
    #:graphics-store-next-id #:graphics-store-prune-at
    #:+first-allocated-image-id+ #:+graphics-prune-threshold+
    #:screen-graphics
+   #:screen-sixel-display-mode #:screen-sixel-scrolls-right
+   #:screen-sixel-color-registers #:reset-sixel-color-registers
    #:copy-cell
    #:cell-width
    #:cell-hyperlink
@@ -109,6 +116,8 @@
    #:screen-alt-cells
    #:screen-alt-cursor-x
    #:screen-alt-cursor-y
+   #:screen-alt-line-sizes
+   #:screen-alt-wrapped-rows
    #:screen-saved-cursor
    #:screen-cursor-visible
    #:screen-copy-mode-p
@@ -117,6 +126,7 @@
    #:screen-scrollback
    #:screen-scrollback-wrapped
    #:screen-scrollback-sizes
+   #:screen-rows-below
    #:screen-prompt-marks
    #:screen-history-trimmed
    #:screen-line-sizes
@@ -229,6 +239,8 @@
    #:%clear-line-wrapped
    #:%clear-all-line-wrapped
    #:%shift-line-wrapped-up
+   #:%shift-line-wrapped
+   #:%end-line-above
    #:screen-cell
    #:screen-clear-dirty
    #:screen-resize

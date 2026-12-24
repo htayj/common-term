@@ -159,7 +159,91 @@
     (with-screen (s 10 2)
       (nerimux/terminal/sgr:apply-sgr s '(58 2 255 0 128))
       (let ((expected (logior #x1000000 (ash 255 16) (ash 0 8) 128)))
-        (expect (= expected (nerimux/terminal/types:screen-cur-ul-color s)))))))
+        (expect (= expected (nerimux/terminal/types:screen-cur-ul-color s))))))
+
+  (it "sgr-underline-style-subparameters"
+    (flet ((styles (s)
+             (list (logtest nerimux/terminal/types:+attr-underline+
+                            (nerimux/terminal/types:screen-cur-attrs s))
+                   (logand nerimux/terminal/types:+attr2-underline-styles+
+                           (nerimux/terminal/types:screen-cur-attrs2 s)))))
+      (with-screen (s 10 2)
+        (loop for (text single extended)
+                in (list (list "[4:3m" t nerimux/terminal/types:+attr2-curly-underline+)
+                         (list "[4:4m" t nerimux/terminal/types:+attr2-dotted-underline+)
+                         (list "[4:5m" t nerimux/terminal/types:+attr2-dashed-underline+)
+                         (list "[4:2m" nil nerimux/terminal/types:+attr2-double-underline+)
+                         (list "[4:1m" t 0)
+                         (list "[4:3m" t nerimux/terminal/types:+attr2-curly-underline+)
+                         (list "[4m" t 0)
+                         (list "[4:5m" t nerimux/terminal/types:+attr2-dashed-underline+)
+                         (list "[4:0m" nil 0)
+                         (list "[4:4m" t nerimux/terminal/types:+attr2-dotted-underline+)
+                         (list "[24m" nil 0)
+                         (list "[4:3m" t nerimux/terminal/types:+attr2-curly-underline+)
+                         (list "[4:9m" t nerimux/terminal/types:+attr2-curly-underline+)
+                         (list "[0m" nil 0))
+              do (feed s (esc text))
+                 (expect (equal (list single extended) (styles s)))))))
+
+  (it "sgr-underline-style-is-written-to-the-cell-and-reported"
+    (with-screen (s 10 2)
+      (feed s (esc "[4:3;58:2::10:20:30mX"))
+      (let ((cell (nerimux/terminal:screen-cell s 0 0)))
+        (expect (logtest nerimux/terminal/types:+attr2-curly-underline+
+                         (nerimux/terminal/types:cell-attrs2 cell)))
+        (expect (= (logior #x1000000 (ash 10 16) (ash 20 8) 30)
+                   (nerimux/terminal/types:cell-ul-color cell))))
+      (expect (search ";4:3" (nerimux/terminal/sgr::%pen-to-sgr-params
+                              (nerimux/terminal/types:screen-cur-fg s)
+                              (nerimux/terminal/types:screen-cur-bg s)
+                              (nerimux/terminal/types:screen-cur-attrs s)
+                              (nerimux/terminal/types:screen-cur-attrs2 s))))
+      (feed s (esc "[#{"))
+      (feed s (esc "[4:5m"))
+      (feed s (esc "[#}"))
+      (expect (= nerimux/terminal/types:+attr2-curly-underline+
+                 (logand nerimux/terminal/types:+attr2-underline-styles+
+                         (nerimux/terminal/types:screen-cur-attrs2 s))))))
+
+  (it "sgr-underline-styles-follow-a-model-over-generated-sequences"
+    ;; The model: SINGLE is +attr-underline+ and PATTERN the bits of attrs2. 4 sets
+    ;; SINGLE and keeps only the double bit, 21 adds the double bit, 4:n leaves
+    ;; exactly kind n, of which 3, 4 and 5 are SINGLE with a pattern, 24 and 0 none.
+    (let ((patterns (list 0 0 nerimux/terminal/types:+attr2-double-underline+
+                          nerimux/terminal/types:+attr2-curly-underline+
+                          nerimux/terminal/types:+attr2-dotted-underline+
+                          nerimux/terminal/types:+attr2-dashed-underline+)))
+      (dotimes (seed 400)
+        (let ((state (sb-ext:seed-random-state seed)) (single nil) (pattern 0) (failure nil))
+          (with-screen (s 10 2)
+            (dotimes (step 12)
+              (let ((choice (random 10 state)))
+                (cond ((< choice 6)
+                       (feed s (esc (format nil "[4:~Dm" choice)))
+                       (setf single (and (member choice '(1 3 4 5)) t)
+                             pattern (nth choice patterns)))
+                      ((= choice 6)
+                       (feed s (esc "[4m"))
+                       (setf single t
+                             pattern (logand pattern
+                                             nerimux/terminal/types:+attr2-double-underline+)))
+                      ((= choice 7)
+                       (feed s (esc "[21m"))
+                       (setf pattern (logior pattern
+                                             nerimux/terminal/types:+attr2-double-underline+)))
+                      ((= choice 8) (feed s (esc "[24m")) (setf single nil pattern 0))
+                      (t (feed s (esc "[0m")) (setf single nil pattern 0)))
+                (unless (and (eq single
+                                 (logtest nerimux/terminal/types:+attr-underline+
+                                          (nerimux/terminal/types:screen-cur-attrs s)))
+                             (= pattern
+                                (logand (nerimux/terminal/types:screen-cur-attrs2 s)
+                                        nerimux/terminal/types:+attr2-underline-styles+)))
+                  (setf failure (or failure step))))))
+          (when failure
+            (format t "underline style model failed: seed ~D step ~D~%" seed failure))
+          (expect (null failure)))))))
 
 (describe "terminal-suite/direct-action-sgr"
 

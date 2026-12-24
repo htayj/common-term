@@ -128,14 +128,23 @@ as in \"C-S-c\", \"M-Up\" or \"S-PageUp\"."
                                                    :key #'car :test #'equal :from-end t)
         when action collect (list (chord-text chord) action)))
 
-(defun key-action (event scrollback-keys-p)
-  "The action EVENT is bound to, or NIL. The default bindings that scroll count
-only with SCROLLBACK-KEYS-P."
+(defun default-binding-allowed-p (action scrollback-keys-p default-keys)
+  (and (ecase default-keys
+         (:all t)
+         (:paste-only (eq action :paste-primary))
+         (:none nil))
+       (or scrollback-keys-p (not (scroll-action-p action)))))
+
+(defun key-action (event scrollback-keys-p &optional (default-keys :all))
+  "The action EVENT is bound to, or NIL. DEFAULT-KEYS says which of the default
+bindings count, and those that scroll count only with SCROLLBACK-KEYS-P. The
+user's own bindings always count."
   (loop for chord in (event-chords event)
         for own = (assoc chord *key-bindings* :test #'equal)
         for default = (assoc chord *default-key-bindings* :test #'equal)
         when own return (cdr own)
-        when (and default (or scrollback-keys-p (not (scroll-action-p (cdr default)))))
+        when (and default
+                  (default-binding-allowed-p (cdr default) scrollback-keys-p default-keys))
           return (cdr default)))
 
 (defparameter *selection-mode-keys*

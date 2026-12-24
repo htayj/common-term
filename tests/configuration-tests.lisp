@@ -260,6 +260,16 @@
       (draw display)
       (check :cursor-in-the-text-color '(#x111111 #x111111) (cell-edges display 0 0)))))
 
+(defun drawn-text-under-the-cursor ()
+  (with-session (:colors '(:foreground #x111111 :background #x222222 :cursor-color #xff0000))
+    (feed "H") (csi "1;1H")
+    (let ((display (make-display)))
+      (draw display)
+      (check :text-under-the-cursor '(#x222222 #xff0000)
+             (sort (remove-duplicates (loop for x below 8
+                                            append (loop for y below 16 collect (pixel display x y))))
+                   #'<)))))
+
 (defun drawn-margins ()
   (with-session (:colors '(:background #x222222))
     (let ((display (make-display (+ 5 (* 12 8)) (+ 9 (* 4 16)))))
@@ -346,6 +356,8 @@
                                     :erase-display-saves-screen (pick t nil)))
         (loop repeat 20
               do (some-output)
+                 (when (zerop (random 5))
+                   (lispterm::session-resize *session* 4 (+ 2 (random 30))))
                  (when (zerop (random 6))
                    (setf cap (pick 0 1 (random 60)))
                    (lispterm::session-change-profile
@@ -580,6 +592,7 @@
   (reset-properties)
   (retheme-properties)
   (drawn-cursors)
+  (drawn-text-under-the-cursor)
   (drawn-margins)
   (drawn-selection)
   (blinking)
