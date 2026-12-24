@@ -89,6 +89,34 @@
      (format nil "~C]61;~{~A~^,~}~A" #\Escape
              (when category (refused-features screen category)) terminator))))
 
+(defun %text-size-keys (metadata)
+  "The keys of OSC 66 METADATA, key=value pairs between colons, as a plist of
+   characters and numbers.  A pair that is not one letter and a number is left out,
+   and of two for one key the later counts."
+  (let ((keys nil))
+    (loop for start = 0 then (1+ end)
+          for end = (position #\: metadata :start start)
+          for pair = (subseq metadata start end)
+          do (when (and (<= 3 (length pair) 6)
+                        (char= #\= (char pair 1))
+                        (every #'digit-char-p (subseq pair 2)))
+               (setf (getf keys (char pair 0)) (parse-integer pair :start 2)))
+          while end)
+    keys))
+
+(defun %handle-osc-66 (screen body)
+  "OSC 66 ; metadata ; text: the kitty text sizing protocol.  A value beyond its
+   range counts as the nearest one in it."
+  (let ((semicolon (position #\; body)))
+    (when semicolon
+      (let ((keys (%text-size-keys (subseq body 0 semicolon))))
+        (flet ((key (name low high)
+                 (clamp (getf keys name 0) low high)))
+          (write-sized-text screen (subseq body (1+ semicolon))
+                            :scale (key #\s 1 7) :width (key #\w 0 7)
+                            :numerator (key #\n 0 15) :denominator (key #\d 0 15)
+                            :vertical (key #\v 0 2) :horizontal (key #\h 0 2)))))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defmacro define-osc-rules (&rest rules)
     "Build %DISPATCH-OSC-COMMAND from a declarative OSC command table."
@@ -145,6 +173,7 @@
                   (60 (%report-allowed-features screen terminator))
                   (61 (%report-disallowed-features screen body terminator))
                   ((9 99 777))
+                  (66 (%handle-osc-66 screen body))
                   (133 (%handle-osc-133 screen body)))
 
 (defun %dispatch-osc (screen payload-buffer &optional raw-sequence)

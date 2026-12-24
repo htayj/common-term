@@ -72,6 +72,7 @@
     (unless (full-width-margins-p screen)
       (loop for row from top to bottom
             do (repair-row screen row)))
+    (repair-text-blocks screen)
     (setf (screen-dirty-p screen) t)))
 
 (defun shift-wrapped-lines (screen top bottom count)
@@ -158,7 +159,8 @@
         (screen-prompt-marks screen) (delete-if
                                       (lambda (m)
                                         (< m (screen-history-trimmed screen)))
-                                      (screen-prompt-marks screen))))
+                                      (screen-prompt-marks screen)))
+  (repair-text-blocks screen))
 
 (defun trim-below-cursor (screen)
   "resize-pane -T: drop the rows below the cursor and pull rows out of the
@@ -187,6 +189,8 @@
                                    (blank-cell))))
                        (%clear-row screen y))))
         (%clear-all-line-wrapped screen)
+        (note-text-blocks screen)
+        (repair-text-blocks screen)
         (setf (screen-cursor-y screen) (1- h)
               (screen-dirty-p screen) t)))))
 
