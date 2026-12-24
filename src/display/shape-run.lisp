@@ -79,9 +79,14 @@ bitmap fonts are not shaped."
   (let ((state (shiftf (font-shaping font) :none)))
     (when (face-shaping-p state) (close-shaper (face-shaping-shaper state)))))
 
+(defvar *shape-cells* t
+  "Whether cells are shaped at all. Without it every cell is drawn by itself.")
+
 (defun font-may-shape-p (font)
   "Whether any cell drawn with FONT could be shaped. A bitmap font alone never is."
-  (and (or (font-fallbacks font) (font-faces font) (drawer-shaping font font)) t))
+  (and *shape-cells*
+       (or (font-fallbacks font) (font-faces font) (drawer-shaping font font))
+       t))
 
 (defun substitution-input-p (shaping char)
   "Whether a substitution of the font could change the glyph of CHAR."
@@ -421,23 +426,22 @@ shows it, since a changed cell may change how its neighbours are drawn."
   (let ((font (display-font d)))
     (if (or (not (font-may-shape-p font)) (not (< -1 row (display-rows d))))
         (values column cells)
-        (let* ((columns (display-columns d)) (grid (display-grid d))
-               (whole (make-array columns :initial-element nil)))
-          (dotimes (index columns) (setf (aref whole index) (aref grid row index)))
+        (let ((columns (display-columns d)) (grid (display-grid d)))
           (if (and (not *reshape*)
                    (loop for cell across cells for index from column
                          always (or (null cell) (not (< -1 index columns))
-                                    (same-content-p cell (aref whole index)))))
-              (let ((start (max 0 (min column columns))))
-                (values start (subseq whole start (max start (min (+ column (length cells))
-                                                                  columns)))))
-              (let ((shapes (progn
+                                    (same-content-p cell (aref grid row index)))))
+              (values column (vector))
+              (let* ((whole (let ((whole (make-array columns)))
+                              (dotimes (index columns)
+                                (setf (aref whole index) (aref grid row index)))
                               (loop for cell across cells for index from column
                                     when (and cell (< -1 index columns))
                                       do (setf (aref whole index) cell))
-                              (row-shapes font whole
-                                        (and (eql row (display-cursor-row d))
-                                             (display-cursor-col d))))))
+                              whole))
+                     (shapes (row-shapes font whole
+                                         (and (eql row (display-cursor-row d))
+                                              (display-cursor-col d)))))
                 (dotimes (index columns)
                   (let ((cell (aref whole index)) (shape (and shapes (aref shapes index))))
                     (when (and cell (not (same-shape-p shape (cell-shape cell))))
