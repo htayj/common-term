@@ -17,7 +17,7 @@ in pkgs.symlinkJoin {
   paths = [ lisp pkgs.terminus_font pkgs.unscii pkgs.freetype pkgs.harfbuzz pkgs.fontconfig.bin pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
     ++ pkgs.lib.optionals verification (with pkgs; [
       xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
-      bash coreutils git util-linux procps jq dejavu_fonts noto-fonts-color-emoji
+      bash coreutils git util-linux procps jq dejavu_fonts noto-fonts-color-emoji bubblewrap
     ] ++ [ testFonts ]);
   # Stable runtime paths consumed by scripts/sbcl, independent of store hashes.
   postBuild = ''
