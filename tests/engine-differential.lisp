@@ -32,7 +32,7 @@
 
 ;;; The streams
 
-(defparameter *wide-text* "漢字かなカナ한글😀🎉全角👍🏽é́à️⃣🇩🇪👨‍👩‍👧שלוםمرحباक्षि")
+(defparameter *wide-text* "漢字かなカナ한글😀🎉全角👍🏽é́à️⃣🇩🇪👨‍👩‍👧שלוםمرحباक्षि؀؁́́‍️")
 (defparameter *plain-text*
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,;:!?-_/\\()[]{}<>#$%&*+=~^`|@'\"")
 

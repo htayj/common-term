@@ -114,6 +114,10 @@
   (origin-mode nil :type boolean)
   (grapheme-clusters nil :type boolean)
   (cluster (make-cluster) :type cluster :read-only t)
+  ;; ASCII-PEN is a cell in the pen that the cells of ASCII-CELLS were made with, one
+  ;; for each printable ASCII character that was written in it.
+  (ascii-pen nil :type (or null cell))
+  (ascii-cells (make-array 95 :initial-element nil) :type simple-vector :read-only t)
   (focus-events nil :type boolean)
   (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
   (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))

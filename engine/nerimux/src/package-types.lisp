@@ -111,6 +111,8 @@
    #:screen-height
    #:screen-cells
    #:screen-grid
+   #:screen-ascii-pen
+   #:screen-ascii-cells
    #:screen-row-base
    #:row-start
    #:rotate-rows

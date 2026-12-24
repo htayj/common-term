@@ -37,6 +37,7 @@
                (:file "char-write-definitions")
                (:file "char-write-cells")
                (:file "char-write")
+               (:file "char-write-run")
                (:file "text-sizing")
                (:file "area")
                (:file "graphics-command")
