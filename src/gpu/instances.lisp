@@ -91,16 +91,19 @@ BACKGROUND is how transparent it is, and its colour is premultiplied."
 (defun instance-store-record (octets offset fields)
   "Store FIELDS as little-endian uint32s at OFFSET when the bytes differ.
 Return true when OCTETS changed."
-  (let ((changed nil))
-    (loop for value in fields for field from 0
-          do (dotimes (byte 4)
-               (unless (= (aref octets (+ offset (* field 4) byte))
-                          (ldb (byte 8 (* byte 8)) value))
-                 (setf changed t))))
-    (when changed
-      (loop for value in fields for field from 0
-            do (instance-put-u32 octets (+ offset (* field 4)) value)))
-    changed))
+  (declare (type (simple-array (unsigned-byte 8) (*)) octets)
+           (type (integer 0 #.(- most-positive-fixnum 64)) offset)
+           (optimize speed))
+  (let ((changed nil) (index offset))
+    (declare (type (integer 0 #.most-positive-fixnum) index))
+    (dolist (value fields changed)
+      (let ((value value))
+        (declare (type (unsigned-byte 32) value))
+        (dotimes (byte 4)
+          (let ((octet (ldb (byte 8 (* byte 8)) value)))
+            (unless (= (aref octets index) octet)
+              (setf (aref octets index) octet changed t))
+            (incf index)))))))
 
 (defun instance-encode-record (octets offset columns rows slot-limit column row &rest fields)
   "The one definition of the 32-byte record: validate completely, then store at

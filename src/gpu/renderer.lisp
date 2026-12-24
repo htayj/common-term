@@ -12,7 +12,7 @@
    (atlas-capacity :initform 0 :accessor renderer-atlas-capacity)
    (cells :initform (make-hash-table :test 'equal) :reader renderer-cells)
    ;; Fixed cell-sized spatial buckets contain retained rectangle keys.
-   (cell-index :initform (make-hash-table :test 'equal) :reader renderer-cell-index)
+   (cell-index :initform (make-hash-table) :reader renderer-cell-index)
    (remainders :initform (make-hash-table :test 'equal) :reader renderer-remainders)
    (program :initform 0 :accessor renderer-program)
    (texture :initform 0 :accessor renderer-texture)
@@ -29,6 +29,7 @@
    (octets-unknown :initform nil :accessor renderer-octets-unknown)
    (dirty :initform t :accessor renderer-dirty)
    (closed :initform nil :accessor renderer-closed)
+   (process-checked :initform nil :accessor renderer-process-checked)
    ;; Incremental packing state, meaningful only while PACK-VALID. It is adopted
    ;; after a full pack and both its uploads succeed, and dropped by any write
    ;; that changes the cell layout. STAGED holds the wanted records; OCTETS keeps
@@ -53,12 +54,14 @@
   "RENDERER-OWNER for an operation that calls no driver, so that the context need not be
 made current for it."
   (let ((context (renderer-context r)))
-    (cond ((typep context 'graphics-context)
-           (check-context-identity context)
-           (when (context-closed-p context)
-             (error 'gpu-ownership-error :operation 'assert-context-owner
-                                         :detail "GPU context is closed")))
-          (t (assert-context-owner context))))
+    (cond ((not (typep context 'graphics-context)) (assert-context-owner context))
+          ;; The process is asked for once between two draws, the thread every time.
+          ((and (renderer-process-checked r) (eq (context-thread context) sb-thread:*current-thread*)))
+          (t (check-context-identity context)
+             (setf (renderer-process-checked r) t)))
+    (when (and (typep context 'graphics-context) (context-closed-p context))
+      (error 'gpu-ownership-error :operation 'assert-context-owner
+                                  :detail "GPU context is closed")))
   (when (renderer-closed r) (error "Renderer is closed")))
 (defun renderer-count (r name &optional (amount 1))
   (incf (gethash name (renderer-counters r) 0) amount))
@@ -276,7 +279,7 @@ If cleanup fails, the signaled condition also retains the renderer for explicit 
     (when (and (< left right) (< top bottom))
       (loop for y from (floor top (renderer-ch r)) below (ceiling bottom (renderer-ch r))
             do (loop for x from (floor left (renderer-cw r)) below (ceiling right (renderer-cw r))
-                     do (funcall function (list x y)))))))
+                     do (funcall function (logior x (ash y 24))))))))
 
 (defun renderer-index-cell (r position cell &optional remove-p)
   (renderer-rectangle-buckets
@@ -335,6 +338,19 @@ Return the removed position keys and the clipped (key . cell) pieces created."
       (renderer-index-cell r (car piece) (cdr piece)))
     (values remove pieces)))
 
+(defun renderer-alone-in-tile-p (r position old)
+  "Whether OLD, the retained cell at POSITION, is whole, covers exactly one tile of the
+index and is the only cell there, so that a cell written at POSITION touches no other."
+  (destructuring-bind (column row left top right bottom) position
+    (declare (ignore column row))
+    (let ((cw (renderer-cw r)) (ch (renderer-ch r)))
+      (and old (not (getf old :clipped))
+           (= (- right left) cw) (= (- bottom top) ch)
+           (zerop (mod left cw)) (zerop (mod top ch))
+           (let ((bucket (gethash (logior (floor left cw) (ash (floor top ch) 24))
+                                  (renderer-cell-index r))))
+             (and bucket (= 1 (hash-table-count bucket)) (gethash position bucket) t))))))
+
 (defun renderer-positions (r)
   ;; Shared ordering for the packed records and the optional scissor draws.
   (renderer-count r :position-sorts)
@@ -367,14 +383,16 @@ Return the removed position keys and the clipped (key . cell) pieces created."
          (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
          (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
          (key (snapshot-glyph-key glyph-key))
-         (buffer (make-instance-buffer :columns 1 :rows 1)))
-    (instance-unsigned column (1- (max 1 (floor columns scale))) :column)
-    (instance-unsigned row (1- rows) :row)
-    ;; Reuse the record validator without accepting huge or unvalidated fields.
-    (instance-buffer-write buffer 0 0 :foreground foreground :background background
-                           :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                           :cursor cursor :strike strike :overline overline
-                           :underline-color underline-color)
+         ;; Reuse the record validator without accepting huge or unvalidated fields. What
+         ;; it gives after the column, row and slot is the same wherever the cell is.
+         (fields (progn
+                   (instance-unsigned column (1- (max 1 (floor columns scale))) :column)
+                   (instance-unsigned row (1- rows) :row)
+                   (cdddr (instance-record-fields
+                           1 1 #x100000000 0 0 :foreground foreground :background background
+                           :bold bold :underline underline :hidden hidden :span span
+                           :line-size line-size :cursor cursor :strike strike :overline overline
+                           :underline-color underline-color)))))
     (checked-mask (renderer-atlas r) mask)
     (checked-picture picture)
     ;; Subtract new cell coverage from retained background strips. Pixels outside
@@ -394,7 +412,8 @@ Return the removed position keys and the clipped (key . cell) pieces created."
            (bottom (* (1+ row) (renderer-ch r)))
            (position (list column row left top right bottom))
            (old (gethash position (renderer-cells r)))
-           (cell (list :key key :mask (copy-seq mask) :foreground foreground :background background
+           (cell (list :fields fields :key key :mask (copy-seq mask)
+                       :foreground foreground :background background
                        :bold bold :underline underline :hidden hidden :span span :line-size line-size
                        :cursor cursor :strike strike :overline overline
                        :underline-color underline-color
@@ -405,12 +424,21 @@ Return the removed position keys and the clipped (key . cell) pieces created."
       ;; cell must be unclipped. Everything else, including a non-local exit from
       ;; the mutation, drops the retained pack.
       (unwind-protect
-           (multiple-value-bind (removed pieces) (renderer-subtract-cells r left top right bottom)
-             (setf (gethash position (renderer-cells r)) cell)
-             (picture-layer-note-cell (renderer-pictures r) position cell)
-             (renderer-index-cell r position cell)
-             (setf preserved (and old (not (getf old :clipped)) (null pieces)
-                                  (equal removed (list position)))))
+           (if (renderer-alone-in-tile-p r position old)
+               ;; Subtracting the cell would find and remove OLD alone. Replace it where it is.
+               (progn
+                 (renderer-count r :cell-index-visits)
+                 (renderer-count r :cell-intersection-tests)
+                 (picture-layer-forget-cell (renderer-pictures r) position)
+                 (setf (gethash position (renderer-cells r)) cell)
+                 (picture-layer-note-cell (renderer-pictures r) position cell)
+                 (setf preserved t))
+               (multiple-value-bind (removed pieces) (renderer-subtract-cells r left top right bottom)
+                 (setf (gethash position (renderer-cells r)) cell)
+                 (picture-layer-note-cell (renderer-pictures r) position cell)
+                 (renderer-index-cell r position cell)
+                 (setf preserved (and old (not (getf old :clipped)) (null pieces)
+                                      (equal removed (list position))))))
         (renderer-note-write r position preserved)))
     (setf (renderer-dirty r) t))
   r)
@@ -527,12 +555,15 @@ full frame's eviction or growth."
         (when slot
           (unless (atlas-reference-valid-p atlas slot epoch (getf cell :key)) (error "Stale instance"))
           (renderer-count r :records-encoded)
-          (when (apply #'instance-encode-record (renderer-pack-staged r) (* index 32)
-                       columns rows (atlas-max-capacity atlas) (first position) (second position)
-                       :slot slot
-                       (loop for k in *instance-cell-keys*
-                             append (list k (getf cell k))))
-            (setf (gethash index (renderer-pack-dirty r)) t))
+          ;; The record INSTANCE-ENCODE-RECORD makes of the cell, whose other fields were
+          ;; validated and encoded when it was written.
+          (let ((column (first position)) (row (second position)))
+            (instance-unsigned column (1- columns) :column)
+            (instance-unsigned row (1- rows) :row)
+            (instance-unsigned slot (1- (atlas-max-capacity atlas)) :slot)
+            (when (instance-store-record (renderer-pack-staged r) (* index 32)
+                                         (list* column row slot (getf cell :fields)))
+              (setf (gethash index (renderer-pack-dirty r)) t)))
           t)))))
 
 (defun renderer-pack-incremental (r)
@@ -635,6 +666,7 @@ acknowledge."
 (defgeneric renderer-draw (renderer))
 (defmethod renderer-draw ((r gpu-renderer))
   (renderer-owner r)
+  (setf (renderer-process-checked r) nil)
   (when (renderer-dirty r)
     (let ((start (get-internal-real-time)))
       (if (renderer-pack-incremental r)
