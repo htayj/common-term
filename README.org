@@ -16,11 +16,18 @@ and a Wayland compositor supporting xdg-shell/SHM or an X11 server.
 
 #+begin_src sh
 scripts/bootstrap-deps
+scripts/build-image
 bin/common-term
 bin/comterm --backend wayland -- /bin/sh
 bin/common-term --backend x11 -- /bin/sh
 bin/common-term --autolith --backend wayland
 #+end_src
+
+=scripts/build-image= saves the loaded program, which =bin/common-term= then
+starts from in place of loading the compiled files. It is optional, and to be
+repeated after a source changes; until then the launcher loads the sources.
+=nix profile install github:htayj/common-term= or =scripts/install= installs a
+copy that needs no checkout; see [[file:docs/packaging.org][packaging]].
 
 Without program arguments after =--=, open =SHELL= (or =/bin/sh=).
 Automatic backend selection prefers native Wayland when =WAYLAND_DISPLAY= is
@@ -56,8 +63,10 @@ command line overrides both.
 #+end_src
 
 =configure= takes =:font=, =:font-size=, =:rows=, =:columns=, =:backend=,
-=:renderer=, =:title=, =:window-class=, =:profile= and =:settings=, a list of the
-profile settings that =--help= describes. An error in a file is reported and the
+=:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
+profile settings that =--help= describes, and =:term=. =:term "common-term"= makes
+the shell's =TERM= name common-term's own terminfo entry, where the default is
+=xterm-256color=; a remote host then needs the entry too. An error in a file is reported and the
 rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
 neither file.
 
@@ -111,6 +120,7 @@ tests/verify.sh recovery
 tests/verify.sh integration
 tests/verify.sh fastfetch-x11
 tests/verify.sh fastfetch-wayland
+tests/verify.sh image
 tests/verify.sh packaging
 #+end_src
 

@@ -111,6 +111,32 @@
         (setf lispterm::*configuration* '())
         (setf (uiop:getenv "COMTERM_CONFIG_DIR") (or saved ""))
         (uiop:delete-directory-tree directory :validate t))))
+  (let ((saved (mapcar (lambda (name) (cons name (uiop:getenv name)))
+                       '("TERM" "COLORTERM" "TERMINFO_DIRS" "LISPTERM_TERMINFO")))
+        (default (lispterm.engine:terminal-name)))
+    (unwind-protect
+         (progn
+           (sb-posix:setenv "LISPTERM_TERMINFO" "/built" 1)
+           (sb-posix:setenv "TERMINFO_DIRS" "/system" 1)
+           (lispterm::export-terminal-name)
+           (check :default-term-and-search-path
+                  (and (equal "xterm-256color" (uiop:getenv "TERM"))
+                       (equal "/system" (uiop:getenv "TERMINFO_DIRS"))))
+           (lispterm:configure :term "common-term")
+           (check :term-is-not-a-window-option
+                  (eq :absent (getf (lispterm::launcher-options nil) :term :absent)))
+           (lispterm::export-terminal-name)
+           (check :configured-term
+                  (and (equal "common-term" (uiop:getenv "TERM"))
+                       (equal "common-term" (lispterm.engine:terminal-name))))
+           (check :configured-term-is-looked-for-first
+                  (equal "/built:/system" (uiop:getenv "TERMINFO_DIRS")))
+           (sb-posix:unsetenv "TERMINFO_DIRS")
+           (lispterm::export-terminal-name)
+           (check :default-terminfo-directories-stay (equal "/built:" (uiop:getenv "TERMINFO_DIRS"))))
+      (setf lispterm::*configuration* '() (lispterm.engine:terminal-name) default)
+      (loop for (name . value) in saved
+            do (if value (sb-posix:setenv name value 1) (sb-posix:unsetenv name)))))
   (let ((profile (getf (lispterm::launcher-options
                         (list "--profile" "vt220" "--set" "c1-transmission=8bit"
                               "--set" "disallowed-window-ops=none"))

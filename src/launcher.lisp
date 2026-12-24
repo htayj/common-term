@@ -7,12 +7,13 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size rows columns backend renderer title window-class
-                    profile settings)
+                    profile settings term)
   "Set what a window opens with unless the command line says otherwise. FONT is
 the path of a font file and FONT-SIZE its height in pixels. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
-(:scroll-on-key nil). Later calls add to earlier ones."
-  (declare (ignore font font-size rows columns backend renderer title window-class profile))
+(:scroll-on-key nil). TERM is the terminfo entry programs are told to use, as
+\"common-term\". Later calls add to earlier ones."
+  (declare (ignore font font-size rows columns backend renderer title window-class profile term))
   (loop for (name value) on options by #'cddr
         do (if (eq name :settings)
                (loop for (setting setting-value) on settings by #'cddr
@@ -54,7 +55,7 @@ directory. An error in a file is reported and the rest of that file skipped."
                        :window-class "common-term"))
         (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '()))
     (loop for (name value) on *configuration* by #'cddr
-          unless (member name '(:profile :settings))
+          unless (member name '(:profile :settings :term))
             do (setf (getf options name) value))
     (labels ((value (name)
                (or (pop arguments) (error "Missing value after ~A" name)))
@@ -121,6 +122,18 @@ directory. An error in a file is reported and the rest of that file skipped."
                      settings))))
     (values options autolith-p argv)))
 
+(defun export-terminal-name ()
+  "Name the configured terminfo entry, or the default one, in TERM. A configured
+entry is also looked for among those built or installed with common-term."
+  (let ((name (getf *configuration* :term)) (directory (uiop:getenv "LISPTERM_TERMINFO")))
+    (when name
+      (setf (lispterm.engine:terminal-name) name)
+      (when (plusp (length directory))
+        (sb-posix:setenv "TERMINFO_DIRS"
+                         (format nil "~A:~@[~A~]" directory (uiop:getenv "TERMINFO_DIRS")) 1))))
+  (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
+  (sb-posix:setenv "COLORTERM" "truecolor" 1))
+
 (defun rebuild-terminal-streams ()
   "Use fresh UTF-8 fd streams after the disposable process's dup2."
   (let ((input (sb-sys:make-fd-stream 0 :input t :buffering :none
@@ -152,8 +165,7 @@ directory. An error in a file is reported and the rest of that file skipped."
            (finish-output *error-output*)
            (lispterm.pty:attach-slave-to-stdio pty :disposable t)
            (rebuild-terminal-streams)
-           (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
-           (sb-posix:setenv "COLORTERM" "truecolor" 1)
+           (export-terminal-name)
            (sb-posix:setenv "AUTOLITH_SESSION_STYLE" "direct" 1)
            ;; ASDF/Autolith bootstrap diagnostics retain a separate stream.
            (setf host (apply #'open :pty pty options))
@@ -197,8 +209,7 @@ user closed and a child that exited record neither."
   "Run ARGV in a window until it exits or the window goes away, then close the
 host and reap the child. Return the exit code: 1 after reporting display or
 close errors on *ERROR-OUTPUT*, otherwise 0."
-  (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
-  (sb-posix:setenv "COLORTERM" "truecolor" 1)
+  (export-terminal-name)
   (let* ((host (apply #'open :argv argv options))
          (pty (session-pty (host-session host)))
          (close-error nil))
