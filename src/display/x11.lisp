@@ -519,8 +519,43 @@ SEQUENCE say nothing about this display."
   (let ((shift (1- (integer-length (logand mask (- mask))))))
     (ash (round (* value (ash mask (- shift))) 255) shift)))
 
+(defun channel-table (mask)
+  "What CHANNEL-PIXEL gives each of the 256 values of a channel under MASK."
+  (let ((table (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)))
+    (unless (zerop mask)
+      (dotimes (value 256) (setf (aref table value) (channel-pixel value mask))))
+    table))
+
+(defun pack-image-rows (framebuffer bytes width y count stride octets lsb-first-p
+                        alpha red green blue)
+  "Write COUNT rows of FRAMEBUFFER from row Y into BYTES as the server's pixels of OCTETS
+octets, whose channels the four tables place."
+  (declare (type (simple-array (unsigned-byte 32) (*)) framebuffer alpha red green blue)
+           (type (simple-array (unsigned-byte 8) (*)) bytes)
+           (type (integer 0 65535) width y count) (type (integer 0 #.(* 4 65536)) stride)
+           (type (integer 1 4) octets)
+           (optimize speed))
+  (dotimes (dy count)
+    (let ((source (* (+ y dy) width)) (target (* dy stride)))
+      (declare (type (integer 0 #.most-positive-fixnum) source target))
+      (dotimes (x width)
+        (let* ((rgb (aref framebuffer (+ source x)))
+               (pixel (logior (aref alpha (ldb (byte 8 24) rgb)) (aref red (ldb (byte 8 16) rgb))
+                              (aref green (ldb (byte 8 8) rgb)) (aref blue (ldb (byte 8 0) rgb))))
+               (p (+ target (* x octets))))
+          (declare (type (unsigned-byte 32) pixel))
+          (dotimes (i octets)
+            (setf (aref bytes (+ p i))
+                  (ldb (byte 8 (* 8 (if lsb-first-p i (- octets i 1)))) pixel))))))))
+
+(defun damaged-rows (rectangles height)
+  "The first row and the row after the last that RECTANGLES, each (X Y WIDTH HEIGHT),
+touch within HEIGHT rows."
+  (loop for (nil y nil rows) in rectangles
+        minimize y into first maximize (+ y rows) into end
+        finally (return (values (max 0 (min first height)) (max 0 (min end height))))))
+
 (defmethod backend-blit ((backend (eql :x11)) d framebuffer rectangles)
-  (declare (ignore rectangles))
   (handler-case
    (let* ((s (display-backend-state d))
           (c (x-state-client s))
@@ -533,37 +568,23 @@ SEQUENCE say nothing about this display."
                 (-
                  (* 4 (xclhb:setup-maximum-request-length (xclhb:client-server-information c)))
                  32)))
-          (lines (max 1 (floor limit stride))))
+          (lines (max 1 (floor limit stride)))
+          (framebuffer (coerce framebuffer '(simple-array (unsigned-byte 32) (*))))
+          (alpha (channel-table (x-state-alpha-mask s))) (red (channel-table (x-state-red-mask s)))
+          (green (channel-table (x-state-green-mask s)))
+          (blue (channel-table (x-state-blue-mask s))))
      (when (> stride limit)
        (error 'display-error :detail "X11 row exceeds negotiated request size"))
-     (loop for y from 0 below h by lines
-           for
-           count = (min lines (- h y))
-           do (let ((bytes
-                     (make-array (* stride count) :element-type '(unsigned-byte 8)
-                                 :initial-element 0)))
-                (dotimes (dy count)
-                  (dotimes (x w)
-                    (let* ((rgb (aref framebuffer (+ x (* (+ y dy) w))))
-                           (pixel
-                            (logior (if (zerop (x-state-alpha-mask s)) 0
-                                        (channel-pixel (ldb (byte 8 24) rgb) (x-state-alpha-mask s)))
-                                    (channel-pixel (ldb (byte 8 16) rgb) (x-state-red-mask s))
-                                    (channel-pixel (ldb (byte 8 8) rgb) (x-state-green-mask s))
-                                    (channel-pixel (ldb (byte 8 0) rgb)
-                                     (x-state-blue-mask s))))
-                           (p (+ (* dy stride) (* x (/ bpp 8)))))
-                      (dotimes (i (/ bpp 8))
-                        (setf (aref bytes (+ p i))
-                                (ldb
-                                 (byte 8
-                                       (* 8
-                                          (if (zerop (x-state-byte-order s))
-                                              i
-                                              (- (/ bpp 8) i 1))))
-                                 pixel))))))
-                (xclhb:put-image c 2 (x-state-window s) (x-state-gc s) w count 0 y 0
-                                 (x-state-depth s) bytes)))
+     ;; Only the rows that were drawn are sent again.
+     (multiple-value-bind (first end) (damaged-rows rectangles h)
+       (loop for y from first below end by lines
+             for count = (min lines (- end y))
+             do (let ((bytes (make-array (* stride count) :element-type '(unsigned-byte 8)
+                                                         :initial-element 0)))
+                  (pack-image-rows framebuffer bytes w y count stride (/ bpp 8)
+                                   (zerop (x-state-byte-order s)) alpha red green blue)
+                  (xclhb:put-image c 2 (x-state-window s) (x-state-gc s) w count 0 y 0
+                                   (x-state-depth s) bytes))))
      (x11-geometry-presented d)
      (xclhb:flush c))
    (stream-error (e) (error 'display-connection-lost :detail e))))
