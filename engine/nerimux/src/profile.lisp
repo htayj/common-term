@@ -79,6 +79,11 @@
    #:profile-scrollback-keys
    #:profile-scroll-on-key
    #:profile-default-keys
+   #:profile-alternate-scroll
+   #:profile-allow-paste-controls
+   #:profile-allow-notifications
+   #:profile-bell-is-urgent
+   #:profile-visual-bell
    #:profile-scroll-on-output))
 
 (in-package #:nerimux/terminal/profile)
@@ -314,6 +319,20 @@
    "Which of the window's default key bindings are in force: all of them; only
     Shift-Insert, which pastes the primary selection, as in xterm; or none, so
     that every key goes to the application.  Bindings the user makes always count.")
+  (alternate-scroll :boolean nil
+   "Whether mode 1007 is on at start (xterm alternateScroll): on the alternate
+    screen the mouse wheel sends cursor keys, unless mouse tracking is on.")
+  (allow-paste-controls :boolean nil
+   "Whether pasted text keeps BS, DEL, ENQ, EOT, ESC and NUL.  False puts a space
+    in place of each, as xterm does; true is as in kitty.  Either way a pasted
+    CSI 201 ~ is dropped, so that text cannot end a bracketed paste early.")
+  (allow-notifications :boolean t
+   "Whether OSC 9, OSC 99 and OSC 777 show desktop notifications.  xterm has none.")
+  (bell-is-urgent :boolean t
+   "Whether BEL marks a window without the focus as wanting attention (xterm
+    bellIsUrgent, which xterm itself leaves off).")
+  (visual-bell :boolean nil
+   "Whether BEL flashes the window (xterm visualBell).")
   (scroll-on-key :boolean t
    "Whether a key that sends something returns a scrolled window to the bottom
     (xterm scrollKey, which xterm itself leaves off).")

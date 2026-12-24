@@ -18,6 +18,16 @@
       (t
        (setf (screen-cursor-x screen) last)))))
 
+(declaim (inline take-zone-marks))
+
+(defun take-zone-marks (screen)
+  "The OSC 133 marks for the character being written.  Only the first one of a zone
+   carries +MARK-ZONE-START+."
+  (let ((marks (screen-zone-marks screen)))
+    (when (logtest +mark-zone-start+ marks)
+      (setf (screen-zone-marks screen) (logand +mark-output+ marks)))
+    marks))
+
 (defun %pen-cell (screen ch width &optional glyph)
   "A cell showing CH, drawn as GLYPH if given, over WIDTH columns in the current pen."
   (make-cell :char ch
@@ -29,7 +39,8 @@
              :ul-color (screen-cur-ul-color screen)
              :hyperlink (screen-current-hyperlink screen)
              :width width
-             :marks (logior +mark-occupied+ (screen-cur-protection screen))))
+             :marks (logior +mark-occupied+ (screen-cur-protection screen)
+                            (take-zone-marks screen))))
 
 (defun %blank-half (screen x y)
   "Blank the half of a wide character at X,Y, keeping its background."

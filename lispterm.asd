@@ -48,6 +48,7 @@
                (:file "presentation-state")
                (:file "modes-ansi-sm-rm-definitions")
                (:file "screen-projection")
+               (:file "semantic-zones")
                (:file "screen-osc-state")
                (:file "sgr-definitions")
                (:file "sgr-colors")
@@ -71,6 +72,7 @@
                (:file "parser-osc-clipboard")
                (:file "parser-osc-uri")
                (:file "parser-osc-color")
+               (:file "parser-osc-notification")
                (:file "parser-osc-dispatch")
                (:file "parser-osc")
                (:file "emulator")
@@ -79,7 +81,8 @@
 (defsystem "lispterm"
  :description "Same-image graphical terminal host"
  :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland")
- :serial t :components ((:file "src/keys") (:file "src/view") (:file "src/session") (:file "src/renderer")
+ :serial t :components ((:file "src/keys") (:file "src/programs") (:file "src/links") (:file "src/view")
+                        (:file "src/notifications") (:file "src/session") (:file "src/renderer")
                         (:file "src/window") (:file "src/host")))
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")
  :serial t :components ((:file "src/pty/package") (:file "src/pty/ffi")
