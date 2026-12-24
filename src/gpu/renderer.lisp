@@ -49,6 +49,17 @@
 (defun renderer-owner (r)
   (assert-context-owner (renderer-context r))
   (when (renderer-closed r) (error "Renderer is closed")))
+(defun renderer-identity (r)
+  "RENDERER-OWNER for an operation that calls no driver, so that the context need not be
+made current for it."
+  (let ((context (renderer-context r)))
+    (cond ((typep context 'graphics-context)
+           (check-context-identity context)
+           (when (context-closed-p context)
+             (error 'gpu-ownership-error :operation 'assert-context-owner
+                                         :detail "GPU context is closed")))
+          (t (assert-context-owner context))))
+  (when (renderer-closed r) (error "Renderer is closed")))
 (defun renderer-count (r name &optional (amount 1))
   (incf (gethash name (renderer-counters r) 0) amount))
 
@@ -351,7 +362,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
                                 &key glyph-key mask (foreground 0) (background 0)
                                   bold underline hidden (span 1) (line-size :single) cursor picture
                                   strike overline underline-color)
-  (renderer-owner r)
+  (renderer-identity r)
   (let* ((scale (if (eq line-size :single) 1 2))
          (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
          (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
