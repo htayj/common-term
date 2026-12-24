@@ -71,6 +71,7 @@
          (place (%pen-place screen marks))
          (cells (svref sets place)))
     (unless (%in-pen-p screen cells marks)
+      (note-protection-written screen)
       (if cells
           (fill (the simple-vector cells) nil)
           (setf cells (make-array (1+ +ascii-pen-index+) :initial-element nil)

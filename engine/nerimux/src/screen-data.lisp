@@ -177,6 +177,9 @@
   (cur-ul-color +default-color+ :type (unsigned-byte 25))
   (cur-attrs2 0 :type (unsigned-byte 8))
   (cur-protection 0 :type (unsigned-byte 8))
+  ;; Every protection mark a cell of this screen may carry: those that were in
+  ;; force when a character was written.  Cells get these marks nowhere else.
+  (protection-written 0 :type (unsigned-byte 8))
   (attribute-extent 0 :type (integer 0 2))
   (checksum-extension 0 :type (unsigned-byte 6))
   (response-queue nil :type list)
