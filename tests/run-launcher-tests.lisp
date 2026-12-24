@@ -164,6 +164,20 @@
              (check :keys-are-no-window-option
                     (null (getf (lispterm::launcher-options nil) :keys)))
              (write-file "init.lisp"
+                         "(common-term:configure :link-command '(\"browser\") :link-schemes '(\"gemini\") :bell-command nil)")
+             (lispterm::load-configuration)
+             (check :init-file-names-programs
+                    (and (equal '("browser") (lispterm::window-option :link-command))
+                         (equal '("gemini") (lispterm::window-option :link-schemes))
+                         (eq :auto (lispterm::window-option :notification-command))
+                         (eq :absent (getf (lispterm::launcher-options nil) :link-command :absent))))
+             (write-file "init.lisp" "(common-term:configure :link-command \"browser %s\")")
+             (check :a-command-line-is-no-command
+                    (search "must be a list of strings"
+                            (with-output-to-string (*error-output*) (lispterm::load-configuration))))
+             (check :loading-again-forgets-old-programs
+                    (equal '("xdg-open") (lispterm::window-option :link-command)))
+             (write-file "init.lisp"
                          "(common-term:configure :scrollbar t :search-regexp t :keys '(\"M-s\" :search))")
              (lispterm::load-configuration)
              (let ((options (lispterm::launcher-options nil)))

@@ -150,7 +150,7 @@ new. A symbolic link stays one."
 Those saved before stay unless CHANGES gives them another value. A file that cannot
 be read is left alone and signals an error. The windows follow it only after
 RELOAD-CONFIGURATION, and init.lisp still has the last word."
-  (let ((*configuration* '()) (*key-bindings* '()))
+  (let ((*configuration* '()) (*key-bindings* '()) (*window-options* '()))
     (apply #'configure changes)
     (apply #'lispterm.engine:make-profile :default (getf *configuration* :settings)))
   (let* ((file (configuration-file "custom")) (text (file-text file)))

@@ -415,6 +415,29 @@ or less of it."
          state selection
          (lambda (text) (protocol-emit state :selection :token token :text text))))
     (error (c) (backend-failure c))))
+(defun protocol-demand-attention (state)
+  "Activate the surface with a token that no input earned. Compositors then mark the
+window instead of giving it the focus."
+  (let ((wire (wayland-state-wire state)) (activation (wayland-state-activation state)))
+    (when (and activation (not (wayland-state-activation-pending-p state)))
+      (setf (wayland-state-activation-pending-p state) t)
+      (let ((token (wire-id wire :activation-token
+                            (lambda (id opcode payload)
+                              (when (= opcode 0)
+                                (setf (wayland-state-activation-pending-p state) nil)
+                                (wire-send wire activation 2 (wl-string (payload-string payload 0))
+                                           (wayland-state-surface state))
+                                (wire-send wire id 4))))))
+        (wire-send wire activation 1 token)
+        (wire-send wire token 1 (wl-string (wayland-state-app-id state)))
+        (wire-send wire token 3)))))
+
+(defmethod lispterm.display:backend-set-urgent ((backend (eql :wayland)) display urgent-p)
+  "The compositor takes the mark away itself when the window gets the focus."
+  (declare (ignore backend))
+  (when urgent-p
+    (handler-case (protocol-demand-attention (window-protocol display))
+      (error (c) (backend-failure c)))))
 (defmethod lispterm.display:backend-metrics ((backend (eql :wayland)) display)
   (declare (ignore backend))
   (let ((state (window-protocol display)))

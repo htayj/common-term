@@ -61,6 +61,22 @@
   "Left empty at the end of a line because the wide character that came next did
    not fit there.  It is no part of the text.")
 
+(defconstant +mark-prompt+
+  #b00010000
+  "Written as part of a shell prompt, as OSC 133 told.")
+
+(defconstant +mark-command+
+  #b00100000
+  "Written as part of the command line typed at a prompt.")
+
+(defconstant +mark-output+
+  #b00110000
+  "Written by a command.  It is also the mask of the three kinds.")
+
+(defconstant +mark-zone-start+
+  #b01000000
+  "The first character of a prompt or of the output of a command.")
+
 (defconstant +true-color-flag+
   #x1000000
   "Bit 24 of a colour slot: when set, bits 23-16 are R, 15-8 are G, 7-0 are B.

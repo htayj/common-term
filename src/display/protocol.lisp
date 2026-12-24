@@ -51,6 +51,11 @@
 (defmethod backend-set-icon-name (backend display name)
   (declare (ignore backend display name))
   nil)
+(defgeneric backend-set-urgent (backend display urgent-p)
+  (:documentation "Ask the user to look at the window, or with URGENT-P NIL stop asking."))
+(defmethod backend-set-urgent (backend display urgent-p)
+  (declare (ignore backend display urgent-p))
+  nil)
 (defgeneric backend-metrics (backend display))
 (defmethod backend-metrics (backend display)
   (declare (ignore backend display))
@@ -404,6 +409,11 @@ SELECTION has none."
   (assert-owner display)
   (when (display-open-p display)
     (backend-set-icon-name (display-backend display) display name)))
+
+(defun set-urgent (display urgent-p)
+  (assert-owner display)
+  (when (display-open-p display)
+    (backend-set-urgent (display-backend display) display urgent-p)))
 
 (defun display-metrics (display)
   (when (display-cleanup-pending-p display)

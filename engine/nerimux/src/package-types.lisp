@@ -33,6 +33,10 @@
    #:+mark-protected+
    #:+mark-guarded+
    #:+mark-wrap-padding+
+   #:+mark-prompt+
+   #:+mark-command+
+   #:+mark-output+
+   #:+mark-zone-start+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
@@ -172,6 +176,14 @@
    #:screen-sgr-stack
    #:screen-sgr-stack-overflow
    #:screen-cwd
+   #:screen-cwd-host
+   #:screen-zone-marks
+   #:screen-hyperlinks
+   #:screen-alternate-scroll
+   #:screen-desktop-notifications
+   #:screen-partial-notifications
+   #:screen-live-notifications
+   #:screen-notification-reports-p
    #:screen-autowrap
    #:screen-reverse-wrap
    #:screen-extended-reverse-wrap

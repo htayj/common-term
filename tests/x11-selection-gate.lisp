@@ -1,7 +1,8 @@
 ;;;; Scrolling back, selecting and pasting in the real window on a private Xvfb:
 ;;;; the gestures of ttest's xterm-alt-screen/alt-screen/ed-three-erases-saved-lines,
 ;;;; made with XTEST. The application is a raw-mode child on the session's PTY, and
-;;;; what it reads is what is checked. Runs with both renderers and compares them.
+;;;; what it reads is what is checked. Then links, prompts, new windows and the bell.
+;;;; Runs with both renderers and compares them.
 (load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
 (asdf:load-system "lispterm")
 (defpackage #:lispterm.x11-selection.gate (:use #:cl))
@@ -281,6 +282,110 @@
   (check-input :nor-any-bytes "")
   (output (esc "[?1049l")))
 
+(defun osc (text) (format nil "~c]~a~c\\" #\Esc text #\Esc))
+
+(defun recorder (name script)
+  "A command that writes what SCRIPT prints to the file NAME, and that file."
+  (let ((file (child-file name)))
+    (uiop:delete-file-if-exists file)
+    (values (list "sh" "-c" (format nil "~A > \"$0.new\" && mv \"$0.new\" \"$0\"" script) file) file)))
+
+(defun recorded (file)
+  (wait-until (lambda () (probe-file file)))
+  (and (probe-file file) (uiop:read-file-lines file)))
+
+(defun links-and-windows ()
+  (output (esc "[H") (esc "[2J") "see https://example.com/page now" (esc "[3;1H")
+          (osc "8;;http://osc8.example/") "a link" (osc "8;;") (osc "7;file:///usr") (esc "[10;1H"))
+  (move 5 1)
+  (let ((plain (picture :no-link)))
+    (multiple-value-bind (command file) (recorder "opened" "printf '%s\\n' \"$@\"")
+      (setf (getf lispterm::*window-options* :link-command) command)
+      (xdotool "keydown" "Control_L")
+      (move 1 8)
+      (check :link-underlined (loop for column from 5 to 28 collect (list 1 column))
+             (changed-cells plain (picture :link-underlined)))
+      (xdotool "click" 1)
+      (check :link-opened '("https://example.com/page") (recorded file))
+      (move 3 3)
+      (check :osc-8-link-underlined (loop for column from 1 to 6 collect (list 3 column))
+             (changed-cells plain (picture :osc-8-link-underlined)))
+      (uiop:delete-file-if-exists file)
+      (xdotool "click" 1)
+      (check :osc-8-link-opened '("http://osc8.example/") (recorded file))
+      (xdotool "keyup" "Control_L")
+      (check :underline-goes-with-control nil (changed-cells plain (picture :no-link-again)))))
+  (multiple-value-bind (command file) (recorder "window" "pwd")
+    (setf (getf lispterm::*window-options* :new-window-command) command)
+    (key "ctrl+shift+n")
+    (check :new-window-in-the-reported-directory '("/usr") (recorded file)))
+  (check-input :links-send-nothing ""))
+
+(defun prompt-keys ()
+  (output (esc "[H") (esc "[2J"))
+  (dotimes (command 3)
+    (output (osc "133;A") "$ " (osc "133;B") (format nil "command ~D" command)
+            (format nil "~c~c" #\Return #\Newline) (osc "133;C"))
+    (dotimes (line 30) (output (format nil "~D.~D~c~c" command line #\Return #\Newline)))
+    (output (osc "133;D")))
+  (let ((bottom (picture :newest-output)))
+    (key "ctrl+shift+z")
+    (key "ctrl+shift+z")
+    (picture :previous-prompt)
+    (clicks 3 1 1)
+    (middle-click 5 1)
+    (check-input :prompt-is-on-top (format nil "$ command 1~%"))
+    (key "ctrl+shift+x")
+    (key "ctrl+shift+x")
+    (check-input :prompt-keys-send-nothing "")
+    (check :next-prompt-returned-to-the-bottom nil
+           (remove 24 (changed-cells bottom (picture :newest-output-again)) :key #'first))))
+
+(defun session () (lispterm::host-session *host*))
+(defun peer-client () (lispterm.display.x11::x-state-client (ltd:display-backend-state *peer*)))
+
+(defun urgency-hint-p ()
+  (let ((reply (xclhb:get-property-sync (peer-client) 0 *window* xclhb:+atom--wm-hints+
+                                        xclhb:+atom--wm-hints+ 0 9)))
+    (and (= 32 (xclhb:get-property-reply-format reply))
+         (logbitp 0 (aref (xclhb:get-property-reply-value reply) 1)))))
+
+(defun bell ()
+  (let* ((client (peer-client)) (requests '())
+         (root (xclhb:screen-root (elt (xclhb:setup-roots (xclhb:client-server-information client)) 0)))
+         (attention (lispterm.display.x11::atom-id client "_NET_WM_STATE_DEMANDS_ATTENTION"))
+         (peer-window (getf (ltd:display-metrics *peer*) :window-id)))
+    ;; Stand in for the window manager, which gets SubstructureNotify events of the root.
+    (apply #'xclhb:change-window-attributes client root (ash 1 11)
+           (append (make-list 11 :initial-element 0) (list (ash 1 19)) (make-list 3 :initial-element 0)))
+    (xclhb:set-event-handler client 33
+      (lambda (event)
+        (let ((data (xclhb:client-message-event-data event)))
+          (when (eql attention (aref data 1)) (push (aref data 0) requests)))))
+    (flet ((requested (count)
+             (wait-until (lambda () (ltd:poll-events *peer* :timeout .02) (>= (length requests) count)))
+             (reverse requests)))
+      (output (string (code-char 7)))
+      (check :focused-window-asks-for-nothing nil (progn (sleep .2) (urgency-hint-p)))
+      (xdotool "windowfocus" "--sync" peer-window)
+      (wait-until (lambda () (not (lispterm::session-focused-p (session)))))
+      (output (string (code-char 7)) (string (code-char 7)))
+      (check :asks-the-window-manager '(1) (requested 1))
+      (check :urgency-hint t (urgency-hint-p))
+      (xdotool "windowfocus" "--sync" *window*)
+      (check :stops-asking '(1 0) (requested 2))
+      (check :no-urgency-hint nil (urgency-hint-p))))
+  (let ((plain (picture :before-the-flash)))
+    (setf (nerimux/terminal:profile-setting
+           (lispterm.engine:profile (lispterm::session-screen (session))) :visual-bell)
+          t
+          lispterm::*flash-time* 2)
+    (output (string (code-char 7)))
+    (wait-until (lambda () (lispterm::session-flash-shown-p (session))))
+    (check :flash-changes-every-cell (* 24 80) (length (changed-cells plain (picture :flash))))
+    (wait-until (lambda () (not (lispterm::session-flash-shown-p (session)))))
+    (check :flash-ends nil (changed-cells plain (picture :after-the-flash)))))
+
 (defun resize-window (columns)
   (xdotool "windowsize" *window* (* 8 columns) 384)
   (check (list :window-columns columns) t
@@ -371,6 +476,9 @@
            (rectangle-and-keyboard-selections)
            (other-clients)
            (tracking-and-alternate-screen)
+           (links-and-windows)
+           (prompt-keys)
+           (bell)
            (wrapping-in-a-narrower-window)
            (searching)
            (scrollbar)

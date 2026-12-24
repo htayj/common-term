@@ -13,7 +13,7 @@
  #:set-selection #:request-selection #:backend-set-selection #:backend-request-selection
  #:+selection-limit+
  #:backend-open #:backend-close #:backend-poll #:backend-blit #:backend-set-title #:backend-metrics
- #:set-icon-name #:backend-set-icon-name #:display-iconified-p
+ #:set-urgent #:backend-set-urgent #:set-icon-name #:backend-set-icon-name #:display-iconified-p
   #:configure-authoritative-p
  #:display #:display-backend #:display-backend-state #:display-width #:display-height #:display-columns #:display-rows #:display-font #:base-font #:font-size #:change-font #:change-font-size #:display-framebuffer #:display-damage #:display-title #:display-name #:display-configuration
  #:display-window-class #:display-decorations
