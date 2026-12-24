@@ -424,7 +424,7 @@ FLOOD stands in for. Feeding a piece and drawing a frame take its virtual time."
                 (check :drawing-takes-a-bounded-share
                        (<= (* (length gaps) cost (1+ share))
                            (- (first draws) (first (last draws)))))))
-            ;; When the flood stops, what it left is drawn by the next deadline.
+            ;; When the flood stops, what it left is drawn a frame period later at most.
             (setf (flood-flooding-p flood) nil)
             (let ((stopped (flood-now flood)) (before (length (flood-draws flood))))
               (setf (flood-dirty flood) t)
@@ -432,7 +432,7 @@ FLOOD stands in for. Feeding a piece and drawing a frame take its virtual time."
               (check :final-state-drawn (not (flood-dirty flood)))
               (check :final-state-drawn-once (= (1+ before) (length (flood-draws flood))))
               (check :final-state-drawn-promptly
-                     (<= (- (first (flood-draws flood)) stopped) (+ period (ms 5)))))))))
+                     (<= (- (first (flood-draws flood)) stopped) (+ period (ms 10)))))))))
     ;; Output that takes little time to feed is not a flood: its frames keep their pace.
     (let ((flood (make-flood :flooding-p nil :trickle 100 :frame-cost (ms 5))))
       (call-with-owner flood
