@@ -93,6 +93,7 @@
            (lispterm.pty:attach-slave-to-stdio pty :disposable t)
            (rebuild-terminal-streams)
            (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
+           (sb-posix:setenv "COLORTERM" "truecolor" 1)
            (sb-posix:setenv "AUTOLITH_SESSION_STYLE" "direct" 1)
            ;; ASDF/Autolith bootstrap diagnostics retain a separate stream.
            (setf host (apply #'open :pty pty options))
@@ -137,6 +138,7 @@ user closed and a child that exited record neither."
 host and reap the child. Return the exit code: 1 after reporting display or
 close errors on *ERROR-OUTPUT*, otherwise 0."
   (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
+  (sb-posix:setenv "COLORTERM" "truecolor" 1)
   (let* ((host (apply #'open :argv argv options))
          (pty (session-pty (host-session host)))
          (close-error nil))
