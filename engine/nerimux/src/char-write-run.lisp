@@ -360,7 +360,9 @@
                         (when (>= x limit)
                           (when autowrap
                             (return))
+                          ;; Stepping back may bring the cursor inside the margins.
                           (setf x (max 0 (1- limit))
+                                limit (if (> x margin) (1- width) margin)
                                 clean-x -1))
                         (when (and (/= x clean-x) (plusp x) (wide-tail-p (svref row x)))
                           (blank-half (1- x)))

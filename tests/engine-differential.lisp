@@ -271,6 +271,9 @@
 (defun margin-wide ()
   "Wide characters written at and next to the right margin and the last column."
   (with-output-to-string (out)
+    (when (chance 35)
+      (format out "~C[?69h~C[~D;~Ds~C[?7~A" #\Escape #\Escape (between 1 8) (between 2 44)
+              #\Escape (pick "llh")))
     (dotimes (i (between 1 12))
       (when (chance 30)
         (write-string (pick (list (csi "?7h") (csi "?7l") (csi "?69h") (csi "?69l") (csi "4h")
@@ -511,7 +514,11 @@
                            (+ start (cond (size (if (chance 3) (between 1 9) size))
                                           ((chance 50) (between 1 9))
                                           (t (between 1 400)))))))
+             (when *dump*
+               (format *dump* "fed ~S~%" (coerce (subseq octets start end) 'list)))
              (nerimux/terminal/emulator::screen-process-bytes screen octets :start start :end end)
+             (when *dump*
+               (note-state screen))
              (setf start end))))
 
 (defun run-case (index)
