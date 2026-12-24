@@ -100,7 +100,7 @@
                        (:file "src/display/font-otb") (:file "src/display/font-freetype")
                        (:file "src/display/font-family") (:file "src/display/font-fallback")
                        (:file "src/display/shape") (:file "src/display/emoji")
-                       (:file "src/display/font-scaled") (:file "src/display/font")
+                       (:file "src/display/font") (:file "src/display/font-scaled")
                        (:file "src/display/dropped")
                        (:file "src/display/keysyms") (:file "src/display/keys")
                        (:file "src/display/protocol")

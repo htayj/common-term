@@ -194,8 +194,9 @@
       (ensure-directories-exist *directory*)
       (unwind-protect
            (progn
-             (wait-until (lambda ()
-                           (probe-file (format nil "/tmp/.X11-unix/X~A" (subseq *display-name* 1)))))
+             (loop repeat 250
+                   until (probe-file (format nil "/tmp/.X11-unix/X~A" (subseq *display-name* 1)))
+                   do (sleep .02))
              (open-peer)
              (setf *host* (lispterm:open
                            :backend :x11 :renderer :cpu :display-name *display-name*

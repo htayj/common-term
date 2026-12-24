@@ -2,11 +2,6 @@
 
 (in-package #:lispterm.display)
 
-(defstruct (enlarged-font (:include font))
-  "SOURCE, a bitmap font that comes in no other fitting size, with all it draws
-stretched to the cells of this one. SHOWN-FACES is a plist of its faces, likewise."
-  source (shown-faces nil))
-
 (defun scale-length (length scale)
   "LENGTH, not negative, times SCALE in whole pixels, halves rounded up as the
 Wayland fractional scale protocol has it."

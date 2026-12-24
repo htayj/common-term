@@ -97,6 +97,11 @@ fontconfig says will suit."
   "INNER, a font with measures of its own, drawn in cells of these."
   inner)
 
+(defstruct (enlarged-font (:include font))
+  "SOURCE, a bitmap font that comes in no other fitting size, with all it draws
+stretched to the cells of this one. SHOWN-FACES is a plist of its faces, likewise."
+  source (shown-faces nil))
+
 (defun fit-font (inner font)
   "INNER as a fallback of FONT. An outline font is drawn as high as FONT, or less so
 that its digits are no wider."
