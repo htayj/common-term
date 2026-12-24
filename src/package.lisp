@@ -41,6 +41,7 @@
            #:own-selection #:owned-selection #:request-selection
            #:release-selection #:take-selection-requests #:discard-selection-reads
            #:answer-selection-read #:report-mouse-event #:encode-key-event
+           #:encode-text #:reset-generation
            #:bidi-p #:line-order #:line-orders #:line-order-to-visual #:line-order-to-logical
            #:line-order-levels #:line-order-rtl-p #:visual-column #:logical-column
            #:column-rtl-p #:paragraph-rtl-p #:cursor-line #:*bidi-paragraph-limit*

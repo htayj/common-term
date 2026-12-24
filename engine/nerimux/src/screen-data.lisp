@@ -8,6 +8,8 @@
   "Virtual terminal screen: cursor, cell grid, and CPS parser continuation."
   ;; Monotonic intent, independent of actual user-resized grid dimensions.
   (geometry-generation 0 :type integer)
+  ;; How often the terminal was reset (RIS).
+  (reset-generation 0 :type integer)
   (geometry-columns nil :type (or null fixnum))
   (geometry-rows nil :type (or null fixnum))
   (column-mode nil :type boolean)

@@ -35,6 +35,8 @@
   paste-property utf8-string conversion queued-conversions
   clipboard targets timestamp utf8-text stamp-property
   owned-selections pending-claims foreign-requests root atoms drag
+  ;; The XIM client, or NIL when input methods are not used.
+  xim
   ;; The server time of the last key or button event, which a paste answers.
   (input-time xclhb:+time--current-time+))
 
@@ -280,12 +282,20 @@ SEQUENCE say nothing about this display."
   (let ((state (display-backend-state display)))
     (if (x-state-refreshing state)
         (push (list down-p code state-field) (x-state-pending-keys state))
-        (let* ((keyboard (x-state-keyboard state))
+        (let* ((keyboard (x-state-keyboard state)) (compose (display-compose display))
                (description (translate-key keyboard code state-field))
                (modifiers (state-modifiers keyboard state-field)))
-          (cond ((not down-p) (dispatch-key-release display state code description modifiers))
-                (description
-                 (dispatch-key-press display state code description modifiers)))))))
+          (cond ((not down-p)
+                 (ltd::compose-release compose code)
+                 (dispatch-key-release display state code description modifiers))
+                (t (let ((description
+                           (ltd::compose-press
+                            compose code (typed-keysym keyboard code state-field) description
+                            :chord-p (state-chord-p keyboard state-field)
+                            :repeat-p (find code (x-state-held-keys state)
+                                            :key #'ltd::held-key-code))))
+                     (when description
+                       (dispatch-key-press display state code description modifiers)))))))))
 
 (defun refresh-keymap (display)
   (let ((state (display-backend-state display)))
@@ -365,17 +375,22 @@ SEQUENCE say nothing about this display."
           (x-state-timestamp state) (atom-id c "TIMESTAMP")
           (x-state-utf8-text state) (atom-id c "text/plain;charset=utf-8")
           (x-state-stamp-property state) (atom-id c "_COMMON_TERM_SELECTION_TIME"))
-    (xclhb:set-event-handler c 28 (lambda (e) (property-notify state e)))
+    (xclhb:set-event-handler c 28 (lambda (e)
+                                   (xim-servers-changed state (xclhb:property-notify-event-window e)
+                                                        (xclhb:property-notify-event-atom e))
+                                   (property-notify state e)))
     (xclhb:set-event-handler c 29 (lambda (e) (selection-clear d e)))
     (xclhb:set-event-handler c 30 (lambda (e) (selection-request d e)))
     (xclhb:set-event-handler c 31 (lambda (e) (selection-notify d e)))
     (xclhb:set-event-handler c 2
       (lambda (e)
         (setf (x-state-input-time state) (xclhb:key-press-event-time e))
-        (dispatch-key d t (xclhb:key-press-event-detail e) (xclhb:key-press-event-state e))))
+        (unless (xim-takes-key state (subseq (xclhb:client-input-buffer c) 0 32))
+          (dispatch-key d t (xclhb:key-press-event-detail e) (xclhb:key-press-event-state e)))))
     (xclhb:set-event-handler c 3
       (lambda (e)
-        (dispatch-key d nil (xclhb:key-release-event-detail e) (xclhb:key-release-event-state e))))
+        (unless (xim-takes-key state (subseq (xclhb:client-input-buffer c) 0 32))
+          (dispatch-key d nil (xclhb:key-release-event-detail e) (xclhb:key-release-event-state e)))))
     (xclhb:set-event-handler c 4
       (lambda (e)
         (setf (x-state-input-time state) (xclhb:button-press-event-time e))
@@ -411,22 +426,29 @@ SEQUENCE say nothing about this display."
                              (lambda (e)
                                (declare (ignore e))
                                (setf (x-state-held-keys state) nil)
+                               (ltd::reset-compose (display-compose d))
+                               (focus-xim state t)
                                (queue-event d (make-focus-event :focused-p t))))
     (xclhb:set-event-handler c 10
                              (lambda (e)
                                (declare (ignore e))
                                ;; A key released from here on is another window's.
                                (setf (x-state-held-keys state) nil)
+                               (ltd::reset-compose (display-compose d))
+                               (focus-xim state nil)
                                (queue-event d (make-focus-event :focused-p nil))))
     ;; An unmapped window counts as iconified, as in xterm.
     (xclhb:set-event-handler c 18 (lambda (e) (declare (ignore e)) (setf (display-iconified-p d) t)))
     (xclhb:set-event-handler c 19 (lambda (e) (declare (ignore e)) (setf (display-iconified-p d) nil)))
     (xclhb:set-event-handler c 17
                              (lambda (e)
-                               (declare (ignore e))
-                               (queue-event d (make-close-event))))
+                               (let ((window (xclhb:destroy-notify-event-window e)))
+                                 (if (= window win)
+                                     (queue-event d (make-close-event))
+                                     (xim-window-destroyed state window)))))
     (xclhb:set-event-handler c 34 (lambda (e) (declare (ignore e)) (refresh-keymap d)))
     (open-client-messages d state (xclhb:screen-root screen))
+    (when (display-input-method d) (open-xim d (xclhb:screen-root screen)))
     (backend-set-title backend d (display-title d))
     (backend-set-icon-name backend d (display-title d))
     (set-window-identity d c win)
@@ -458,6 +480,7 @@ SEQUENCE say nothing about this display."
           (c (x-state-client s))
           (stream (xclhb:client-stream c))
           (deadline (+ (get-internal-real-time) (* timeout internal-time-units-per-second))))
+       (check-xim-deadline s)
        ;; An unresponsive owner must not permanently disable selections.
        (let ((conversion (x-state-conversion s)))
          (when (and conversion (not (conversion-reading-p conversion))
@@ -577,7 +600,7 @@ SEQUENCE say nothing about this display."
     (when s
       (list :configure-sequence (x-state-configure-sequence s)
             :window-id (x-state-window s) :depth (x-state-depth s) :bits-per-pixel
-            (x-state-bpp s)))))
+            (x-state-bpp s) :input-method (xim-status s)))))
 
 (defun x11-target-matches-p (request width height)
   (and request (= width (lispterm.display:geometry-request-width request))

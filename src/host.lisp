@@ -58,7 +58,7 @@ when the owner is supervising a display retained by failed startup."
                   (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font
                   fallback-fonts system-fallback emoji-font font-features ligatures
-                  colors scrollbar search-regexp)
+                  colors scrollbar search-regexp (input-method t))
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels; NIL is the
@@ -67,7 +67,8 @@ FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those o
 the system come after them. EMOJI-FONT is the font that draws emoji in colour.
 FONT-FEATURES are strings that turn OpenType features of the fonts on or off, and
 LIGATURES is :NEVER, :CURSOR or :ALWAYS, as in CONFIGURE. DECORATIONS is
-:AUTO, :CLIENT or :NONE; see OPEN-DISPLAY. COLORS
+:AUTO, :CLIENT or :NONE; see OPEN-DISPLAY. INPUT-METHOD is true to take text from
+the input method of the desktop. COLORS
 is a plist of *COLOR-OPTIONS*, with colours as numbers. SCROLLBAR is true to show one,
 and SEARCH-REGEXP to begin searches as regular expressions."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
@@ -95,6 +96,7 @@ and SEARCH-REGEXP to begin searches as regular expressions."
                           :configuration `(:backend ,backend :renderer ,renderer
                                                :display-name ,display-name :title ,title
                                                :window-class ,window-class :decorations ,decorations
+                                               :input-method ,(and input-method t)
                                                ,@(font-configuration options))))
          (startup (make-host-command
                    :operation :startup

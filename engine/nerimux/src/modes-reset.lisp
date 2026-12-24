@@ -60,6 +60,7 @@
         (screen-zone-marks screen) 0
         (screen-partial-notifications screen) nil)
   (clrhash (screen-soft-charsets screen))
+  (incf (screen-reset-generation screen))
   (reset-graphics screen)
   (change-title-modes screen nil nil)
   (reset-profile-state screen))

@@ -238,6 +238,13 @@ NERIMUX/TERMINAL:ENCODE-KEY-EVENT."
     :modifiers modifiers :text text
     :shifted-key shifted-key :base-key base-key :action action))
 
+(defun encode-text (screen text)
+  "Octets to send the application for TEXT typed without a key, or NIL for none."
+  (nerimux/terminal:encode-text screen text))
+(defun reset-generation (screen)
+  "How often SCREEN was reset."
+  (nerimux/terminal/types:screen-reset-generation screen))
+
 (defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))
 (defun end-synchronized-output (screen)
   "Reset mode 2026 on the application's behalf."

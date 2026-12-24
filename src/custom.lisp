@@ -4,7 +4,8 @@
 
 (defparameter *option-order*
   '(:theme :foreground :background :cursor-color :selection-foreground :selection-background
-    :palette :font :font-size :bold-font :italic-font :bold-italic-font :emoji-font :font-features :ligatures :rows :columns :backend :renderer :title :window-class :decorations :term
+    :palette :font :font-size :bold-font :italic-font :bold-italic-font :emoji-font :font-features :ligatures :rows :columns :backend :renderer :title :window-class :decorations
+    :input-method :term
     :scrollbar :search-regexp :profile :settings :keys)
   "The order in which options are written; others follow in that of their names.")
 

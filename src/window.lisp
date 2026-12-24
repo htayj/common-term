@@ -83,6 +83,11 @@
                        (:withdrawn (setf (session-attention session) nil) :withdrawn)))))
     (when attention (ltd:set-urgent display (eq attention :wanted)))))
 
+(defun window-serve-input-method (session display)
+  (when (sb-thread:with-mutex ((session-lock session))
+          (shiftf (session-input-method-reset-p session) nil))
+    (ltd:reset-input-method display)))
+
 (defun session-forget-selections (session)
   "Closing the window gives up its selections. Call under SESSION-LOCK."
   (let ((screen (session-screen session)))
@@ -238,6 +243,7 @@ as it was."
               (window-geometry-intent host display)
               (window-serve-selections host display)
               (window-serve-attention session display)
+              (window-serve-input-method session display)
               (let ((events (ltd:poll-events display :timeout 0)))
                 ;; Poll already applied native geometry. Read metrics before
                 ;; publishing a grid so all four fields change together.

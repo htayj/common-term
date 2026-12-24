@@ -54,7 +54,15 @@ an application it is shown on lines of double size, as large as other glyphs the
 
 (defstruct key-event key text modifiers shifted-key base-key (action :press))
 
-(defstruct text-event text)
+(defstruct text-event
+  "Text typed without a key that stands for it, as an input method commits it."
+  text)
+
+(defstruct preedit-event
+  "The text an input method is still composing, empty once there is none. CARET is the
+index of the character its caret is before, or NIL to show none, and the characters from
+START to END, if START is not NIL, are the part being converted."
+  (text "") caret start end)
 
 (defstruct resize-event
   (columns nil :read-only t) (rows nil :read-only t)

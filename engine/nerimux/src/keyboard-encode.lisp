@@ -496,3 +496,17 @@
                  (screen-keyboard-modes screen))))
     (when (plusp (length string))
       (babel:string-to-octets string :encoding :utf-8))))
+
+(defun encode-text (screen text)
+  "The octets SCREEN's application is sent for TEXT typed without a key, as an input
+   method commits it.  They are TEXT itself, or when the application asked for all
+   keys as sequences with their text, a sequence for the key 0, as kitty describes."
+  (when (plusp (length text))
+    (babel:string-to-octets
+     (if (and (= (logior +kitty-all-keys+ +kitty-associated-text+)
+                 (logand (screen-kitty-keyboard-flags screen)
+                         (logior +kitty-all-keys+ +kitty-associated-text+)))
+              (%printable-text text))
+         (%escape-string "[0;;~{~D~^:~}u" (map 'list #'char-code text))
+         text)
+     :encoding :utf-8)))

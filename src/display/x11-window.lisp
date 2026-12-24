@@ -55,7 +55,9 @@
 (defun client-message (display state event)
   (let ((type (xclhb:client-message-event-type event))
         (data (xclhb:client-message-event-data event)))
-    (when (= 32 (xclhb:client-message-event-format event))
+    (when (and (not (xim-client-message
+                     state event (subseq (xclhb:client-input-buffer (x-state-client state)) 0 32)))
+               (= 32 (xclhb:client-message-event-format event)))
       (flet ((is (name) (= type (named-atom state name))))
         (cond ((is "WM_PROTOCOLS") (window-manager-message display state data))
               ((is "XdndEnter") (drag-enter state data))
