@@ -9,6 +9,8 @@
       (max 1 (floor (screen-width screen) 2))
       (screen-width screen)))
 
+(declaim (inline clamp-row-cursor))
+
 (defun clamp-row-cursor (screen)
   (declare (type screen screen))
   (setf (screen-cursor-x screen)

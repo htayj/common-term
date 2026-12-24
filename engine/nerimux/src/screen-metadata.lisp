@@ -109,10 +109,24 @@
   (let ((flags (screen-wrap-flags screen)))
     (when flags
       (let ((end (min (1+ bottom) (length flags))))
-        (when (< -1 top end)
-          ;; The bits move towards the start, which SBCL's REPLACE does in place.
-          (replace flags flags :start1 top :start2 (1+ top) :end2 end)
-          (setf (sbit flags (1- end)) 0))))))
+        (declare (type fixnum end))
+        (cond ((not (< -1 top end)))
+              ((<= (length flags) sb-vm:n-word-bits)
+               ;; All the flags are in one word, the flag of row 0 lowest.
+               (let* ((word (sb-kernel:%vector-raw-bits flags 0))
+                      (size (- end top))
+                      (rows (ash (if (= size sb-vm:n-word-bits)
+                                     sb-ext:most-positive-word
+                                     (1- (ash 1 size)))
+                                 top)))
+                 (declare (type sb-vm:word word rows) (type (integer 1 #.sb-vm:n-word-bits) size))
+                 (setf (sb-kernel:%vector-raw-bits flags 0)
+                       (logior (logandc2 word rows)
+                               (logand (ash word -1) rows (lognot (ash 1 (1- end))))))))
+              (t
+               ;; The bits move towards the start, which SBCL's REPLACE does in place.
+               (replace flags flags :start1 top :start2 (1+ top) :end2 end)
+               (setf (sbit flags (1- end)) 0)))))))
 
 (defun screen-palette-color (screen index)
   "Resolve INDEX against the OSC override, screen theme, and stock palette."

@@ -61,6 +61,8 @@
               (min (rightmost-column screen) (+ (screen-cursor-x screen) n))
               (screen-cursor-y screen)))
 
+(declaim (inline cursor-down/scroll))
+
 (defun cursor-down/scroll (screen)
   "Move cursor down one line.  At the bottom margin the scroll region scrolls
    instead, unless the cursor is outside the left and right margins.

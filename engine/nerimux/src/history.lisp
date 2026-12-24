@@ -66,6 +66,8 @@
             (history-wrapped history) (grown (history-wrapped history))
             (history-start history) 0))))
 
+(declaim (inline history-push history-drop-oldest))
+
 (defun history-push (history cells size wrapped-p)
   "Add a line as the newest."
   (declare (type history history))
