@@ -13,13 +13,17 @@
 
 (defstruct font
   "What every kind of font has. BYTES are the octets of its file and PATH the
-namestring it was read from, or NIL for a font built directly."
+namestring it was read from, or NIL for a font built directly. FACES is a plist of
+the fonts to draw :BOLD, :ITALIC and :BOLD-ITALIC text from, where there are any.
+STYLED holds the glyphs made of others: clusters, wide, struck twice or slanted."
   width
   height
   ascent
   bytes
   (cache (make-hash-table))
-  (path nil))
+  (path nil)
+  (faces nil)
+  (styled (make-hash-table :test 'equal)))
 
 (defstruct (bitmap-font (:include font))
   cmap-offset
@@ -74,13 +78,15 @@ namestring it was read from, or NIL for a font built directly."
                          0
                          (mod (+ g delta) 65536)))))))))))
 
-(defun otb-glyph (font char)
+(defun otb-glyph (font char &optional (span 1))
+  "The dots of CHAR in SPAN cells of FONT side by side, by rows."
   (let* ((v (bitmap-font-bytes font))
          (gid (font-glyph-index font (char-code char)))
          (s (+ (bitmap-font-eblc font) 8))
          (array (+ (bitmap-font-eblc font) (be32 v s)))
+         (cells-width (* span (font-width font)))
          (out
-          (make-array (* (font-width font) (font-height font)) :element-type 'bit
+          (make-array (* cells-width (font-height font)) :element-type 'bit
                       :initial-element 0)))
     (dotimes (i (be32 v (+ s 8)))
       (let* ((a (+ array (* i 8))) (first (be16 v a)) (last (be16 v (+ a 2))))
@@ -129,9 +135,9 @@ namestring it was read from, or NIL for a font built directly."
                        (dx (+ left x))
                        (dy (+ top y)))
                   (when
-                      (and (<= 0 dx) (< dx (font-width font)) (<= 0 dy)
+                      (and (<= 0 dx) (< dx cells-width) (<= 0 dy)
                            (< dy (font-height font)))
-                    (setf (aref out (+ dx (* dy (font-width font))))
+                    (setf (aref out (+ dx (* dy cells-width)))
                             (ldb (byte 1 (- 7 (mod bit 8)))
                                  (aref v (+ bits (floor bit 8)))))))))
             (return)))))

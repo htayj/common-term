@@ -26,7 +26,9 @@
            #:cursor-column #:cell-at #:cell-character #:cell-width
            #:cell-combining #:cell-glyph #:cell-image #:cursor-shape
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
-           #:cell-underline-p #:cell-blink-p #:line-size #:logical-columns #:reverse-screen-p
+           #:cell-underline-p #:cell-blink-p
+           #:cell-italic-p #:cell-faint-p #:cell-concealed-p #:cell-strikethrough-p
+           #:cell-overline-p #:cell-underline-style #:cell-underline-color #:line-size #:logical-columns #:reverse-screen-p
            #:dirty-p #:clear-damage #:palette-color
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
            #:set-cell-pixels #:report-size-change #:set-window-state

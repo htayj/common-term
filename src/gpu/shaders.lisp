@@ -10,6 +10,7 @@
     (:output :ivec2 :v-origin 0 :flat)
     (:output :uvec4 :v-meta 1 :flat)
     (:output :ivec2 :v-shape 2 :flat)
+    (:output :uint :v-rule 4 :flat)
     (:main
      (:let :int :line (:cast :int (:swizzle :a-style :w)))
      (:let :int :sx (:choose (:= :line 0) 1 2))
@@ -26,7 +27,8 @@
                             (:* (:cast :int (:swizzle :a-cell :y)) :ch)))
      (:set :v-meta (:uvec4 (:swizzle :a-cell :z) (:swizzle :a-cell :w)
                           (:swizzle :a-style :x) (:swizzle :a-style :y)))
-     (:set :v-shape (:ivec2 (:cast :int (:swizzle :a-style :z)) :line))
+     (:set :v-shape (:ivec2 (:cast :int (:bit-and (:swizzle :a-style :z) (:uint 255))) :line))
+     (:set :v-rule (:shift-right (:swizzle :a-style :z) (:uint 8)))
      ;; Two triangles: (0,0) (1,0) (0,1), (0,1) (1,0) (1,1).
      (:let :int :corner-x (:choose (:or (:= :vertex-id 1) (:>= :vertex-id 4)) 1 0))
      (:let :int :corner-y (:choose (:or (:and (:>= :vertex-id 2) (:<= :vertex-id 3))
@@ -64,6 +66,7 @@
     (:input :ivec2 :v-origin 0 :flat)
     (:input :uvec4 :v-meta 1 :flat)
     (:input :ivec2 :v-shape 2 :flat)
+    (:input :uint :v-rule 4 :flat)
     (:output :vec4 :o-color 0)
     (:main
      (:let :int :cw (:swizzle :u-cell-size :x))
@@ -89,10 +92,33 @@
                 (:and (:> :gx 0) (:<= :gx :cw)))
       ((:let :int :before ,(coverage-fetch-form '(:- :gx 1)))
        (:set :ink (:choose (:> :before :ink) :before :ink))))
-     (:if (:and (:/= (:bit-and :flags (:uint 2)) (:uint 0)) (:= :gy (:- :ch 2)))
+     ;; Underlines: UNDERLINE-DOT-P on the CPU. :LINE-X counts dots from the left
+     ;; end of the line, so that a pattern runs on from cell to cell.
+     (:let :int :row (:- :ch 2))
+     (:let :int :line-x (:+ (:/ (:swizzle :v-origin :x) :sx) :gx))
+     (:let :int :style (:cast :int (:bit-and (:shift-right :flags (:uint 7)) (:uint 7))))
+     (:let :int :wave (:% :line-x 4))
+     (:let :int :rule-row
+       (:choose (:= :style 2)
+                (:+ :row (:choose (:= :wave 1) 1 (:choose (:= :wave 3) -1 0)))
+                :row))
+     (:let :bool :underlined
+       (:and (:/= (:bit-and :flags (:uint 2)) (:uint 0))
+             (:choose (:= :style 1)
+                      (:or (:= :gy (:- :row 1)) (:= :gy (:+ :row 1)))
+                      (:and (:= :gy :rule-row)
+                            (:choose (:= :style 3)
+                                     (:= (:% :line-x 2) 0)
+                                     (:choose (:= :style 4) (:< (:% :line-x 6) 3) :true))))))
+     ;; STRIKE-ROW on the CPU, and the overline in the top row.
+     (:let :bool :stroke
+       (:or (:and (:/= (:bit-and :flags (:uint 32)) (:uint 0)) (:= :gy (:/ (:* :ch 17) 32)))
+            (:and (:/= (:bit-and :flags (:uint 64)) (:uint 0)) (:= :gy 0))))
+     (:if (:or :underlined :stroke)
       ((:set :ink 255)))
+     (:set :underlined (:and :underlined (:not :stroke)))
      (:if (:/= (:bit-and :flags (:uint 4)) (:uint 0))
-      ((:set :ink 0)))
+      ((:set :ink 0) (:set :underlined :false)))
      ;; Line cursors: BAR-CURSOR-WIDTH and UNDERLINE-CURSOR-HEIGHT on the CPU.
      (:let :int :bar (:/ (:+ :cw 2) 5))
      (:set :bar (:choose (:< :bar 1) 1 :bar))
@@ -102,8 +128,10 @@
                      (:>= :gy (:- :ch :rule)))
                (:and (:/= (:bit-and :flags (:uint 16)) (:uint 0))
                      (:< :gx :bar)))
-      ((:set :ink 255)))
+      ((:set :ink 255) (:set :underlined :false)))
      (:let :uint :over (:swizzle :v-meta :z))
+     (:if (:and :underlined (:/= (:bit-and :flags (:uint 1024)) (:uint 0)))
+      ((:set :over :v-rule)))
      (:let :uint :under (:swizzle :v-meta :w))
      ;; BLEND-INK on the CPU.
      (:let :uint :rgb

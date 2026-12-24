@@ -6,13 +6,16 @@
 and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
-                  &key font font-size rows columns backend renderer title window-class
+                  &key font font-size bold-font italic-font bold-italic-font
+                    rows columns backend renderer title window-class
                     profile settings)
   "Set what a window opens with unless the command line says otherwise. FONT is
-the path of a font file and FONT-SIZE its height in pixels. PROFILE names a
+the path of a font file and FONT-SIZE its height in pixels. BOLD-FONT,
+ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). Later calls add to earlier ones."
-  (declare (ignore font font-size rows columns backend renderer title window-class profile))
+  (declare (ignore font font-size bold-font italic-font bold-italic-font
+                   rows columns backend renderer title window-class profile))
   (loop for (name value) on options by #'cddr
         do (if (eq name :settings)
                (loop for (setting setting-value) on settings by #'cddr
@@ -91,6 +94,12 @@ directory. An error in a file is reported and the rest of that file skipped."
            (setf (getf options :columns) (positive argument)))
           ((string= argument "--font")
            (setf (getf options :font) (value argument)))
+          ((string= argument "--bold-font")
+           (setf (getf options :bold-font) (value argument)))
+          ((string= argument "--italic-font")
+           (setf (getf options :italic-font) (value argument)))
+          ((string= argument "--bold-italic-font")
+           (setf (getf options :bold-italic-font) (value argument)))
           ((string= argument "--font-size")
            (setf (getf options :font-size) (positive argument)))
           ((string= argument "--no-init"))
@@ -105,7 +114,7 @@ directory. An error in a file is reported and the rest of that file skipped."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--bold-font FILE] [--italic-font FILE] [--bold-italic-font FILE]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --bold-font, --italic-font and --bold-italic-font~%name the files of those faces; without one the regular face is struck twice or~%slanted. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))

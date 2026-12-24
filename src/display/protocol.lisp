@@ -169,8 +169,9 @@
 
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term")
-                          (columns 80) (rows 24) font-path font-size
+                          (columns 80) (rows 24) font-path font-size font-faces
                           (renderer :auto))
+  "FONT-FACES is a plist of the font files for :BOLD, :ITALIC and :BOLD-ITALIC text."
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
   (check-type columns (integer 1 10000))
@@ -186,10 +187,11 @@
             :configuration (list :backend backend :display-name display-name
                                  :title title :columns columns :rows rows
                                  :window-class window-class
-                                 :font-path font-path :font-size font-size :renderer renderer))))
+                                 :font-path font-path :font-size font-size
+                                 :font-faces font-faces :renderer renderer))))
     (handler-case
         (progn
-          (setf (display-font display) (load-font font-path font-size))
+          (setf (display-font display) (apply #'load-font font-path font-size font-faces))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))

@@ -117,9 +117,10 @@ widest advance is that of the double-width characters when the font has them."
 (defun freetype-draws-p (font char)
   (plusp (%ft-char-index (freetype-font-face font) (char-code char))))
 
-(defun freetype-glyph (font char)
-  "The coverage of CHAR in one cell of FONT: an octet for each pixel, by rows."
-  (let* ((width (font-width font)) (height (font-height font))
+(defun freetype-glyph (font char &optional (span 1))
+  "The coverage of CHAR in SPAN cells of FONT side by side: an octet for each pixel,
+by rows."
+  (let* ((width (* span (font-width font))) (height (font-height font))
          (out (make-array (* width height) :element-type '(unsigned-byte 8) :initial-element 0))
          (face (freetype-font-face font)))
     (when (load-face-glyph face (char-code char))
