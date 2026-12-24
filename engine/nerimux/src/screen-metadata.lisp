@@ -35,14 +35,14 @@
 
 
 (defun make-wrap-flags (rows)
-  (make-array rows :initial-element nil))
+  (make-array rows :element-type 'bit :initial-element 0))
 
 (defun wrap-flags-table (flags)
   "The rows FLAGS marks as the keys of a new table, or NIL when FLAGS is."
   (when flags
     (let ((table (make-hash-table :test #'eql)))
       (dotimes (row (length flags) table)
-        (when (svref flags row)
+        (when (plusp (sbit flags row))
           (setf (gethash row table) t))))))
 
 (defun screen-wrapped-rows (screen)
@@ -63,26 +63,26 @@
         (when flags (replace grown flags))
         (setf flags grown
               (screen-wrap-flags screen) grown)))
-    (setf (svref flags row) t)))
+    (setf (sbit flags row) 1)))
 
 (declaim (inline %line-wrapped-p))
 
 (defun %line-wrapped-p (screen row)
   "T when ROW's line wraps onto ROW+1 (capture-pane -J join boundary)."
   (let ((flags (screen-wrap-flags screen)))
-    (and flags (< -1 row (length flags)) (svref flags row) t)))
+    (and flags (< -1 row (length flags)) (plusp (sbit flags row)))))
 
 (defun %clear-line-wrapped (screen row)
   "Clear ROW's wrap flag, its content no longer continues (repositioned/erased)."
   (let ((flags (screen-wrap-flags screen)))
     (when (and flags (< -1 row (length flags)))
-      (setf (svref flags row) nil))))
+      (setf (sbit flags row) 0))))
 
 (defun %clear-all-line-wrapped (screen)
   "Drop all wrap flags, a coarse reset for RIS, DECALN and a resize that cuts lines."
   (let ((flags (screen-wrap-flags screen)))
     (when flags
-      (fill flags nil))))
+      (fill flags 0))))
 
 (defun %end-line-above (screen row)
   "The line above ROW no longer continues on it.  Above the primary grid that is
@@ -110,9 +110,9 @@
     (when flags
       (let ((end (min (1+ bottom) (length flags))))
         (when (< -1 top end)
-          (loop for row of-type fixnum from top below (1- end)
-                do (setf (svref flags row) (svref flags (1+ row))))
-          (setf (svref flags (1- end)) nil))))))
+          ;; The bits move towards the start, which SBCL's REPLACE does in place.
+          (replace flags flags :start1 top :start2 (1+ top) :end2 end)
+          (setf (sbit flags (1- end)) 0))))))
 
 (defun screen-palette-color (screen index)
   "Resolve INDEX against the OSC override, screen theme, and stock palette."

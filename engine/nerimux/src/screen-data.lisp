@@ -42,7 +42,7 @@
   (alt-cursor-y 0 :type fixnum)
   ;; LINE-SIZES and WRAPPED-ROWS of the primary screen while the other is in view.
   (alt-line-sizes (make-hash-table) :type hash-table)
-  (alt-wrap-flags nil :type (or null simple-vector))
+  (alt-wrap-flags nil :type (or null simple-bit-vector))
   (saved-cursor nil :type list)
   (copy-mode-p  nil  :type boolean)
   (copy-hide-position nil :type boolean)
@@ -191,9 +191,9 @@
   (osc-cursor-color nil :type (or null (unsigned-byte 24)))
   (current-hyperlink nil :type (or null string))
   (palette-overrides nil :type (or null simple-vector))
-  ;; True at the index of each row whose text continues on the next one.  NIL until
-  ;; a line wraps.
-  (wrap-flags nil :type (or null simple-vector))
+  ;; 1 at the index of each row whose text continues on the next one.  NIL until a
+  ;; line wraps.
+  (wrap-flags nil :type (or null simple-bit-vector))
   (profile (make-profile) :type terminal-profile)
   (operating-level +maximum-operating-level+
    :type (integer #.+minimum-operating-level+ #.+maximum-operating-level+))

@@ -297,7 +297,7 @@
     (loop for row below (screen-height screen)
           collect (%make-text-line (subseq cells (* row width) (* (1+ row) width))
                                    (gethash row sizes)
-                                   (and wrapped (< row (length wrapped)) (svref wrapped row) t)))))
+                                   (and wrapped (< row (length wrapped)) (plusp (sbit wrapped row)))))))
 
 (defun %primary-lines (screen)
   "Every line of the primary screen, from the oldest in the scrollback to the last
@@ -333,7 +333,7 @@
              (when (text-line-size line)
                (setf (gethash row sizes) (text-line-size line)))
              (when (text-line-wrapped-p line)
-               (setf (svref wrapped row) t)))
+               (setf (sbit wrapped row) 1)))
     (setf (screen-rows-below screen)
           (when (< (+ top height) (length lines))
             (coerce (subseq lines (+ top height)) 'list)))
