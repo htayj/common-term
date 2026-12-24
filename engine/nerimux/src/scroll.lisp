@@ -129,9 +129,8 @@
   "Copy ROW of SCREEN into a new vector and make it the newest line of the
    scrollback.  Enforces the history cap via TRIM-SCROLL-HISTORY after the push.
    Used by SCROLL-UP-ONE and SCROLL-SCREEN-TO-HISTORY."
-  (let* ((w (screen-width screen))
-         (saved (make-array w)))
-    (dotimes (col w) (setf (aref saved col) (screen-cell screen col row)))
+  (let* ((start (row-start screen row))
+         (saved (subseq (screen-grid screen) start (+ start (screen-width screen)))))
     (history-push (screen-history screen) saved
                   (gethash row (screen-line-sizes screen)) (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
