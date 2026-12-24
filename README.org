@@ -175,7 +175,7 @@ command line overrides both.
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
 =:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=,
 =:ligatures= (=:never=, =:cursor= or =:always=), =:font-features= (a list of strings), =:rows=, =:columns=, =:backend=,
-=:renderer=, =:title=, =:window-class=, =:decorations=, =:profile=, =:settings=, a list of the
+=:renderer=, =:title=, =:window-class=, =:decorations=, =:input-method=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
 =:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],
 =:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
@@ -240,6 +240,15 @@ outside the window to resize it, and click the cross to close it.
 Files dropped on the window are pasted as their paths, quoted for the shell where they
 need it and with spaces between; a name with control characters is written as
 =$'...'=, which bash, zsh and ksh read. Dropped text is pasted as it is.
+
+* Input methods
+An input method such as fcitx5 or ibus types into the window: through
+=zwp_text_input_v3= on Wayland and the X Input Method protocol on X11, where
+=XMODIFIERS= names it, as in =@im=fcitx=. The text being composed is drawn underlined at
+the cursor, over the screen, and is sent only when it is committed.
+=:input-method nil=, or =--input-method off=, uses the keyboard alone. Dead keys and
+Compose sequences work in any case, from the Compose table of the locale or the file
+=~/.XCompose=. A pending sequence is not shown.
 
 * Scrolling and selecting
 Shift with Page Up and Page Down scrolls through the scrollback by half a window,

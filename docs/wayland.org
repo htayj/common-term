@@ -114,7 +114,13 @@ Close disconnects the socket first, closes queued ancillary descriptors, unmaps
 all SHM storage and unreferences all xkbcommon objects. It is idempotent. No
 terminal process, Lisp image or other display connection is terminated.
 
-The current backend does not implement IME/text-input protocols or Wayland protocol
+Input methods use =zwp_text_input_v3= (src/display/wayland-text-input.lisp), where the
+compositor has it. Text and preedit take effect at =done=. The cursor rectangle is in
+logical pixels from the top of the grid, and is held back while the last =done= has an
+old serial. Surrounding text is never sent, so =delete_surrounding_text= does nothing.
+Closing first disables the text input and waits up to half a second for the answer.
+
+The current backend does not implement protocol
 extensions beyond the subset above. Font shaping belongs to the
 shared display layer. This transport currently targets Linux x86-64.
 
