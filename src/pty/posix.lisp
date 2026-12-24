@@ -56,6 +56,38 @@
           do (cond ((plusp rc) (return t)) ((zerop rc) (return nil))
                    ((/= (%errno) sb-posix:eintr) (%fail 'pty-io-error :poll)))
           when (zerop (%remaining deadline)) return nil)))
+(defun %wait-readable (descriptors seconds)
+  "The index of the first of DESCRIPTORS that has something to read, an end or an error
+within SECONDS, or NIL."
+  (let ((count (length descriptors)))
+    (cffi:with-foreign-object (p '(:struct pollfd) (max 1 count))
+      (loop for fd in descriptors for index from 0
+            do (let ((entry (cffi:mem-aptr p '(:struct pollfd) index)))
+                 (setf (cffi:foreign-slot-value entry '(:struct pollfd) 'fd) fd
+                       (cffi:foreign-slot-value entry '(:struct pollfd) 'events) 1
+                       (cffi:foreign-slot-value entry '(:struct pollfd) 'revents) 0)))
+      ;; An interrupted wait ends early, which a caller that waits again does not mind.
+      (when (plusp (%poll p count (ceiling (* 1000 (%duration seconds)))))
+        (loop for index below count
+              unless (zerop (cffi:foreign-slot-value (cffi:mem-aptr p '(:struct pollfd) index)
+                                                     '(:struct pollfd) 'revents))
+                return index)))))
+(defun pty-wait (pty seconds &key descriptors (pty-p t))
+  "Wait at most SECONDS for PTY, unless PTY-P is false, or one of DESCRIPTORS to have
+something to read. Return :PTY, the descriptor, or NIL when the time passed."
+  (flet ((others ()
+           (let ((index (%wait-readable descriptors seconds)))
+             (and index (nth index descriptors)))))
+    (if (and pty-p (pty-open-p pty) (not (%close-requested-p pty)))
+        ;; The lock keeps the descriptor from being closed, and its number from being
+        ;; given to another file, while it is waited on.
+        (sb-thread:with-mutex ((pty-lock pty))
+          (if (and (pty-open-p pty) (not (%close-requested-p pty)))
+              (let ((index (%wait-readable (cons (pty-master-fd pty) descriptors) seconds)))
+                (cond ((null index) nil) ((zerop index) :pty)
+                      (t (nth (1- index) descriptors))))
+              (others)))
+        (others))))
 (defparameter *read-size* 65536
   "The most octets one PTY-READ returns. A caller that wants fewer binds it.")
 (defun %read-available (fd buffer size)

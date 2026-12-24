@@ -199,6 +199,130 @@ simple array, so that every cell takes the general loop."
            (check :one-read-gathers-several (> largest 4096)))
       (lispterm.pty:close-pty pty :terminate t :timeout 1))))
 
+;;; Waiting for the PTY and the display
+
+(defun elapsed (thunk)
+  "The value of THUNK and the seconds it took."
+  (let ((start (get-internal-real-time)))
+    (values (funcall thunk)
+            (/ (- (get-internal-real-time) start) internal-time-units-per-second))))
+
+(defun call-with-shell (command thunk)
+  "Call THUNK with a PTY on which /bin/sh runs COMMAND."
+  (let ((pty (lispterm.pty:open-pty :rows 24 :columns 80)))
+    (unwind-protect
+         (progn (lispterm.pty:spawn-on-pty pty (list "/bin/sh" "-c" command))
+                (funcall thunk pty))
+      (lispterm.pty:close-pty pty :terminate t :timeout 1))))
+
+(defun waits ()
+  "A wait ends when the PTY or another descriptor has something to read, and not before."
+  (call-with-shell "stty raw -echo; sleep 0.3; printf x; sleep 0.3; printf y; sleep 30"
+    (lambda (pty)
+      (multiple-value-bind (pipe-read pipe-write) (sb-posix:pipe)
+        (unwind-protect
+             (progn
+               (multiple-value-bind (woke seconds)
+                   (elapsed (lambda () (lispterm.pty:pty-wait pty 1/20 :descriptors (list pipe-read))))
+                 (check :nothing-to-read-waits-the-time (and (null woke) (>= seconds 4/100))))
+               (multiple-value-bind (woke seconds)
+                   (elapsed (lambda () (lispterm.pty:pty-wait pty 10 :descriptors (list pipe-read))))
+                 (check :output-ends-the-wait (and (eq woke :pty) (< seconds 5))))
+               (check :output-ends-the-next-wait-at-once
+                      (eq :pty (lispterm.pty:pty-wait pty 10)))
+               (multiple-value-bind (woke seconds)
+                   (elapsed (lambda () (lispterm.pty:pty-wait pty 1/20 :pty-p nil
+                                                                    :descriptors (list pipe-read))))
+                 (check :unwatched-pty-ends-no-wait (and (null woke) (>= seconds 4/100))))
+               (sb-posix:write pipe-write (sb-sys:vector-sap (coerce #(1) '(simple-array (unsigned-byte 8) (*)))) 1)
+               (check :descriptor-ends-the-wait
+                      (eql pipe-read (lispterm.pty:pty-wait pty 10 :pty-p nil
+                                                                  :descriptors (list pipe-read))))
+               (check :read-what-ended-the-wait
+                      (equalp (lispterm.pty:pty-read pty :timeout 0) (lispterm::utf8 "x"))))
+          (sb-posix:close pipe-read) (sb-posix:close pipe-write)))))
+  ;; A key that the program echoes a little later: the turn that writes it is followed
+  ;; by a wait that the echo ends, and the next turn feeds the echo. The wait is given
+  ;; 20 seconds, so the test fails if the echo has to wait for the time to pass.
+  (call-with-shell "stty raw -echo; while :; do sleep 0.02; dd bs=1 count=1 2>/dev/null; done"
+    (lambda (pty)
+      (let* ((session (lispterm::make-session pty 6 20))
+             (host (lispterm::%make-host :session session :display nil :state :attached))
+             (schedule (lispterm::make-owner-schedule))
+             (sleeps 0)
+             (lispterm::*owner-wait* (lambda (host seconds)
+                                       (declare (ignore host))
+                                       (when (plusp seconds) (incf sleeps) (sleep (min seconds 1/100))))))
+        (sleep 1/2)
+        (dotimes (index 20)
+          (let ((before (lispterm::session-bytes-received session)) (waited 0))
+            (lispterm::session-write session (lispterm::utf8 "k"))
+            (multiple-value-bind (ignored seconds)
+                (elapsed (lambda ()
+                           (loop repeat 10
+                                 do (lispterm::owner-iteration host schedule)
+                                 until (> (lispterm::session-bytes-received session) before)
+                                 do (incf waited) (lispterm::owner-rest host schedule 20))))
+              (declare (ignore ignored))
+              (check :echo-waited-for (plusp waited))
+              (check :echo-ends-the-wait (< seconds 5))
+              (check :echo-fed-by-the-next-turn
+                     (> (lispterm::session-bytes-received session) before)))))
+        (check :echo-never-slept (zerop sleeps))
+        ;; While the size of the window is awaited the PTY is not read, and so it ends
+        ;; no wait, whatever it has.
+        (setf (lispterm::session-geometry-paused-p session) t)
+        (lispterm::session-write session (lispterm::utf8 "k"))
+        (lispterm::owner-iteration host schedule)
+        (sleep 1/10)
+        (let ((wait (lispterm::owner-iteration host schedule)))
+          (multiple-value-bind (ignored seconds)
+              (elapsed (lambda () (lispterm::owner-rest host schedule wait)))
+            (declare (ignore ignored))
+            (check :paused-pty-ends-no-wait (and (plusp sleeps) (>= seconds (min wait 1/100))))))
+        (setf (lispterm::session-geometry-paused-p session) nil))))
+  ;; A PTY that has something a turn does not take ends two waits and no more, and a
+  ;; PTY at its end none: neither makes the owner spin.
+  (call-with-shell "stty raw -echo; printf x; sleep 30"
+    (lambda (pty)
+      (let* ((session (lispterm::make-session pty 6 20))
+             (host (lispterm::%make-host :session session :display nil :state :attached))
+             (schedule (lispterm::make-owner-schedule))
+             (sleeps 0)
+             (lispterm::*owner-wait* (lambda (host seconds)
+                                       (declare (ignore host))
+                                       (when (plusp seconds) (incf sleeps)))))
+        (check :unread-output-arrived (eq :pty (lispterm.pty:pty-wait pty 10)))
+        (call-with-functions
+         (list (cons 'lispterm::session-read-output #'ignoring))
+         (lambda ()
+           (dotimes (index 10)
+             (lispterm::owner-rest host schedule (lispterm::owner-iteration host schedule)))))
+        (check :unread-pty-ends-two-waits (= sleeps 8))
+        (lispterm::owner-iteration host schedule)
+        (check :output-read-watches-the-pty-again
+               (and (plusp (lispterm::session-bytes-received session))
+                    (lispterm::owner-schedule-watch-pty-p schedule))))))
+  (call-with-shell "exit 0"
+    (lambda (pty)
+      (let* ((session (lispterm::make-session pty 6 20))
+             (host (lispterm::%make-host :session session :display nil :state :attached))
+             (schedule (lispterm::make-owner-schedule))
+             (sleeps 0) (turns 0)
+             (lispterm::*owner-wait* (lambda (host seconds)
+                                       (declare (ignore host))
+                                       (when (plusp seconds) (incf sleeps) (sleep seconds)))))
+        (check :end-of-the-pty-arrived (eq :pty (lispterm.pty:pty-wait pty 10)))
+        (multiple-value-bind (ignored seconds)
+            (elapsed (lambda ()
+                       (loop repeat 40
+                             for wait = (lispterm::owner-iteration host schedule)
+                             while wait
+                             do (incf turns) (lispterm::owner-rest host schedule wait))))
+          (declare (ignore ignored))
+          (when (= turns 40)
+            (check :ended-pty-ends-no-wait (and (>= sleeps 38) (>= seconds 1/10)))))))))
+
 ;;; The slice of time that feeds output
 
 (defun random-output (state length)
@@ -516,6 +640,7 @@ window draws of the same output."
     (shm-copy)
     (plain-cells font)
     (pty-reads)
+    (waits)
     (read-slices)
     (owner-flood)
     (final-frame font))

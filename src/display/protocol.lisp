@@ -472,6 +472,17 @@ Backend cleanup must be retryable and retain unfinished resource ownership."
   (close-display display)
   (apply #'open-display (display-configuration display)))
 
+(defgeneric backend-wait-descriptors (backend display)
+  (:documentation "The descriptors that have something to read when POLL-EVENTS has work.")
+  (:method (backend display) (declare (ignore backend display)) nil))
+
+(defun wait-descriptors (display)
+  "The descriptors to wait on for DISPLAY to have events. A caller that waits on them
+still polls as often as it did without them: not everything a poll does shows there."
+  (assert-owner display)
+  (when (display-open-p display)
+    (backend-wait-descriptors (display-backend display) display)))
+
 (defun poll-events (display &key (timeout 0))
   (assert-owner display)
   (check-type timeout (real 0))

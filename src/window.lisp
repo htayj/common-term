@@ -415,7 +415,10 @@ Other commands are rejected; the PTY session and renderer are never touched."
   ;; While output floods no frame is drawn before FLOOD-HOLD. FED is the time spent
   ;; feeding output since FRAME-END, when the last frame was done, OCTETS what the
   ;; session had received by then, and LAST-OUTPUT when output last arrived.
-  (flood-hold 0) (fed 0) (frame-end 0) (octets 0) (last-output 0))
+  (flood-hold 0) (fed 0) (frame-end 0) (octets 0) (last-output 0)
+  ;; Whether the wait after this turn may end when the PTY has something to read, and
+  ;; how many such waits in a row were followed by a turn without output.
+  (watch-pty-p nil) (idle-wakes 0))
 
 (defparameter *flood-frame-share* 8
   "While output floods, a frame is followed by this many times the time it took in
@@ -480,7 +483,7 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
                        (setf (owner-schedule-io-backoff schedule)
                              (+ now (* 1/10 internal-time-units-per-second))))
                       ((and (vectorp result) (plusp (length result)))
-                       (setf output-p t)
+                       (setf output-p t (owner-schedule-idle-wakes schedule) 0)
                        (let ((end (funcall *owner-clock*)))
                          (setf (owner-schedule-last-output schedule) end)
                          (incf (owner-schedule-fed schedule) (- end now))))))
@@ -513,6 +516,12 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
     ;; A budget-limited writable FIFO gets another fair turn immediately. A zero
     ;; write must wait, rather than spin on non-writable PTY input. Pending output
     ;; still gets its normal bounded read on each turn.
+    ;; A PTY that is at its end, or is not read while a size is awaited, or was not read
+    ;; when it last ended a wait, always has something to read: it ends no wait.
+    (setf (owner-schedule-watch-pty-p schedule)
+          (and (>= (funcall *owner-clock*) (owner-schedule-io-backoff schedule))
+               (not (session-geometry-paused-p session))
+               (< (owner-schedule-idle-wakes schedule) 2)))
     (if (or output-p (eq input-status :budget)) 0
         (let* ((now (funcall *owner-clock*))
                (deadline (owner-schedule-next-frame schedule))
@@ -523,6 +532,21 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
             (when (and target (> target now))
               (setf wait (min wait (/ (- target now) internal-time-units-per-second)))))
           wait)))))
+
+(defun owner-rest (host schedule seconds)
+  "Wait SECONDS before the next turn, or less when the PTY or the display has something
+to read."
+  (let* ((display (host-display host))
+         (pty (session-pty (host-session host)))
+         (descriptors (and (typep display 'ltd:display) (eq (host-state-value host) :attached)
+                           (handler-case (ltd:wait-descriptors display) (error () nil))))
+         (watch-pty-p (and (owner-schedule-watch-pty-p schedule) (typep pty 'lispterm.pty:pty))))
+    (cond ((not (plusp seconds)) (funcall *owner-wait* host seconds))
+          ((or descriptors watch-pty-p)
+           (when (eq :pty (lispterm.pty:pty-wait pty seconds :descriptors descriptors
+                                                             :pty-p watch-pty-p))
+             (incf (owner-schedule-idle-wakes schedule))))
+          (t (funcall *owner-wait* host seconds)))))
 
 (defun window-worker (host &optional startup-command)
   (let ((schedule (make-owner-schedule)))
@@ -539,7 +563,7 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
                (supervise-display-cleanup host))
              (return-from window-worker nil))
            (loop for wait = (owner-iteration host schedule)
-                 while wait do (funcall *owner-wait* host wait)))
+                 while wait do (owner-rest host schedule wait)))
       (handler-case (window-close host)
         (error (condition) (host-record-error host :worker-cleanup condition)))
       (set-host-state host :quiesced))))

@@ -489,6 +489,12 @@ SEQUENCE say nothing about this display."
         (1 (xclhb::process-reply c buffer))
         (otherwise (xclhb::process-event c type buffer))))))
 
+(defmethod backend-wait-descriptors ((backend (eql :x11)) d)
+  (let* ((s (display-backend-state d))
+         (c (and s (x-state-client s)))
+         (stream (and c (xclhb:client-stream c))))
+    (when (and stream (open-stream-p stream)) (list (sb-sys:fd-stream-fd stream)))))
+
 (defmethod backend-poll ((backend (eql :x11)) d timeout)
   (handler-case
    (let* ((s (display-backend-state d))
