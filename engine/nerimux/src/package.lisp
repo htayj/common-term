@@ -10,7 +10,10 @@
     decides what that does to the grid.")
   (:export
    #:write-sized-text
-   #:write-ascii-run
+   #:write-text-run
+   #:write-ascii-stretch
+   #:settle-run
+   #:forget-run
    #:cursor-up
    #:cursor-down
    #:cursor-right
@@ -219,6 +222,7 @@
   (:export
    #:%dispatch-sgr-code
    #:apply-sgr
+   #:apply-sgr-direct
    #:push-sgr
    #:pop-sgr
    #:%pen-to-sgr-params))
@@ -235,7 +239,7 @@
     and generates the replies the host expects back (DSR/CPR cursor reports, DA1/DA2
     device attributes, DECRQM mode state, XTWINOPS size reports).  Declarative on
     purpose: the sequence set is a specification, not an algorithm.")
-            (:export #:execute-csi))
+            (:export #:execute-csi #:direct-csi))
 
 (defpackage #:nerimux/terminal/parser
   (:use #:cl

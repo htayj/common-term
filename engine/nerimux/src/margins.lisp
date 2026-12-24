@@ -5,10 +5,11 @@
 (defun row-columns (screen &optional (row (screen-cursor-y screen)))
   "Number of addressable character positions in ROW, independent of pixel size."
   (declare (type screen screen))
-  (let ((sizes (screen-line-sizes screen)))
-    (if (and (plusp (hash-table-count sizes)) (gethash row sizes))
-        (max 1 (floor (screen-width screen) 2))
-        (screen-width screen))))
+  (if (and (not (plain-lines-p screen)) (gethash row (screen-line-sizes screen)))
+      (max 1 (floor (screen-width screen) 2))
+      (screen-width screen)))
+
+(declaim (inline clamp-row-cursor))
 
 (defun clamp-row-cursor (screen)
   (declare (type screen screen))
@@ -60,6 +61,8 @@
 
 (defun origin-row (screen)
   (if (screen-origin-mode screen) (screen-scroll-top screen) 0))
+
+(declaim (inline addressed-column addressed-row))
 
 (defun addressed-column (screen column)
   "The column that the 0-based cursor address COLUMN names.  In origin mode it

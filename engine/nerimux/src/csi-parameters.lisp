@@ -29,6 +29,8 @@
               (1- (screen-height screen))
               (1- p2))))
 
+(declaim (inline %cup-row %cup-column))
+
 (defun %cup-row (screen p1)
   "Translate a 1-based CUP/HVP row P1 to a 0-based screen row, honoring DECOM
    origin mode (?6): when set, the row is relative to the scroll-region top and

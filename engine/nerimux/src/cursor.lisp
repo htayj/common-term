@@ -29,6 +29,8 @@
                (clamp-row-cursor screen))))
         specs)))
 
+(declaim (inline set-cursor))
+
 (defun set-cursor (screen x y)
   "Move the cursor to (X, Y), clamping both coordinates into bounds.
    Cancels a pending wrap (explicit positioning discards the last-column flag)."
@@ -61,6 +63,8 @@
               (min (rightmost-column screen) (+ (screen-cursor-x screen) n))
               (screen-cursor-y screen)))
 
+(declaim (inline cursor-down/scroll))
+
 (defun cursor-down/scroll (screen)
   "Move cursor down one line.  At the bottom margin the scroll region scrolls
    instead, unless the cursor is outside the left and right margins.
@@ -72,6 +76,8 @@
         ((< (screen-cursor-y screen) (1- (screen-height screen)))
          (incf (screen-cursor-y screen))))
   (clamp-row-cursor screen))
+
+(declaim (inline cursor-lf))
 
 (defun cursor-lf (screen)
   "Line feed: move cursor down, scrolling the scroll region if at the bottom."

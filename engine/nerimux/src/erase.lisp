@@ -38,11 +38,15 @@
    a linear span across rows, except those carrying a mark in SPARED.  An erase
    that spares DECSCA protection is a selective erase.
    Sets screen-dirty-p whenever any cell is written."
-  (loop for y from y0 to y1
+  (declare (type screen screen) (type fixnum x0 y0 x1 y1) (type (unsigned-byte 16) spared))
+  (loop with blank-row-p = nil
+        for y of-type fixnum from y0 to y1
         do (%clear-line-wrapped screen y)   ; erased content no longer wraps (capture -J)
            (let ((bx (if (= y y0) x0 0))
                  (ex (min (1- (row-columns screen y))
                           (if (= y y1) x1 (1- (screen-width screen))))))
+             (declare (type fixnum bx ex))
+             (setf blank-row-p nil)
              (if (logtest spared +mark-protected+)
                  (loop for x from bx to ex
                        for cell = (screen-cell screen x y)
@@ -50,10 +54,21 @@
                          do (setf (screen-cell screen x y) (%erased-cell screen cell t)))
                  (let ((cells (screen-row screen y))
                        (blank (%row-blank screen)))
-                   (loop for x from bx to ex
-                         unless (logtest spared (cell-marks (svref cells x)))
-                           do (setf (svref cells x) blank))))
-             (repair-row screen y)))
+                   (declare (type simple-vector cells))
+                   (cond ((> bx ex))
+                         ((and (logtest spared (screen-protection-written screen))
+                               (loop for x of-type fixnum from bx to ex
+                                     thereis (logtest spared
+                                                      (cell-marks (the cell (svref cells x))))))
+                          (loop for x of-type fixnum from bx to ex
+                                unless (logtest spared (cell-marks (the cell (svref cells x))))
+                                  do (setf (svref cells x) blank)))
+                         (t
+                          (fill cells blank :start bx :end (1+ ex))
+                          (setf blank-row-p (and (zerop bx) (= ex (1- (screen-width screen)))))))))
+             ;; A row that is blank from end to end has no wide character to repair.
+             (unless blank-row-p
+               (repair-row screen y))))
   (repair-text-blocks screen)
   (screen-mark-rows-dirty screen))
 

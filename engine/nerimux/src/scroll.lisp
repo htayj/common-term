@@ -36,6 +36,8 @@
    the background carries over; foreground and attributes reset to default."
   (make-cell :bg (screen-cur-bg screen) :marks (screen-bidi-marks screen)))
 
+(declaim (inline %row-blank))
+
 (defun %row-blank (screen)
   "A cell as %ERASE-CELL makes it, for filling rows with.  It is shared between
    positions, so it must not be changed."
@@ -53,7 +55,7 @@
   (declare (type screen screen) (type fixnum row left right))
   (fill (screen-row screen row) (%row-blank screen) :start left :end (1+ right))
   (when (and (%whole-row-p screen left right)
-             (plusp (hash-table-count (screen-line-sizes screen))))
+             (not (plain-lines-p screen)))
     (remhash row (screen-line-sizes screen))))
 
 (defun %move-line-sizes (screen top bottom count)
@@ -61,7 +63,7 @@
    down by a negative COUNT."
   (declare (type screen screen) (type fixnum top bottom count))
   (let ((sizes (screen-line-sizes screen)))
-    (unless (zerop (hash-table-count sizes))
+    (unless (plain-lines-p screen)
       (flet ((move (dst-row src-row)
                (let ((size (gethash src-row sizes)))
                  (if size (setf (gethash dst-row sizes) size) (remhash dst-row sizes)))))
@@ -136,21 +138,32 @@
   (nerimux/terminal/profile:profile-setting-default :scrollback-lines)
   "Scrollback cap, in rows, unless the profile sets another.")
 
+(declaim (inline trim-scroll-history))
+
 (defun trim-scroll-history (screen)
   "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
   (declare (type screen screen))
-  (let* ((cap (nerimux/terminal/profile::profile-scrollback-lines (screen-profile screen)))
+  (let* ((lines (nerimux/terminal/profile::profile-scrollback-lines (screen-profile screen)))
+         (cap (if (typep lines 'fixnum) lines most-positive-fixnum))
          (history (screen-history screen))
          (len (history-count history)))
+    (declare (type fixnum cap len))
     (cond ((<= len cap))
           ((zerop cap)
            (setf (screen-spare-line screen) (history-line history 0))
            (clear-scrollback screen))
           (t
-           (loop repeat (- len cap)
-                 do (setf (screen-spare-line screen) (history-drop-oldest history)))
-           (incf (screen-history-trimmed screen) (- len cap))))))
+           (let ((excess (- len cap))
+                 (trimmed (screen-history-trimmed screen)))
+             (declare (type fixnum excess))
+             (loop repeat excess
+                   do (setf (screen-spare-line screen) (history-drop-oldest history)))
+             ;; The count is a fixnum in any session that ends; adding to one needs no call.
+             (setf (screen-history-trimmed screen)
+                   (if (typep trimmed 'fixnum)
+                       (+ (the fixnum trimmed) excess)
+                       (+ trimmed excess))))))))
 
 (defun %push-row-to-scrollback (screen row)
   "Copy ROW of SCREEN and make the copy the newest line of the scrollback.
@@ -159,7 +172,7 @@
   (declare (type screen screen) (type fixnum row))
   (let ((saved (copy-seq (screen-row screen row))))
     (history-push (screen-history screen) saved
-                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                  (and (not (plain-lines-p screen))
                        (gethash row (screen-line-sizes screen)))
                   (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
@@ -172,7 +185,7 @@
   (let ((cells (screen-row screen row))
         (width (screen-width screen)))
     (history-push (screen-history screen) cells
-                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                  (and (not (plain-lines-p screen))
                        (gethash row (screen-line-sizes screen)))
                   (%line-wrapped-p screen row))
     (trim-scroll-history screen)
@@ -192,6 +205,8 @@
     (dotimes (row (screen-height screen))
       (%push-row-to-scrollback screen row))))
 
+(declaim (inline %scroll-screen-up-one))
+
 (defun %scroll-screen-up-one (screen)
   "SCROLL-UP-ONE for margins at the edges of the screen, single-width lines and no
    text blocks: the whole screen moves up, and all its rows stay as they are."
@@ -209,7 +224,8 @@
                 (if (and spare (= (length spare) width))
                     spare
                     (make-array width :initial-element (%row-blank screen)))))))
-    (rotate-rows screen 1)
+    (let ((base (1+ (screen-row-base screen))))
+      (setf (screen-row-base screen) (if (>= base (length (screen-rows screen))) 0 base)))
     (fill (screen-row screen bottom) (%row-blank screen))
     (screen-mark-rows-dirty screen)
     (%shift-line-wrapped-up screen 0 bottom)
@@ -230,7 +246,7 @@
     (when (and (zerop top) (= bottom (1- (screen-height screen)))
                (full-width-margins-p screen)
                (not (screen-text-blocks-near screen))
-               (zerop (hash-table-count (screen-line-sizes screen))))
+               (plain-lines-p screen))
       (return-from scroll-up-one (%scroll-screen-up-one screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))
                (full-width-margins-p screen))

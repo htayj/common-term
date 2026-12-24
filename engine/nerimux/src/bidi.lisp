@@ -41,6 +41,8 @@
   (when (and (screen-setting screen :bidi) (<= 0 direction 2))
     (change-bidi-marks screen +mark-bidi-rtl+ (= direction 2))))
 
+(declaim (inline enter-bidi-paragraph))
+
 (defun enter-bidi-paragraph (screen)
   "After a line feed: a paragraph that begins on the cursor's row takes the marks
    in force."

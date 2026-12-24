@@ -65,7 +65,7 @@ wired after all packages have loaded."
     (dotimes (row height rows)
       (setf (svref rows row) (%make-blank-cells width)))))
 
-(declaim (inline %row-index screen-row))
+(declaim (inline %row-index screen-row (setf screen-row)))
 
 (defun %row-index (screen row)
   "The index in SCREEN-ROWS of ROW.  For a row that is not on the screen it lies
@@ -186,8 +186,8 @@ pure grid accessor."
 half is gone.  START and END must fall on row boundaries."
   (declare (type simple-vector cells) (type fixnum start end))
   (loop with lead-p = nil
-        for index from start below end
-        for cell = (aref cells index)
+        for index of-type fixnum from start below end
+        for cell of-type cell = (svref cells index)
         do (ecase (if (cell-block cell) 1 (cell-width cell))
              (0 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))

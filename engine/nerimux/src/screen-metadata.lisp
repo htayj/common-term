@@ -102,6 +102,8 @@
           when (and flag (<= top row) (if (plusp count) (<= row bottom) (< row bottom)))
             do (%mark-line-wrapped screen row))))
 
+(declaim (inline %shift-line-wrapped-up))
+
 (defun %shift-line-wrapped-up (screen top bottom)
   "Shift wrap flags to track a scroll-up of region [TOP,BOTTOM]: a flag at row Y in
    (TOP,BOTTOM] moves to Y-1; the flag at TOP scrolls off; BOTTOM's flag is cleared."
@@ -109,10 +111,26 @@
   (let ((flags (screen-wrap-flags screen)))
     (when flags
       (let ((end (min (1+ bottom) (length flags))))
-        (when (< -1 top end)
-          ;; The bits move towards the start, which SBCL's REPLACE does in place.
-          (replace flags flags :start1 top :start2 (1+ top) :end2 end)
-          (setf (sbit flags (1- end)) 0))))))
+        (declare (type fixnum end))
+        (cond ((not (< -1 top end)))
+              ((<= (length flags) sb-vm:n-word-bits)
+               ;; All the flags are in one word, the flag of row 0 lowest.
+               (let* ((word (sb-kernel:%vector-raw-bits flags 0))
+                      (size (- end top))
+                      (ones (if (= size sb-vm:n-word-bits)
+                                sb-ext:most-positive-word
+                                (1- (ash 1 (the (integer 1 (#.sb-vm:n-word-bits)) size)))))
+                      (rows (ldb (byte sb-vm:n-word-bits 0)
+                                 (ash ones (the (integer 0 (#.sb-vm:n-word-bits)) top))))
+                      (last (ash 1 (the (integer 0 (#.sb-vm:n-word-bits)) (1- end)))))
+                 (declare (type sb-vm:word word ones rows last))
+                 (setf (sb-kernel:%vector-raw-bits flags 0)
+                       (logior (logandc2 word rows)
+                               (logandc2 (logand (ash word -1) rows) last)))))
+              (t
+               ;; The bits move towards the start, which SBCL's REPLACE does in place.
+               (replace flags flags :start1 top :start2 (1+ top) :end2 end)
+               (setf (sbit flags (1- end)) 0)))))))
 
 (defun screen-palette-color (screen index)
   "Resolve INDEX against the OSC override, screen theme, and stock palette."

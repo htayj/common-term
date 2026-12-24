@@ -54,6 +54,7 @@
    #:%make-blank-cells
    #:cell
    #:make-cell
+   #:%make-pen-cell
    #:cell-p
    #:cell-char
    #:cell-fg
@@ -115,6 +116,13 @@
    #:%make-blank-rows
    #:screen-row-blank
    #:screen-ascii-cells
+   #:screen-run-row
+   #:plain-lines-p
+   #:screen-text-cells
+   #:screen-text-cells-lost
+   #:screen-protection-written
+   #:screen-run-x
+   #:screen-run-y
    #:screen-row-base
    #:rotate-rows
    #:screen-cursor-x

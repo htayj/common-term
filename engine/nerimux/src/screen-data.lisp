@@ -122,10 +122,23 @@
   (cluster (make-cluster) :type cluster :read-only t)
   ;; The blank that rows cleared now are filled with.
   (row-blank nil :type (or null cell))
-  ;; The cells written for printable ASCII characters in the pens used last, the
-  ;; latest first.  Each element is NIL or a vector with a cell for each such
-  ;; character that was written and, last, a cell that says which pen they are in.
-  (ascii-cells (make-array 16 :initial-element nil) :type simple-vector :read-only t)
+  ;; The cells written for printable ASCII characters, by pen.  Each element is NIL
+  ;; or a vector with a cell for each such character that was written and, last, a
+  ;; cell that says which pen they are in.  The first element is for the pen used
+  ;; last; a pen's place among the others follows from its colours and attributes,
+  ;; and a pen that comes to a place in use takes it over.
+  (ascii-cells (make-array 1025 :initial-element nil) :type simple-vector :read-only t)
+  ;; Cells written for characters outside ASCII, each at a place that follows from
+  ;; its character and pen, and how many of them another cell has put out of its
+  ;; place.  NIL until one is written.
+  (text-cells nil :type (or null simple-vector))
+  (text-cells-lost 0 :type fixnum)
+  ;; Where a run of text put its last character, while that character is not yet
+  ;; recorded as the cluster being written.  Set only while SCREEN-PROCESS-BYTES
+  ;; reads on without anything that could tell the difference.
+  (run-row nil :type (or null simple-vector))
+  (run-x 0 :type fixnum)
+  (run-y 0 :type fixnum)
   (focus-events nil :type boolean)
   (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
   (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))
@@ -169,6 +182,9 @@
   (cur-ul-color +default-color+ :type (unsigned-byte 25))
   (cur-attrs2 0 :type (unsigned-byte 8))
   (cur-protection 0 :type (unsigned-byte 8))
+  ;; Every protection mark a cell of this screen may carry: those that were in
+  ;; force when a character was written.  Cells get these marks nowhere else.
+  (protection-written 0 :type (unsigned-byte 8))
   (attribute-extent 0 :type (integer 0 2))
   (checksum-extension 0 :type (unsigned-byte 6))
   (response-queue nil :type list)
@@ -218,6 +234,15 @@
   (let ((slots (copy-list slots)))
     (remf slots :cells)
     (apply #'%allocate-screen :rows (%split-cells cells width height) slots)))
+
+(declaim (inline plain-lines-p))
+
+(defun plain-lines-p (screen)
+  "Whether no line of SCREEN has a size of its own.  This is asked at every line
+   feed and every run of text, so it reads the count of SCREEN-LINE-SIZES where it
+   is kept, without a call."
+  (declare (type screen screen))
+  (zerop (the fixnum (sb-impl::hash-table-%count (screen-line-sizes screen)))))
 
 (declaim (inline screen-dirty-p (setf screen-dirty-p) screen-mark-rows-dirty))
 

@@ -33,6 +33,8 @@
 (defconstant +text-selector+ #xFE0E "VS15.")
 (defconstant +emoji-selector+ #xFE0F "VS16.")
 
+(declaim (inline end-cluster))
+
 (defun end-cluster (cluster)
   (setf (cluster-cell cluster) nil))
 

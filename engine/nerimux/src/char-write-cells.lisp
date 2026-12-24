@@ -28,8 +28,17 @@
       (setf (screen-zone-marks screen) (logand +mark-output+ marks)))
     marks))
 
+(declaim (inline note-protection-written))
+
+(defun note-protection-written (screen)
+  "Record that a cell is being made with the protection in force."
+  (unless (zerop (screen-cur-protection screen))
+    (setf (screen-protection-written screen)
+          (logior (screen-protection-written screen) (screen-cur-protection screen)))))
+
 (defun %pen-cell (screen ch width &optional glyph)
   "A cell showing CH, drawn as GLYPH if given, over WIDTH columns in the current pen."
+  (note-protection-written screen)
   (make-cell :char ch
              :glyph glyph
              :fg (screen-cur-fg screen)
