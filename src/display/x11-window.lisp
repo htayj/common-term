@@ -1,5 +1,67 @@
 (in-package #:lispterm.display.x11)
 
+;;; Translucent windows
+
+(defun visual-alpha-mask (visual)
+  "The bits of a 32-bit pixel that VISUAL has for no colour."
+  (logandc2 #xffffffff (logior (xclhb:visualtype-red-mask visual)
+                               (xclhb:visualtype-green-mask visual)
+                               (xclhb:visualtype-blue-mask visual))))
+
+(defun translucent-visual (info screen)
+  "A TrueColor visual of SCREEN whose pixels have alpha, or NIL."
+  (let ((depth (find 32 (xclhb:screen-allowed-depths screen) :key #'xclhb:depth-depth))
+        (format (find 32 (xclhb:setup-pixmap-formats info) :key #'xclhb:format-depth)))
+    (and depth format (= 32 (xclhb:format-bits-per-pixel format))
+         (find-if (lambda (visual)
+                    (and (= 4 (xclhb:visualtype-class visual))
+                         (= 8 (logcount (visual-alpha-mask visual)))))
+                  (xclhb:depth-visuals depth)))))
+
+(defun create-window-colormap (client screen visual)
+  (let ((colormap (xclhb:allocate-resource-id client)))
+    (xclhb:create-colormap client xclhb:+colormap-alloc--none+ colormap (xclhb:screen-root screen)
+                           (xclhb:visualtype-visual-id visual))
+    colormap))
+
+(defmethod ltd:backend-opacity-p ((backend (eql :x11)) display)
+  "The depth of a window is fixed when it opens, so one that opened opaque stays so. Where
+the server has a deeper visual the answer is :REOPENED, for a window opened in its place."
+  (declare (ignore backend))
+  (let ((state (display-backend-state display)))
+    (cond ((null state) nil)
+          ((plusp (x-state-alpha-mask state)) t)
+          ((x-state-argb-server-p state) :reopened))))
+
+;;; Sizes that hold whole cells
+
+(defun size-hints (display)
+  "WM_NORMAL_HINTS: the padding is the base size and a cell the increment."
+  (multiple-value-bind (base-width base-height) (ltd:window-size-for display 0 0)
+    (let* ((font (display-font display)) (width (font-width font)) (height (font-height font))
+           (increments (if (ltd:display-resize-increments display) (list width height) '(0 0))))
+      ;; PMinSize, PBaseSize and PResizeInc.
+      (append (list (logior 16 256 (if (ltd:display-resize-increments display) 64 0)) 0 0 0 0
+                    (+ base-width width) (+ base-height height) 0 0)
+              increments (list 0 0 0 0 base-width base-height 0)))))
+
+(defun set-size-hints (display)
+  (let* ((state (display-backend-state display)) (client (x-state-client state))
+         (hints (size-hints display)))
+    (xclhb:change-property client xclhb:+prop-mode--replace+ (x-state-window state)
+                           xclhb:+atom--wm-normal-hints+ xclhb:+atom--wm-size-hints+ 32
+                           (length hints) (atom-octets hints))
+    (xclhb:flush client)))
+
+(defmethod ltd:backend-chrome-changed ((backend (eql :x11)) display)
+  (declare (ignore backend))
+  (set-size-hints display))
+
+(defmethod ltd::backend-font-changed ((backend (eql :x11)) display)
+  (declare (ignore backend))
+  (set-size-hints display)
+  (values (display-width display) (display-height display)))
+
 ;;; Client messages: closing, liveness and drag and drop (XDND, version 5).
 
 (defconstant +xdnd-version+ 5)

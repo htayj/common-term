@@ -68,6 +68,15 @@ logical size; without, =wl_surface.set_buffer_scale= is the scale. =display-metr
 gives =:output-scale=, and =:buffer-scale= for the repetition. Cell sizes reported to
 applications are in buffer pixels.
 
+* Padding and opacity
+The surface is the padding and the grid; =grid-layout= in =protocol.lisp= divides a
+framebuffer among them and =window-size-for= gives the size that holds a grid. Pointer
+positions leave the backend counted from the first cell. A translucent default background
+is premultiplied in the framebuffer, whose pixels go into ARGB buffers as they are, in
+shared memory or straight from the GPU. The whole surface is declared opaque at opacity
+1.0 and none of it below that. =tests/verify.sh chrome-window [x11] [pixman] [gles2]
+[program]= lays windows over known backdrops and compares every pixel.
+
 * Decorations
 Server-side decorations are requested. If the compositor answers with client-side
 mode, or has no decoration protocol, the title bar is drawn on a subsurface above the

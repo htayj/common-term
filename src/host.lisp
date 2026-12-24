@@ -58,6 +58,7 @@ when the owner is supervising a display retained by failed startup."
                   (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font
                   fallback-fonts system-fallback emoji-font font-features ligatures
+                  padding center-grid background-opacity (resize-increments t)
                   colors scrollbar search-regexp)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
@@ -67,11 +68,13 @@ FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those o
 the system come after them. EMOJI-FONT is the font that draws emoji in colour.
 FONT-FEATURES are strings that turn OpenType features of the fonts on or off, and
 LIGATURES is :NEVER, :CURSOR or :ALWAYS, as in CONFIGURE. DECORATIONS is
-:AUTO, :CLIENT or :NONE; see OPEN-DISPLAY. COLORS
+:AUTO, :CLIENT or :NONE; see OPEN-DISPLAY, and there also for PADDING, CENTER-GRID,
+BACKGROUND-OPACITY, which is OPACITY there, and RESIZE-INCREMENTS. COLORS
 is a plist of *COLOR-OPTIONS*, with colours as numbers. SCROLLBAR is true to show one,
 and SEARCH-REGEXP to begin searches as regular expressions."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   fallback-fonts system-fallback emoji-font font-features))
+                   fallback-fonts system-fallback emoji-font font-features
+                   center-grid resize-increments))
   (unless (member ligatures '(nil :never :cursor :always))
     (error 'host-error :operation :open :detail "Ligatures must be :never, :cursor, or :always"))
   (unless (member backend '(:auto :x11 :wayland))
@@ -80,6 +83,9 @@ and SEARCH-REGEXP to begin searches as regular expressions."
     (error 'host-error :operation :open :detail "Renderer must be :auto, :gpu, or :cpu"))
   (unless (member decorations '(:auto :client :none))
     (error 'host-error :operation :open :detail "Decorations must be :auto, :client, or :none"))
+  (handler-case (progn (ltd::parse-padding padding) (ltd::opacity-alpha background-opacity))
+    (ltd:display-error (condition)
+      (error 'host-error :operation :open :detail (ltd:display-error-detail condition))))
   (unless (and (typep rows '(integer 1 300)) (typep columns '(integer 1 500)))
     (error 'host-error :operation :open :detail "Grid exceeds 500 columns or 300 rows"))
   (when (and pty argv)
@@ -95,6 +101,7 @@ and SEARCH-REGEXP to begin searches as regular expressions."
                           :configuration `(:backend ,backend :renderer ,renderer
                                                :display-name ,display-name :title ,title
                                                :window-class ,window-class :decorations ,decorations
+                                               ,@(chrome-configuration options)
                                                ,@(font-configuration options))))
          (startup (make-host-command
                    :operation :startup

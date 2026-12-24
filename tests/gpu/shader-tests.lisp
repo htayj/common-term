@@ -129,7 +129,7 @@ This independent test interpreter checks the maintained AST, not driver output."
 (defun test-cell-shader-semantics (&optional (cw 5) (ch 6))
   (let* ((target-height (* 3 ch))
          (mask (make-array (* cw ch) :initial-element 0))
-         (fg #xe13b79) (bg #x072afb)
+         (fg #xe13b79) (bg #x072afb) (left 7) (bottom 11)
          (vertex (lispterm.gpu:shader-form :vertex))
          (fragment (lispterm.gpu:shader-form :fragment))
          (tested 0) (fetches 0))
@@ -150,7 +150,9 @@ This independent test interpreter checks the maintained AST, not driver output."
                         (and (logbitp 1 flags) (= gy (- ch 2)))))))
       (loop for line from 0 to 3 for sx = (if (zerop line) 1 2) do
         (loop for span from 1 to 2 do
-          (loop for flags from 0 to 7 do
+          (loop for flags from 0 to 7
+                ;; Every other time a background that lets some of what is behind it through.
+                for clear = (if (evenp flags) 0 #x5a) do
             (dotimes (dy ch)
               (dotimes (dx (* span cw sx))
                 (let* ((gx (floor dx sx))
@@ -158,17 +160,20 @@ This independent test interpreter checks the maintained AST, not driver output."
                        (expected (if (source-ink gx gy flags) fg bg))
                        (env (interpret-cell-shader
                              fragment `((:u-target-size . ,(vector 43 target-height))
+                                        (:u-origin . ,(vector left bottom))
                                         (:u-cell-size . ,(vector cw ch)) (:u-atlas-columns . 2)
                                         (:u-atlas . 0) (:v-origin . ,(vector 0 ch))
-                                        (:v-meta . ,(vector 3 flags fg bg)) (:v-shape . ,(vector span line))
-                                        (:fragment-coordinate . ,(vector (+ dx 0.5d0)
-                                                                         (- target-height ch dy 0.5d0) 0 1)))
+                                        (:v-meta . ,(vector 3 flags fg (logior (ash clear 24) bg)))
+                                        (:v-shape . ,(vector span line))
+                                        (:fragment-coordinate
+                                         . ,(vector (+ left dx 0.5d0)
+                                                    (+ bottom (- target-height ch dy 0.5d0)) 0 1)))
                              #'fetch))
                        (actual (cdr (assoc :o-color env))))
                   (check (and (= (round (* (aref actual 0) 255)) (ldb (byte 8 16) expected))
                               (= (round (* (aref actual 1) 255)) (ldb (byte 8 8) expected))
                               (= (round (* (aref actual 2) 255)) (ldb (byte 8 0) expected))
-                              (= 1 (aref actual 3)))
+                              (= (round (* 255 (aref actual 3))) (if (= expected bg) (- 255 clear) 255)))
                          "Pixel mismatch line~D span~D flags~D at (~D,~D)" line span flags dx dy)
                   (incf tested)))))))
       ;; Six corners, full and odd column clipping, and targets narrower than a cell.
@@ -233,7 +238,7 @@ draws the dots the CPU's UNDERLINE-DOT-P and STRIKE-ROW name."
                                    (t bg)))
                            (env (interpret-cell-shader
                                  fragment
-                                 `((:u-target-size . ,(vector 64 (* 3 ch)))
+                                 `((:u-target-size . ,(vector 64 (* 3 ch))) (:u-origin . #(0 0))
                                    (:u-cell-size . ,(vector cw ch)) (:u-atlas-columns . 2)
                                    (:u-atlas . 0) (:v-origin . ,(vector (* column cw sx) ch))
                                    (:v-meta . ,(vector 0 flags fg bg)) (:v-shape . ,(vector 1 line))
@@ -263,7 +268,7 @@ draws the dots the CPU's UNDERLINE-DOT-P and STRIKE-ROW name."
 (defun test-typed-shader-transform ()
   (let* ((original (lispterm.gpu:shader-form :fragment))
          (changed (subst '(:swizzle :v-meta :w) '(:swizzle :v-meta :z) original :test #'equal))
-         (bindings `((:u-target-size . #(5 6)) (:u-cell-size . #(5 6))
+         (bindings `((:u-target-size . #(5 6)) (:u-cell-size . #(5 6)) (:u-origin . #(0 0))
                      (:u-atlas-columns . 1) (:u-atlas . 0) (:v-origin . #(0 0))
                      (:v-meta . ,(vector 0 0 #xff0000 #x0000ff)) (:v-shape . #(1 0))
                      (:fragment-coordinate . #(0.5d0 5.5d0 0 1))))

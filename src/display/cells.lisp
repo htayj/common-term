@@ -15,11 +15,14 @@ such text lies from top to bottom and from left to right (0 near, 1 far, 2
 between); the column and row of this cell in the block; and whether the text is
 struck through.  RTL is true of a cell in a run that is read from right to left and
 whose cells are given as they are seen, so that the cell to its right holds the
-character before it; such cells are shaped together.  SHAPE is set by the display
+character before it; such cells are shaped together.  FG-DEFAULT-P and BG-DEFAULT-P
+say that FG and BG are the default colours and not ones that were asked for, as they
+are when NIL; only the default background is ever translucent.  SHAPE is set by the display
 alone: the TILE that shows the cell when shaping changes its glyph."
   (char #\ ) (width 1) fg bg bold inverse underline blink
   (line-size :single) combining glyph image
-  italic faint strike overline conceal underline-color block rtl shape)
+  italic faint strike overline conceal underline-color block rtl shape
+  fg-default-p bg-default-p)
 
 (defun cell-underline-style (cell)
   (let ((underline (cell-underline cell)))
@@ -68,8 +71,9 @@ an application it is shown on lines of double size, as large as other glyphs the
 
 (defstruct mouse-event
   "ACTION is :press, :release or :motion. BUTTON is the X11 button number, or NIL
-for motion. X and Y are text-area pixels in the units of the cell metrics, and
-lie outside the window while a drag holds the pointer there."
+for motion. X and Y are text-area pixels in the units of the cell metrics, counted
+from the first cell, and lie outside the grid over the padding and while a drag holds
+the pointer outside the window."
   action button x y modifiers)
 
 (defstruct paste-event text)

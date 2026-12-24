@@ -1,0 +1,5 @@
+(load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
+(asdf:load-system "lispterm/launcher")
+(load (merge-pathnames "wayland-platform-gate.lisp" *load-truename*))
+(load (merge-pathnames "chrome-gate.lisp" *load-truename*))
+(unless (lispterm.chrome.gate:run (uiop:command-line-arguments)) (uiop:quit 1))

@@ -2,7 +2,7 @@
  (:use #:cl) (:nicknames #:ltd #:common-term.display)
  (:export #:open-display #:close-display #:reopen-display #:display-open-p #:poll-events
  #:draw-cells #:draw-frame #:scrollbar-thumb #:scrollbar-width #:set-cursor #:present #:set-title #:display-metrics
- #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline #:cell-underline-color #:cell-italic #:cell-faint #:cell-strike #:cell-overline #:cell-conceal #:cell-combining #:cell-glyph #:cell-image #:cell-block #:cell-rtl
+ #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline #:cell-underline-color #:cell-italic #:cell-faint #:cell-strike #:cell-overline #:cell-conceal #:cell-combining #:cell-glyph #:cell-image #:cell-block #:cell-rtl #:cell-fg-default-p #:cell-bg-default-p
  #:make-cell-image #:cell-image-p #:cell-image-pixels #:cell-image-width #:cell-image-height #:cell-image-x #:cell-image-y #:cell-image-below-text
  #:palette-color #:paint-margins #:char-cell-width #:key-event #:make-key-event #:key-event-key #:key-event-text #:key-event-modifiers #:key-event-shifted-key #:key-event-base-key #:key-event-action #:key-event-bytes #:key-modifier
  #:text-event #:make-text-event #:text-event-text #:resize-event #:make-resize-event #:resize-event-columns #:resize-event-rows #:resize-event-width #:resize-event-height
@@ -20,5 +20,7 @@
  #:display-renderer-request #:display-renderer-kind #:display-renderer-fallback-reason
  #:synchronize-display-renderer #:renderer-unavailable
  #:cell-p #:key-event-p #:text-event-p #:resize-event-p #:close-event-p #:focus-event-p #:paste-event-p #:display-error-detail
+ #:change-chrome #:window-size-for #:grid-layout #:padding-pixels #:backend-opacity-p #:backend-chrome-changed
+ #:display-origin-x #:display-origin-y #:display-alpha #:display-resize-increments
  #:font-width #:font-height #:resize-display #:display-error #:display-open-failed #:display-connection-lost))
 (defpackage #:lispterm.display.x11 (:use #:cl #:lispterm.display) (:nicknames #:common-term.display.x11))

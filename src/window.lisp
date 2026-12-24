@@ -227,6 +227,26 @@ as it was."
               (host-shown-font-size host) nil)
         (when event (window-font-changed host display event))))))
 
+(defun chrome-configuration (options)
+  "The arguments of LTD:OPEN-DISPLAY for what surrounds and underlies the grid."
+  (list :padding (getf options :padding) :center-grid (getf options :center-grid)
+        :opacity (getf options :background-opacity)
+        :resize-increments (getf options :resize-increments t)))
+
+(defun window-change-chrome (host options)
+  "Give the window of HOST the padding and the opacity among OPTIONS. Call on the window
+owner. It keeps its size, so the grid may change. An X11 window that opened opaque is
+replaced to become translucent. On an error everything stays as it was."
+  (let* ((arguments (chrome-configuration options)) (display (host-display host))
+         (reopen-p (and display (/= 255 (ltd::opacity-alpha (getf arguments :opacity)))
+                        (eq :reopened (ltd:backend-opacity-p (ltd:display-backend display) display))))
+         (event (when (and display (not reopen-p)) (apply #'ltd:change-chrome display arguments)))
+         (configuration (copy-list (host-configuration host))))
+    (loop for (name value) on arguments by #'cddr do (setf (getf configuration name) value))
+    (setf (host-configuration host) configuration)
+    (cond (reopen-p (window-open host))
+          (event (window-geometry-event host display event)))))
+
 (defun display-step (host &key (poll-p t) (render-p t))
   "Poll independently of rendering. Reject saturated native input one whole event at a time."
   (let ((display (host-display host)))
