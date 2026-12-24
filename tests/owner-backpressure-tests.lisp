@@ -37,6 +37,7 @@
                (lambda (h operation condition)
                  (when (eq operation :input-backpressure) (push condition rejections))
                  (funcall original-error h operation condition)))
+        (cons 'lispterm.pty:pty-resize (lambda (&rest x) (declare (ignore x))))
         (cons 'lispterm.pty:pty-write
               (lambda (pty bytes &key timeout)
                 (declare (ignore pty timeout)) (incf calls)
@@ -48,6 +49,8 @@
                 (prog1 read-bytes (setf read-bytes nil))))
         (cons 'lispterm.pty:pty-process (lambda (&rest x) (declare (ignore x)) nil))
         (cons 'lispterm::window-geometry-intent (lambda (&rest x) (declare (ignore x))))
+        (cons 'lispterm::window-set-cell-metrics (lambda (&rest x) (declare (ignore x))))
+        (cons 'lispterm::window-publish-state (lambda (&rest x) (declare (ignore x))))
         (cons 'ltd:poll-events (lambda (&rest x) (declare (ignore x)) (incf polls)
                                (prog1 events (setf events nil))))
         (cons 'ltd:geometry-tick (lambda (&rest x) (declare (ignore x))))

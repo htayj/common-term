@@ -110,22 +110,25 @@ and alpha, and the pixel of the picture at the top left corner of the cell."
     (unless (nth-value 1 (gethash position touched))
       (setf (gethash position touched) (gethash position (picture-layer-cells layer))))))
 
-(defun picture-layer-note-cell (layer position cell)
-  (when (getf cell :picture)
-    (picture-layer-touch layer position)
-    (setf (gethash position (picture-layer-cells layer)) cell)))
+(defun picture-layer-note-cell (layer place cell)
+  (when (cell-picture cell)
+    (let ((position (place-position place)))
+      (picture-layer-touch layer position)
+      (setf (gethash position (picture-layer-cells layer)) cell))))
 
-(defun picture-layer-forget-cell (layer position)
-  (when (gethash position (picture-layer-cells layer))
-    (picture-layer-touch layer position)
-    (remhash position (picture-layer-cells layer))))
+(defun picture-layer-forget-cell (layer place)
+  (unless (zerop (hash-table-count (picture-layer-cells layer)))
+    (let ((position (place-position place)))
+      (when (gethash position (picture-layer-cells layer))
+        (picture-layer-touch layer position)
+        (remhash position (picture-layer-cells layer))))))
 
 (defun picture-layer-same-slices-p (layer)
   "True when every touched cell shows the part of a picture it showed at the last draw."
   (loop for position being the hash-keys of (picture-layer-touched layer) using (hash-value old)
         for new = (gethash position (picture-layer-cells layer))
-        always (and old new (not (getf old :clipped)) (not (getf new :clipped))
-                    (every #'eql (getf old :picture) (getf new :picture)))))
+        always (and old new (not (cell-clipped old)) (not (cell-clipped new))
+                    (every #'eql (cell-picture old) (cell-picture new)))))
 
 (defun picture-layer-reset (layer)
   "Forget every cell and tile.  The next draw reuses or releases the texture."
@@ -166,13 +169,12 @@ and alpha, and the pixel of the picture at the top left corner of the cell."
 (defun picture-cell-tiles (column cell cell-width find-tile)
   "The tile of each half of CELL.  A half outside the rectangle CELL still covers has none,
 so the tiles of a frame never outnumber its cells."
-  (destructuring-bind (left top right bottom) (getf cell :rectangle)
-    (declare (ignore top bottom))
-    (loop with picture = (getf cell :picture)
+  (let ((left (place-left (cell-place cell))) (right (place-right (cell-place cell))))
+    (loop with picture = (cell-picture cell)
           for side below 2
-          with drawn-width = (if (eq (getf cell :line-size) :single) cell-width (* 2 cell-width))
+          with drawn-width = (if (eq (cell-line-size cell) :single) cell-width (* 2 cell-width))
           for start = (* (+ column side) drawn-width)
-          collect (when (and (< side (getf cell :span)) (< start right)
+          collect (when (and (< side (cell-span cell)) (< start right)
                              (< left (+ start drawn-width)))
                     (funcall find-tile picture (+ (fourth picture) (* side cell-width)))))))
 
@@ -265,7 +267,8 @@ tile a slot.  Return the pairs of tiles in the order of POSITIONS."
 it stays right until the cell is written again: the atlas never evicts or moves a glyph
 that a cell shows.  Return the record's offset."
   (let ((offset (* +picture-stride+ (gethash position (picture-layer-record-index layer))))
-        (source (* +instance-stride+ (gethash position (renderer-pack-index r)))))
+        (source (* +instance-stride+
+                   (place-index (cell-place (gethash position (picture-layer-cells layer)))))))
     (replace records (renderer-pack-staged r) :start1 offset
                      :start2 source :end2 (+ source +instance-stride+))
     offset))
@@ -276,7 +279,7 @@ that a cell shows.  Return the record's offset."
         (index (picture-layer-record-index layer)))
     (clrhash index)
     (loop for position in positions for (first second) in pairs for i from 0
-          for picture = (getf (gethash position (picture-layer-cells layer)) :picture)
+          for picture = (cell-picture (gethash position (picture-layer-cells layer)))
           do (setf (gethash position index) i)
              (loop for value in (list (if first (1+ (picture-tile-slot first)) 0)
                                       (if second (1+ (picture-tile-slot second)) 0)
@@ -298,7 +301,7 @@ that a cell shows.  Return the record's offset."
   "Make every tile and record again from the cells."
   (picture-layer-allocate layer)
   (let* ((cells (picture-layer-cells layer))
-         (clipped-p (lambda (position) (getf (gethash position cells) :clipped)))
+         (clipped-p (lambda (position) (cell-clipped (gethash position cells))))
          (all (loop for position being the hash-keys of cells collect position))
          (whole (remove-if clipped-p all)) (clipped (remove-if-not clipped-p all))
          (positions (append whole clipped))
@@ -310,7 +313,8 @@ that a cell shows.  Return the record's offset."
             (picture-layer-runs layer)
             (append (when whole (list (list 0 (length whole) nil)))
                     (loop for position in clipped for index from (length whole)
-                          collect (list index 1 (getf (gethash position cells) :rectangle)))))
+                          collect (list index 1 (place-rectangle
+                                                 (cell-place (gethash position cells)))))))
       (picture-layer-upload-records layer)
       (renderer-count r :picture-rebuilds))))
 

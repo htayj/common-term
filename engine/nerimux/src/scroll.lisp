@@ -122,7 +122,7 @@
       (loop for row from top to bottom
             do (repair-row screen row)))
     (repair-text-blocks screen)
-    (setf (screen-dirty-p screen) t)))
+    (screen-mark-rows-dirty screen)))
 
 (defun shift-wrapped-lines (screen top bottom count)
   "Make the wrap flags follow what %SCROLL-ROWS moved.  Rows moved in part, between
@@ -211,7 +211,7 @@
                     (make-array width :initial-element (%row-blank screen)))))))
     (rotate-rows screen 1)
     (fill (screen-row screen bottom) (%row-blank screen))
-    (setf (screen-dirty-p screen) t)
+    (screen-mark-rows-dirty screen)
     (%shift-line-wrapped-up screen 0 bottom)
     (setf (screen-cursor-x screen) (min (screen-cursor-x screen) (1- width)))))
 

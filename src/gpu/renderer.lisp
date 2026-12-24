@@ -1,5 +1,28 @@
 (in-package #:lispterm.gpu)
 
+(defstruct (place (:constructor make-place (id column row left top right bottom)))
+  "Where a retained cell is: the column and row it was written at and the rectangle of
+the cells' area it still covers. INDEX is its record in the retained pack."
+  (id 0 :type fixnum) (column 0 :type fixnum) (row 0 :type fixnum)
+  (left 0 :type fixnum) (top 0 :type fixnum) (right 0 :type fixnum) (bottom 0 :type fixnum)
+  cell index name)
+
+(defun place-position (place)
+  "The list that names PLACE in the tables of the picture layer."
+  (or (place-name place)
+      (setf (place-name place)
+            (list (place-column place) (place-row place) (place-left place) (place-top place)
+                  (place-right place) (place-bottom place)))))
+
+(defun place-rectangle (place)
+  (list (place-left place) (place-top place) (place-right place) (place-bottom place)))
+
+(defstruct (retained-cell (:conc-name cell-))
+  "A cell as it was written. FIELDS are the fields of its record after the column, the
+row and the glyph slot. CLIPPED is true of what is left of a cell partly written over."
+  place fields key mask foreground background bold underline hidden span line-size cursor
+  strike overline underline-color picture clipped)
+
 (defclass gpu-renderer ()
   ((context :initarg :context :reader renderer-context)
    (width :accessor renderer-width) (height :accessor renderer-height)
@@ -10,8 +33,10 @@
    (area-width :accessor renderer-area-width) (area-height :accessor renderer-area-height)
    (atlas :accessor renderer-atlas) (atlas-columns :accessor renderer-atlas-columns)
    (atlas-capacity :initform 0 :accessor renderer-atlas-capacity)
-   (cells :initform (make-hash-table :test 'equal) :reader renderer-cells)
-   ;; Fixed cell-sized spatial buckets contain retained rectangle keys.
+   ;; The places that hold a cell, by their numbers.
+   (cells :initform (make-hash-table) :reader renderer-cells)
+   (place-count :initform 0 :accessor renderer-place-count)
+   ;; Tiles of the size of a cell, each with the list of the places that touch it.
    (cell-index :initform (make-hash-table) :reader renderer-cell-index)
    (remainders :initform (make-hash-table :test 'equal) :reader renderer-remainders)
    (program :initform 0 :accessor renderer-program)
@@ -36,11 +61,12 @@
    ;; meaning the bytes the GPU buffer acknowledged.
    (pack-valid :initform nil :accessor renderer-pack-valid)
    (pack-positions :initform nil :accessor renderer-pack-positions)
-   (pack-index :initform (make-hash-table :test 'equal) :reader renderer-pack-index)
+   ;; The number of a place -> its record, as the INDEX of the place says too.
+   (pack-index :initform (make-hash-table) :reader renderer-pack-index)
    (pack-staged :initform nil :accessor renderer-pack-staged)
    (pack-runs :initform nil :accessor renderer-pack-runs)
    (pack-epoch :initform nil :accessor renderer-pack-epoch)
-   ;; Record index -> position of cells rewritten in place since the last pack.
+   ;; Record index -> place of cells rewritten in place since the last pack.
    (pack-changed :initform (make-hash-table) :reader renderer-pack-changed)
    ;; Record indices whose staged bytes await an acknowledged upload.
    (pack-dirty :initform (make-hash-table) :reader renderer-pack-dirty)
@@ -281,94 +307,107 @@ If cleanup fails, the signaled condition also retains the renderer for explicit 
             do (loop for x from (floor left (renderer-cw r)) below (ceiling right (renderer-cw r))
                      do (funcall function (logior x (ash y 24))))))))
 
-(defun renderer-index-cell (r position cell &optional remove-p)
-  (renderer-rectangle-buckets
-   r (getf cell :rectangle)
-   (lambda (tile)
-     (let ((bucket (gethash tile (renderer-cell-index r))))
-       (if remove-p
-           (when bucket
-             (remhash position bucket)
-             (when (zerop (hash-table-count bucket))
-               (remhash tile (renderer-cell-index r))))
-           (progn
-             (unless bucket
-               (setf bucket (make-hash-table :test 'equal)
-                     (gethash tile (renderer-cell-index r)) bucket))
-             (setf (gethash position bucket) t)))))))
+(defun renderer-index-place (r place &optional remove-p)
+  (let ((index (renderer-cell-index r)))
+    (renderer-rectangle-buckets
+     r (place-rectangle place)
+     (lambda (tile)
+       (let ((bucket (gethash tile index)))
+         (if remove-p
+             (let ((rest (delete place bucket :test #'eq)))
+               (if rest (setf (gethash tile index) rest) (remhash tile index)))
+             (setf (gethash tile index) (cons place bucket))))))))
+
+(defun renderer-add-place (r place cell)
+  "Retain CELL at PLACE."
+  (setf (place-cell place) cell (cell-place cell) place
+        (gethash (place-id place) (renderer-cells r)) place)
+  (picture-layer-note-cell (renderer-pictures r) place cell)
+  (renderer-index-place r place))
+
+(defun renderer-remove-place (r place)
+  (renderer-index-place r place t)
+  (remhash (place-id place) (renderer-cells r))
+  (picture-layer-forget-cell (renderer-pictures r) place)
+  (setf (place-cell place) nil))
+
+(defun renderer-new-place (r column row left top right bottom)
+  (make-place (incf (renderer-place-count r)) column row left top right bottom))
 
 (defun renderer-subtract-cells (r left top right bottom)
   "Subtract coverage from nearby retained fragments without scanning the frame.
-Return the removed position keys and the clipped (key . cell) pieces created."
-  (let ((candidates (make-hash-table :test 'equal)) (remove nil) (pieces nil))
+Return the removed places and the places of the clipped pieces created."
+  (let ((candidates nil) (remove nil) (pieces nil))
     (renderer-rectangle-buckets
      r (list left top right bottom)
      (lambda (tile)
-       (let ((bucket (gethash tile (renderer-cell-index r))))
-         (when bucket
-           (maphash (lambda (position present)
-                      (declare (ignore present))
-                      (renderer-count r :cell-index-visits)
-                      (setf (gethash position candidates) t)) bucket)))))
-    (maphash
-     (lambda (position present)
-       (declare (ignore present))
-       (renderer-count r :cell-intersection-tests)
-       (let ((cell (gethash position (renderer-cells r))))
-         (destructuring-bind (x y end-x end-y) (getf cell :rectangle)
-           (let ((ix (max x left)) (iy (max y top))
-                 (ir (min end-x right)) (ib (min end-y bottom)))
-             (when (and (< ix ir) (< iy ib))
-               (push position remove)
-               (flet ((piece (px py pr pb)
-                        (when (and (< px pr) (< py pb))
-                          (let* ((rectangle (list px py pr pb)) (copy (copy-list cell)))
-                            (setf (getf copy :rectangle) rectangle (getf copy :clipped) t)
-                            (push (cons (append (subseq position 0 2) rectangle) copy) pieces)))))
-                 (piece x y end-x iy) (piece x ib end-x end-y)
-                 (piece x iy ix ib) (piece ir iy end-x ib)))))))
-     candidates)
-    (dolist (position remove)
-      (renderer-index-cell r position (gethash position (renderer-cells r)) t)
-      (remhash position (renderer-cells r))
-      (picture-layer-forget-cell (renderer-pictures r) position))
-    (dolist (piece pieces)
-      (setf (gethash (car piece) (renderer-cells r)) (cdr piece))
-      (picture-layer-note-cell (renderer-pictures r) (car piece) (cdr piece))
-      (renderer-index-cell r (car piece) (cdr piece)))
-    (values remove pieces)))
+       (dolist (place (gethash tile (renderer-cell-index r)))
+         (renderer-count r :cell-index-visits)
+         (pushnew place candidates :test #'eq))))
+    (dolist (place candidates)
+      (renderer-count r :cell-intersection-tests)
+      (let* ((cell (place-cell place))
+             (x (place-left place)) (y (place-top place))
+             (end-x (place-right place)) (end-y (place-bottom place))
+             (ix (max x left)) (iy (max y top))
+             (ir (min end-x right)) (ib (min end-y bottom)))
+        (when (and (< ix ir) (< iy ib))
+          (push place remove)
+          (flet ((piece (px py pr pb)
+                   (when (and (< px pr) (< py pb))
+                     (let ((copy (copy-retained-cell cell)))
+                       (setf (cell-clipped copy) t)
+                       (push (cons (renderer-new-place r (place-column place) (place-row place)
+                                                       px py pr pb)
+                                   copy)
+                             pieces)))))
+            (piece x y end-x iy) (piece x ib end-x end-y)
+            (piece x iy ix ib) (piece ir iy end-x ib)))))
+    (dolist (place remove) (renderer-remove-place r place))
+    (dolist (piece pieces) (renderer-add-place r (car piece) (cdr piece)))
+    (values remove (mapcar #'car pieces))))
 
-(defun renderer-alone-in-tile-p (r position old)
-  "Whether OLD, the retained cell at POSITION, is whole, covers exactly one tile of the
-index and is the only cell there, so that a cell written at POSITION touches no other."
-  (destructuring-bind (column row left top right bottom) position
-    (declare (ignore column row))
-    (let ((cw (renderer-cw r)) (ch (renderer-ch r)))
-      (and old (not (getf old :clipped))
-           (= (- right left) cw) (= (- bottom top) ch)
-           (zerop (mod left cw)) (zerop (mod top ch))
-           (let ((bucket (gethash (logior (floor left cw) (ash (floor top ch) 24))
-                                  (renderer-cell-index r))))
-             (and bucket (= 1 (hash-table-count bucket)) (gethash position bucket) t))))))
+(defun renderer-place-at (r cw ch column row left top right bottom)
+  "The place of exactly these coordinates that holds a cell, and whether it is the only
+place in the tile of its top left corner. CW and CH are the size of a tile."
+  (declare (type fixnum column row left top right bottom) (type (integer 1 #.(expt 2 24)) cw ch))
+  (let ((bucket (gethash (logior (floor left cw) (ash (floor top ch) 24))
+                         (renderer-cell-index r))))
+    (dolist (place bucket)
+      (when (and (= (place-left place) left) (= (place-top place) top)
+                 (= (place-right place) right) (= (place-bottom place) bottom)
+                 (= (place-column place) column) (= (place-row place) row))
+        (return (values place (null (rest bucket))))))))
+
+(defun renderer-alone-in-tile-p (cw ch place alone-p)
+  "Whether the cell at PLACE is whole and covers exactly one tile of the index, of which
+ALONE-P says that it holds no other, so that a cell written there touches no other."
+  (declare (type (integer 1 #.(expt 2 24)) cw ch))
+  (let ((left (place-left place)) (top (place-top place)))
+    (and alone-p (not (cell-clipped (place-cell place)))
+         (= (- (place-right place) left) cw) (= (- (place-bottom place) top) ch)
+         (zerop (mod left cw)) (zerop (mod top ch)))))
+
+(defun place-before-p (a b)
+  "The order of the records: by row, by column, then by rectangle."
+  (macrolet ((by (&rest readers)
+               (if (null readers) nil
+                   `(let ((x (,(first readers) a)) (y (,(first readers) b)))
+                      (or (< x y) (and (= x y) (by ,@(rest readers))))))))
+    (by place-row place-column place-left place-top place-right place-bottom)))
 
 (defun renderer-positions (r)
   ;; Shared ordering for the packed records and the optional scissor draws.
   (renderer-count r :position-sorts)
-  (sort (loop for p being the hash-keys of (renderer-cells r) collect p)
-        (lambda (a b)
-          (or (< (second a) (second b))
-              (and (= (second a) (second b))
-                   (or (< (first a) (first b))
-                       (and (= (first a) (first b))
-                          (loop for x in (cddr a) for y in (cddr b)
-                                when (/= x y) return (< x y)))))))))
+  (sort (loop for place being the hash-values of (renderer-cells r) collect place)
+        #'place-before-p))
 
-(defun renderer-note-write (r position preserved)
+(defun renderer-note-write (r place preserved)
   "Track an in-place cell rewrite for the next incremental pack, or drop the pack."
   (when (renderer-pack-valid r)
-    (let ((index (and preserved (gethash position (renderer-pack-index r)))))
+    (let ((index (and preserved (place-index place))))
       (if index
-          (setf (gethash index (renderer-pack-changed r)) position)
+          (setf (gethash index (renderer-pack-changed r)) place)
           (renderer-invalidate-pack r)))))
 
 (defgeneric renderer-write-cell (renderer column row &key glyph-key mask foreground background
@@ -380,66 +419,65 @@ index and is the only cell there, so that a cell written at POSITION touches no 
                                   strike overline underline-color)
   (renderer-identity r)
   (let* ((scale (if (eq line-size :single) 1 2))
-         (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
-         (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
+         (cw (renderer-cw r)) (ch (renderer-ch r))
+         (area-width (renderer-area-width r))
+         (columns (max 1 (floor area-width cw)))
+         (rows (max 1 (floor (renderer-area-height r) ch)))
          (key (snapshot-glyph-key glyph-key))
-         ;; Reuse the record validator without accepting huge or unvalidated fields. What
-         ;; it gives after the column, row and slot is the same wherever the cell is.
+         ;; What the record validator gives after the column, row and slot is the same
+         ;; wherever the cell is.
          (fields (progn
                    (instance-unsigned column (1- (max 1 (floor columns scale))) :column)
                    (instance-unsigned row (1- rows) :row)
-                   (cdddr (instance-record-fields
-                           1 1 #x100000000 0 0 :foreground foreground :background background
-                           :bold bold :underline underline :hidden hidden :span span
-                           :line-size line-size :cursor cursor :strike strike :overline overline
-                           :underline-color underline-color)))))
+                   (instance-cell-fields foreground background bold underline hidden span
+                                         line-size cursor strike overline underline-color))))
     (checked-mask (renderer-atlas r) mask)
     (checked-picture picture)
-    ;; Subtract new cell coverage from retained background strips. Pixels outside
-    ;; the logical grid keep their previous remainder color, exactly as the CPU.
-    (renderer-subtract-remainders
-     r (+ (renderer-left r) (* column (renderer-cw r) scale))
-     (+ (renderer-top r) (* row (renderer-ch r)))
-     (+ (renderer-left r)
-        (min (renderer-area-width r) (* (renderer-cw r) scale (max 1 (floor columns scale)))
-             (* (+ column span) (renderer-cw r) scale)))
-     (+ (renderer-top r) (* (1+ row) (renderer-ch r))))
-    (let* ((left (* column (renderer-cw r) scale))
-           (top (* row (renderer-ch r)))
-           (right (min (renderer-area-width r)
-                       (* (renderer-cw r) scale (max 1 (floor columns scale)))
-                       (* (+ column span) (renderer-cw r) scale)))
-           (bottom (* (1+ row) (renderer-ch r)))
-           (position (list column row left top right bottom))
-           (old (gethash position (renderer-cells r)))
-           (cell (list :fields fields :key key :mask (copy-seq mask)
-                       :foreground foreground :background background
-                       :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                       :cursor cursor :strike strike :overline overline
-                       :underline-color underline-color
-                       :picture picture :rectangle (list left top right bottom)))
-           (preserved nil))
+    (let* ((left (* column cw scale))
+           (top (* row ch))
+           (right (min area-width (* cw scale (max 1 (floor columns scale)))
+                       (* (+ column span) cw scale)))
+           (bottom (* (1+ row) ch))
+           (cell (make-retained-cell
+                  :fields fields :key key :mask (copy-seq mask)
+                  :foreground foreground :background background
+                  :bold bold :underline underline :hidden hidden :span span :line-size line-size
+                  :cursor cursor :strike strike :overline overline
+                  :underline-color underline-color :picture picture))
+           (place nil) (preserved nil))
+      ;; Subtract new cell coverage from retained background strips. Pixels outside
+      ;; the logical grid keep their previous remainder color, exactly as the CPU.
+      (unless (zerop (hash-table-count (renderer-remainders r)))
+        (renderer-subtract-remainders r (+ (renderer-left r) left) (+ (renderer-top r) top)
+                                      (+ (renderer-left r) right) (+ (renderer-top r) bottom)))
       ;; The packed layout survives only a write replacing exactly one whole cell
       ;; at its own position. A clipped fragment can share that key, so the old
       ;; cell must be unclipped. Everything else, including a non-local exit from
       ;; the mutation, drops the retained pack.
       (unwind-protect
-           (if (renderer-alone-in-tile-p r position old)
-               ;; Subtracting the cell would find and remove OLD alone. Replace it where it is.
-               (progn
-                 (renderer-count r :cell-index-visits)
-                 (renderer-count r :cell-intersection-tests)
-                 (picture-layer-forget-cell (renderer-pictures r) position)
-                 (setf (gethash position (renderer-cells r)) cell)
-                 (picture-layer-note-cell (renderer-pictures r) position cell)
-                 (setf preserved t))
-               (multiple-value-bind (removed pieces) (renderer-subtract-cells r left top right bottom)
-                 (setf (gethash position (renderer-cells r)) cell)
-                 (picture-layer-note-cell (renderer-pictures r) position cell)
-                 (renderer-index-cell r position cell)
-                 (setf preserved (and old (not (getf old :clipped)) (null pieces)
-                                      (equal removed (list position))))))
-        (renderer-note-write r position preserved)))
+           (multiple-value-bind (old alone-p)
+               (renderer-place-at r cw ch column row left top right bottom)
+             (if (and old (renderer-alone-in-tile-p cw ch old alone-p))
+                 ;; Subtracting the cell would find and remove OLD's alone. Replace it where
+                 ;; it is.
+                 (progn
+                   (renderer-count r :cell-index-visits)
+                   (renderer-count r :cell-intersection-tests)
+                   (picture-layer-forget-cell (renderer-pictures r) old)
+                   (setf (place-cell old) cell (cell-place cell) old place old)
+                   (picture-layer-note-cell (renderer-pictures r) old cell)
+                   (setf preserved t))
+                 (let ((whole-p (and old (not (cell-clipped (place-cell old))))))
+                   (multiple-value-bind (removed pieces)
+                       (renderer-subtract-cells r left top right bottom)
+                     ;; The place that was written over keeps its record.
+                     (setf place (or old (renderer-new-place r column row left top right bottom)))
+                     (renderer-add-place r place cell)
+                     (setf preserved (and whole-p (null pieces) (null (rest removed))
+                                          (eq (first removed) old)))))))
+        (if place
+            (renderer-note-write r place preserved)
+            (renderer-invalidate-pack r))))
     (setf (renderer-dirty r) t))
   r)
 
@@ -492,19 +530,23 @@ records and their sorted positions."
          (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
          (buffer (make-instance-buffer :columns columns :rows rows :slot-limit (atlas-max-capacity atlas)))
          (packed (make-array (* 32 (length positions)) :element-type '(unsigned-byte 8))))
-    (atlas-begin-frame atlas (mapcar (lambda (p) (getf (gethash p (renderer-cells r)) :key)) positions))
+    (atlas-begin-frame atlas (mapcar (lambda (p) (cell-key (place-cell p))) positions))
     ;; Complete every ensure before using an epoch or acknowledging any uploads.
     (dolist (p positions)
-      (let ((cell (gethash p (renderer-cells r))))
-        (atlas-ensure-glyph atlas (getf cell :key) (getf cell :mask))))
+      (let ((cell (place-cell p)))
+        (atlas-ensure-glyph atlas (cell-key cell) (cell-mask cell))))
     (loop for p in positions for index from 0
-          for cell = (gethash p (renderer-cells r))
-          do (multiple-value-bind (slot epoch) (atlas-ensure-glyph atlas (getf cell :key) (getf cell :mask))
-               (unless (atlas-reference-valid-p atlas slot epoch (getf cell :key)) (error "Stale instance"))
-               (apply #'instance-buffer-write buffer (first p) (second p) :slot slot
-                      (loop for k in *instance-cell-keys*
-                            append (list k (getf cell k))))
-               (let ((offset (* 32 (+ (first p) (* columns (second p))))))
+          for cell = (place-cell p)
+          do (multiple-value-bind (slot epoch) (atlas-ensure-glyph atlas (cell-key cell) (cell-mask cell))
+               (unless (atlas-reference-valid-p atlas slot epoch (cell-key cell)) (error "Stale instance"))
+               (instance-buffer-write
+                buffer (place-column p) (place-row p) :slot slot
+                :foreground (cell-foreground cell) :background (cell-background cell)
+                :bold (cell-bold cell) :underline (cell-underline cell) :hidden (cell-hidden cell)
+                :span (cell-span cell) :line-size (cell-line-size cell) :cursor (cell-cursor cell)
+                :strike (cell-strike cell) :overline (cell-overline cell)
+                :underline-color (cell-underline-color cell))
+               (let ((offset (* 32 (+ (place-column p) (* columns (place-row p))))))
                  (replace packed (instance-buffer-octets buffer) :start1 (* index 32)
                           :start2 offset :end2 (+ offset 32)))))
     (renderer-count r :atlas-resolutions (* 2 (length positions)))
@@ -515,17 +557,14 @@ records and their sorted positions."
   "Split sorted POSITIONS into (first-record count scissor-rectangle) runs.
 Only a clipped fragment has a rectangle, and a run of its own. Return NIL when
 nothing is clipped: the frame is one unscissored instanced draw."
-  (let ((cells (renderer-cells r)))
-    (when (some (lambda (p) (getf (gethash p cells) :clipped)) positions)
+  (flet ((clipped-p (place) (cell-clipped (place-cell place))))
+    (when (some #'clipped-p positions)
       (loop with remaining = positions with index = 0
             while remaining
-            collect (let* ((cell (gethash (first remaining) cells))
-                           (clipped (getf cell :clipped))
+            collect (let* ((clipped (clipped-p (first remaining)))
                            (n (if clipped 1
-                                  (loop for p in remaining
-                                        until (getf (gethash p cells) :clipped)
-                                        count t))))
-                      (prog1 (list index n (and clipped (copy-list (getf cell :rectangle))))
+                                  (loop for p in remaining until (clipped-p p) count t))))
+                      (prog1 (list index n (and clipped (place-rectangle (first remaining))))
                         (incf index n)
                         (setf remaining (nthcdr n remaining))))))))
 
@@ -533,7 +572,8 @@ nothing is clipped: the frame is one unscissored instanced draw."
   "Adopt a full pack once its atlas and instance uploads have both succeeded."
   (let ((index (renderer-pack-index r)) (staged (renderer-pack-staged r)))
     (clrhash index)
-    (loop for p in positions for i from 0 do (setf (gethash p index) i))
+    (loop for p in positions for i from 0
+          do (setf (gethash (place-id p) index) i (place-index p) i))
     (clrhash (renderer-pack-changed r))
     (clrhash (renderer-pack-dirty r))
     (setf (renderer-pack-positions r) positions
@@ -544,25 +584,25 @@ nothing is clipped: the frame is one unscissored instanced draw."
           (renderer-pack-epoch r) (atlas-epoch (renderer-atlas r))
           (renderer-pack-valid r) t)))
 
-(defun renderer-stage-record (r index position columns rows)
+(defun renderer-stage-record (r index place columns rows)
   "Resolve and re-encode one rewritten cell. Return NIL when its glyph needs the
 full frame's eviction or growth."
-  (let ((cell (gethash position (renderer-cells r))) (atlas (renderer-atlas r)))
+  (let ((cell (place-cell place)) (atlas (renderer-atlas r)))
     (when cell
       (renderer-count r :atlas-resolutions)
       (multiple-value-bind (slot epoch)
-          (atlas-resolve-settled-glyph atlas (getf cell :key) (getf cell :mask))
+          (atlas-resolve-settled-glyph atlas (cell-key cell) (cell-mask cell))
         (when slot
-          (unless (atlas-reference-valid-p atlas slot epoch (getf cell :key)) (error "Stale instance"))
+          (unless (atlas-reference-valid-p atlas slot epoch (cell-key cell)) (error "Stale instance"))
           (renderer-count r :records-encoded)
           ;; The record INSTANCE-ENCODE-RECORD makes of the cell, whose other fields were
           ;; validated and encoded when it was written.
-          (let ((column (first position)) (row (second position)))
+          (let ((column (place-column place)) (row (place-row place)))
             (instance-unsigned column (1- columns) :column)
             (instance-unsigned row (1- rows) :row)
             (instance-unsigned slot (1- (atlas-max-capacity atlas)) :slot)
             (when (instance-store-record (renderer-pack-staged r) (* index 32)
-                                         (list* column row slot (getf cell :fields)))
+                                         (list* column row slot (cell-fields cell)))
               (setf (gethash index (renderer-pack-dirty r)) t)))
           t)))))
 

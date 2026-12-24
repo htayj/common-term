@@ -183,6 +183,14 @@ and whether the picture lies below the text."
   "The colour SGR 58 gave the underline of CELL, or NIL for that of its text."
   (resolve-color (nerimux/terminal:cell-ul-color cell) screen nil))
 (defun dirty-p (screen) (nerimux/terminal/types:screen-dirty-p screen))
+(defun look-stamp (screen)
+  "A number that changes whenever what SCREEN shows may have changed otherwise than by
+cells put into its rows, rows moved or line sizes changed."
+  (nerimux/terminal/types:screen-look-stamp screen))
+(defun row-cells (screen row)
+  "The vector of the cells of ROW, which the engine keeps and changes: read it, and keep
+no more of it than the cells, which are never changed once they are in a row."
+  (nerimux/terminal/types:screen-row screen row))
 (defun clear-damage (screen) (nerimux/terminal:screen-clear-dirty screen))
 
 (defun size-name (size)

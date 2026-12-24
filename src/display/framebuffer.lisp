@@ -38,7 +38,7 @@
               (unless done-p (place old-size old-layout))))))
       (setf (display-columns d) columns (display-rows d) rows
             (display-framebuffer-storage d) storage
-            (display-grid d) grid (display-damage d) damage (display-scrollbar d) nil
+            (display-grid d) grid (display-row-inputs d) nil (display-damage d) damage (display-scrollbar d) nil
             (display-margins d) (list (backdrop-color d *default-background*)
                                       new-width new-height))
       (when (eq (display-renderer-kind d) :gpu)
@@ -374,6 +374,8 @@ as the general loop of RENDER-CPU-CELL does."
 
 (defun draw-cells (d row column cells)
   (assert-owner d)
+  (let ((inputs (display-row-inputs d)))
+    (when (and inputs (< -1 row (length inputs))) (setf (svref inputs row) nil)))
   (multiple-value-setq (column cells) (cells-with-shapes d row column (coerce cells 'vector)))
   (loop with cell-width = (font-width (display-font d))
         for index below (length cells) for col from column
@@ -441,9 +443,32 @@ Cell inverse and screen reverse apply; blink affects no background pixels."
                 :end (+ right (* (+ y dy) (display-width d))))))
     (push (list x y width height) (display-damage d))))
 
+(defvar *kept-cells-p* nil
+  "Bound to true around DRAW-FRAME by a caller that says that a cell it gave to an
+earlier call and gives again is as it was then: a row of such cells is not looked at
+again.")
+
+(defun row-given-again-p (d grid row columns)
+  "Whether the cells of ROW of GRID are the very cells DRAW-FRAME was given for that row
+when it last drew it, and nothing has drawn in the row since."
+  (let* ((inputs (display-row-inputs d))
+         (given (and inputs (< row (length inputs)) (svref inputs row))))
+    (and given (= (length (the simple-vector given)) columns)
+         (loop for col below columns
+               always (eq (svref given col) (aref grid row col))))))
+
+(defun note-row-given (d grid row columns)
+  (let ((inputs (display-row-inputs d)))
+    (unless (and inputs (= (length inputs) (display-rows d)))
+      (setf inputs (make-array (display-rows d) :initial-element nil)
+            (display-row-inputs d) inputs))
+    (let ((given (make-array columns)))
+      (dotimes (col columns) (setf (svref given col) (aref grid row col)))
+      (setf (svref inputs row) given))))
+
 (defun draw-frame (d grid &key cursor-row cursor-col cursor-visible
                             (cursor-shape :block) cursor-color reverse-screen (blink-phase t)
-                            scrollbar)
+                            scrollbar &aux (kept-cells-p *kept-cells-p*))
   "Draw logical rows through the common X11/Wayland framebuffer interface. SCROLLBAR
 is (ABOVE SHOWN TOTAL), the lines above those shown, those shown and all there are,
 or NIL to draw none."
@@ -465,12 +490,15 @@ or NIL to draw none."
         (when row-change
           (dotimes (col (display-columns d))
             (setf (aref (display-grid d) row col) nil)))
-        (draw-cells d row 0 (loop for col below columns collect (aref grid row col)))
-        ;; Odd physical widths leave a strip outside the doubled logical cells.
-        ;; A one-column display instead clips its single doubled cell in place.
-        (when (and (= scale 2) (< (* columns scale) (display-columns d))
-                   (or row-change (not (same-cell-p last old-last))))
-          (paint-row-remainder d row (* columns scale) last)))))
+        ;; A row given again cell for cell is drawn already.
+        (unless (and kept-cells-p (not row-change) (row-given-again-p d grid row columns))
+          (draw-cells d row 0 (loop for col below columns collect (aref grid row col)))
+          (when kept-cells-p (note-row-given d grid row columns))
+          ;; Odd physical widths leave a strip outside the doubled logical cells.
+          ;; A one-column display instead clips its single doubled cell in place.
+          (when (and (= scale 2) (< (* columns scale) (display-columns d))
+                     (or row-change (not (same-cell-p last old-last))))
+            (paint-row-remainder d row (* columns scale) last))))))
   (set-cursor d cursor-row cursor-col :visible cursor-visible :shape cursor-shape
                                      :color cursor-color)
   d)

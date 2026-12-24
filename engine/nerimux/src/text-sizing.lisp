@@ -129,7 +129,7 @@
                     (screen-cell screen (+ x column) (+ y row)) cell))))
         (repair-row screen (+ y row))))
     (repair-text-blocks screen)
-    (%mark-dirty screen)))
+    (setf (screen-dirty-p screen) t)))
 
 (defun %write-text-block (screen block)
   "Write BLOCK at the cursor and leave the cursor after its first row."

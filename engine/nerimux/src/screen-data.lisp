@@ -35,7 +35,10 @@
   ;; NIL while the right margin is the last column of the page.
   (set-right-margin nil :type (or null fixnum))
   (parser #'identity :type function)
-  (dirty-p t :type boolean)
+  (%dirty-p t :type boolean)
+  ;; Changes whenever something other than the cells of the rows and their line sizes
+  ;; may have changed what the screen shows.
+  (look-stamp 0 :type fixnum)
   (lock nil :type (or null lispterm.engine.compat:lock))
   (alt-cells nil)
   (alt-cursor-x 0 :type fixnum)
@@ -215,3 +218,18 @@
   (let ((slots (copy-list slots)))
     (remf slots :cells)
     (apply #'%allocate-screen :rows (%split-cells cells width height) slots)))
+
+(declaim (inline screen-dirty-p (setf screen-dirty-p) screen-mark-rows-dirty))
+
+(defun screen-dirty-p (screen) (screen-%dirty-p screen))
+
+(defun (setf screen-dirty-p) (value screen)
+  "Say that SCREEN has to be drawn again, and that anything it shows may have changed."
+  (when value
+    (setf (screen-look-stamp screen) (logand (1+ (screen-look-stamp screen)) most-positive-fixnum)))
+  (setf (screen-%dirty-p screen) value))
+
+(defun screen-mark-rows-dirty (screen)
+  "Say that SCREEN has to be drawn again because cells were put into rows, rows were
+moved, or line sizes changed, and for no other reason."
+  (setf (screen-%dirty-p screen) t))

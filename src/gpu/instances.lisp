@@ -44,8 +44,9 @@ SLOT-LIMIT is exclusive. OCTETS is borrowed read-only storage for GPU upload."
                    :dirty (make-array count :element-type 'bit :initial-element 1))))
 
 (defun instance-line-size-code (line-size)
-  (or (position line-size '(:single :double-width :double-height-top :double-height-bottom))
-      (error "Invalid instance line size: ~S" line-size)))
+  (case line-size
+    (:single 0) (:double-width 1) (:double-height-top 2) (:double-height-bottom 3)
+    (t (error "Invalid instance line size: ~S" line-size))))
 
 (defun instance-unsigned (value maximum name)
   (unless (and (integerp value) (<= 0 value maximum))
@@ -54,6 +55,31 @@ SLOT-LIMIT is exclusive. OCTETS is borrowed read-only storage for GPU upload."
 
 (defun instance-put-u32 (octets offset value)
   (dotimes (byte 4) (setf (aref octets (+ offset byte)) (ldb (byte 8 (* byte 8)) value))))
+
+(defun instance-cell-fields (foreground background bold underline hidden span line-size cursor
+                             strike overline underline-color)
+  "Validate what a record says of a cell wherever it is, and return its last five uint32
+fields in wire order: flags,fg,bg,span,line-code."
+  (instance-unsigned foreground #xffffff :foreground)
+  (instance-unsigned background #xffffffff :background)
+  (flet ((flag (value) (or (null value) (eq value t))))
+    (unless (and (flag bold) (flag hidden) (flag strike) (flag overline))
+      (error "Instance flags must be boolean")))
+  (let ((style (cond ((or (null underline) (eq underline t)) 0)
+                     ((position underline *instance-underline-styles*))
+                     (t (error "Invalid instance underline: ~S" underline)))))
+    (when underline-color (instance-unsigned underline-color #xffffff :underline-color))
+    (unless (or (eql span 1) (eql span 2)) (error "Instance span must be 1 or 2"))
+    (list (logior (if bold +instance-bold+ 0) (if underline +instance-underline+ 0)
+                  (if hidden +instance-hidden+ 0)
+                  (case cursor ((nil) 0) (:underline +instance-underline-cursor+)
+                    (:bar +instance-bar-cursor+)
+                    (t (error "Invalid instance cursor: ~S" cursor)))
+                  (if strike +instance-strike+ 0) (if overline +instance-overline+ 0)
+                  (ash style +instance-underline-style-shift+)
+                  (if underline-color +instance-underline-color+ 0))
+          foreground background (logior span (ash (or underline-color 0) 8))
+          (instance-line-size-code line-size))))
 
 (defun instance-record-fields (columns rows slot-limit column row
                                &key (slot 0) (foreground 0) (background 0)
@@ -67,26 +93,9 @@ BACKGROUND is how transparent it is, and its colour is premultiplied."
   (instance-unsigned column (1- columns) :column)
   (instance-unsigned row (1- rows) :row)
   (instance-unsigned slot (1- slot-limit) :slot)
-  (instance-unsigned foreground #xffffff :foreground)
-  (instance-unsigned background #xffffffff :background)
-  (unless (every (lambda (v) (member v '(nil t))) (list bold hidden strike overline))
-    (error "Instance flags must be boolean"))
-  (unless (or (member underline '(nil t)) (member underline *instance-underline-styles*))
-    (error "Invalid instance underline: ~S" underline))
-  (when underline-color (instance-unsigned underline-color #xffffff :underline-color))
-  (unless (member span '(1 2)) (error "Instance span must be 1 or 2"))
-  (unless (member cursor '(nil :underline :bar)) (error "Invalid instance cursor: ~S" cursor))
-  (list column row slot
-        (logior (if bold +instance-bold+ 0) (if underline +instance-underline+ 0)
-                (if hidden +instance-hidden+ 0)
-                (ecase cursor ((nil) 0) (:underline +instance-underline-cursor+)
-                  (:bar +instance-bar-cursor+))
-                (if strike +instance-strike+ 0) (if overline +instance-overline+ 0)
-                (ash (or (position underline *instance-underline-styles*) 0)
-                     +instance-underline-style-shift+)
-                (if underline-color +instance-underline-color+ 0))
-        foreground background (logior span (ash (or underline-color 0) 8))
-        (instance-line-size-code line-size)))
+  (list* column row slot
+         (instance-cell-fields foreground background bold underline hidden span line-size cursor
+                               strike overline underline-color)))
 
 (defun instance-store-record (octets offset fields)
   "Store FIELDS as little-endian uint32s at OFFSET when the bytes differ.

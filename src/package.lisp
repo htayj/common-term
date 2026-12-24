@@ -33,7 +33,7 @@
            #:cell-underline-p #:cell-blink-p
            #:cell-italic-p #:cell-faint-p #:cell-concealed-p #:cell-strikethrough-p
            #:cell-overline-p #:cell-underline-style #:cell-underline-color #:line-size #:logical-columns #:reverse-screen-p
-           #:dirty-p #:clear-damage #:palette-color
+           #:dirty-p #:look-stamp #:row-cells #:clear-damage #:palette-color
            #:synchronized-output-p #:end-synchronized-output #:on-synchronized-output
            #:set-cell-pixels #:report-size-change #:set-window-state
            #:title #:icon-label #:name-window

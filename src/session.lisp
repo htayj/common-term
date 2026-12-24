@@ -37,7 +37,7 @@
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
   ;; The last frame drawn, without the text being composed, and that text in it.
-  last-frame last-preedit
+  last-frame last-preedit row-cache
   ;; The resets of the screen seen, and whether the input method is to start afresh.
   (reset-generation 0) (input-method-reset-p nil)
   (view (make-view)) last-appearance
