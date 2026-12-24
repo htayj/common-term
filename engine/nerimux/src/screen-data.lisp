@@ -49,6 +49,10 @@
   (prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
+  ;; Whether a text block was written since the last reset, and whether the grid
+  ;; or the lines just above it may hold one.
+  (text-blocks-used nil :type boolean)
+  (text-blocks-near nil :type boolean)
   (copy-mark    nil  :type list)
   (copy-mark-offset 0 :type fixnum)
   (copy-cursor  nil  :type list)

@@ -63,6 +63,8 @@ Dirty atlas and instance ranges determine uploads.
   :strike :overline :underline-color=. Underline is NIL, T or =:single=,
   =:double=, =:curly=, =:dotted=, =:dashed=.
   Cursor is NIL, =:underline= or =:bar=; a block cursor is swapped colors.
+  A cell of sized text (OSC 66) is an ordinary record: its mask is its piece of
+  the block's coverage, made on the CPU, and its glyph key names that piece.
   Colors are resolved =#xRRGGBB=; span is 1 or 2. Line sizes are =:single=,
   =:double-width=, =:double-height-top= and =:double-height-bottom=.
 - =renderer-draw= uploads dirty data and executes pending GPU composition.

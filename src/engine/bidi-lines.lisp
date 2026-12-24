@@ -61,13 +61,21 @@ from and onto, and the number of the first. NIL for a paragraph that is too long
                (setf (cdr tail) (list next) tail (cdr tail) line next)))
     (values lines first)))
 
+(defun continues-unit-p (cell)
+  "Whether CELL is a later cell of a wide character or of sized text."
+  (let ((part (nerimux/terminal/types:cell-block cell)))
+    (if part
+        (plusp (nerimux/terminal/types:block-part-column part))
+        (zerop (cell-width cell)))))
+
 (defun line-units (screen line)
   "The first column of each character of LINE and of what follows the last. A
-character and the cells it continues in are one unit, never parted."
+character and the cells it continues in are one unit, never parted, and so is
+sized text."
   (let ((columns (text-line-columns screen line)))
     (coerce (append (loop for column below columns
-                          when (or (zerop column)
-                                   (plusp (cell-width (text-line-cell line column))))
+                          unless (and (plusp column)
+                                      (continues-unit-p (text-line-cell line column)))
                             collect column)
                     (list columns))
             'simple-vector)))

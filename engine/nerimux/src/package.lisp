@@ -9,6 +9,7 @@
     RIS/DECSTR/DECALN resets.  Callers above state what happened; this package
     decides what that does to the grid.")
   (:export
+   #:write-sized-text
    #:cursor-up
    #:cursor-down
    #:cursor-right

@@ -122,6 +122,28 @@
   #x000000
   "Default background colour for OSC 11/111 colour resets (black).")
 
+(defstruct text-block
+  "Text of the kitty text sizing protocol (OSC 66), shown over COLUMNS columns and
+   SCALE rows of cells.  CLUSTERS lists its text as (STRING . WIDTH): what shares a
+   cell and how many scaled cells it takes.  With 0 < NUMERATOR < DENOMINATOR the
+   text is drawn at that fraction of the size and placed in the block by VERTICAL
+   (0 top, 1 bottom, 2 centre) and HORIZONTAL (0 left, 1 right, 2 centre).
+   EXPLICIT-WIDTH-P says that the program gave the width."
+  (scale 1 :type (integer 1 7) :read-only t)
+  (columns 1 :type (integer 1 49) :read-only t)
+  (clusters nil :type list)
+  (numerator 0 :type (integer 0 15) :read-only t)
+  (denominator 0 :type (integer 0 15) :read-only t)
+  (vertical 0 :type (integer 0 2) :read-only t)
+  (horizontal 0 :type (integer 0 2) :read-only t)
+  (explicit-width-p nil :read-only t))
+
+(defstruct block-part
+  "The cell of BLOCK in its column COLUMN and row ROW, counted from 0."
+  (block nil :type text-block :read-only t)
+  (column 0 :type (integer 0 48) :read-only t)
+  (row 0 :type (integer 0 6) :read-only t))
+
 (defstruct cell
   "One character position on the virtual screen.
 
@@ -140,6 +162,9 @@
 
    IMAGE, when set, is the part of a placed picture drawn in this cell.
 
+   BLOCK, when set, makes this one cell of a text block.  Its first cell holds the
+   text and has width 1; every other cell is a blank of width 0.
+
    Color encoding (fg, bg, ul-color):
      0-255           means palette index (0-7 standard, 8-15 bright, 16-255 extended)
      >= +true-color-flag+, true-colour RGB: bits 23-16 R, 15-8 G, 7-0 B"
@@ -154,7 +179,12 @@
   (hyperlink nil :type (or null string))
   (width 1       :type (integer 0 2))
   (marks 0       :type (unsigned-byte 8))
-  (image nil     :type (or null image-slice)))
+  (image nil     :type (or null image-slice))
+  (block nil     :type (or null block-part)))
+
+(defun wide-tail-p (cell)
+  "Whether CELL is the second half of a double-width character."
+  (and (zerop (cell-width cell)) (null (cell-block cell))))
 
 (defun blank-cell ()
   "Return a fresh default (space, default fg/bg sentinel, no attrs, single-width) cell."

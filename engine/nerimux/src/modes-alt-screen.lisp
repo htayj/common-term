@@ -19,6 +19,7 @@
           (screen-wrapped-rows screen) nil)
     (set-cursor screen 0 0)
     (swap-kitty-keyboard-screens screen)
+    (note-text-blocks screen)
     (setf (screen-dirty-p screen) t)))
 
 (defun exit-alt-screen (screen &key restore-cursor-p)
@@ -40,4 +41,6 @@
       (erase-display screen 2))
   (when restore-cursor-p
     (restore-cursor screen))
+  (note-text-blocks screen)
+  (repair-text-blocks screen)
   (setf (screen-dirty-p screen) t))
