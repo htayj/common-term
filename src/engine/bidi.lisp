@@ -63,7 +63,9 @@
 
 (defvar *shaper* nil
   "NIL, or a function that joins letters. Without one, Arabic letters are shown in
-their isolated forms. See SHAPE-ROW in src/bidi.lisp for what it is called with.")
+their isolated forms. It is called for each row that holds right-to-left text, with
+a vector of the row's display cells in the order they are drawn and a vector of
+their embedding levels, odd for right to left, and may change the cells.")
 
 ;;; Paragraph level, P2 and P3
 

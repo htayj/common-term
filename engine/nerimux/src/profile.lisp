@@ -91,6 +91,7 @@
    #:profile-default-keys
    #:profile-scroll-on-output
    #:profile-reflow-on-resize
+   #:profile-bidi
    #:profile-scrollback-lines))
 
 (in-package #:nerimux/terminal/profile)
@@ -366,6 +367,10 @@
    "Whether a new window size wraps the lines of the screen and the scrollback again,
     as in kitty, foot and alacritty.  False cuts the lines or leaves them short, as
     xterm does and DEC terminals do.  A page size the application asks for always does.")
+  (bidi :boolean t
+   "Whether right-to-left text is put in visual order (the Terminal Working Group's
+    BiDi recommendation, as in VTE): BDSM, SCP and the modes 2501 and 1243.  False
+    shows every line as it was sent, and those sequences do nothing, as in xterm.")
   (scrollback-lines (:integer 0 100000) 10000
    "How many lines that scrolled off the top are kept (xterm saveLines).  0 keeps
     none."))
@@ -501,7 +506,7 @@
   :british-set-needs-national-mode t
   :legacy-text-chords :xterm :kitty-graphics nil
   :sixel-graphics nil :inline-images nil
-  :scroll-on-key nil :reflow-on-resize nil)
+  :scroll-on-key nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme :scrollback-keys nil)
@@ -509,25 +514,25 @@
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -535,7 +540,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -543,7 +548,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -551,7 +556,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil :bidi nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

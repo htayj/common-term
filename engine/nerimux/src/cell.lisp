@@ -61,6 +61,25 @@
   "Left empty at the end of a line because the wide character that came next did
    not fit there.  It is no part of the text.")
 
+(defconstant +mark-bidi-explicit+
+  #b00010000
+  "Written or erased in explicit bidirectional mode (BDSM reset): the application
+   sends the text in visual order.")
+
+(defconstant +mark-bidi-rtl+
+  #b00100000
+  "Written or erased while SCP had chosen the right-to-left direction.")
+
+(defconstant +mark-bidi-autodetect+
+  #b01000000
+  "Written or erased while the paragraph direction was to be found from the text
+   (mode 2501).")
+
+(defconstant +mark-bidi+
+  #b01110000
+  "The bidirectional marks.  Those of the first cell of a paragraph are the
+   paragraph's.")
+
 (defconstant +true-color-flag+
   #x1000000
   "Bit 24 of a colour slot: when set, bits 23-16 are R, 15-8 are G, 7-0 are B.

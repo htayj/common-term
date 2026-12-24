@@ -33,6 +33,12 @@
    #:+mark-protected+
    #:+mark-guarded+
    #:+mark-wrap-padding+
+   #:+mark-bidi-explicit+
+   #:+mark-bidi-rtl+
+   #:+mark-bidi-autodetect+
+   #:+mark-bidi+
+   #:screen-bidi-marks
+   #:screen-arrow-key-swap
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+

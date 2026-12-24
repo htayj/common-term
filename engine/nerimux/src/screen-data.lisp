@@ -84,6 +84,10 @@
   (reverse-wrap nil :type boolean)
   (extended-reverse-wrap nil :type boolean)
   (pending-wrap nil :type boolean)
+  ;; The +MARK-BIDI-...+ bits that BDSM, SCP and mode 2501 have in force, and
+  ;; whether the Left and Right keys change places in a right-to-left paragraph.
+  (bidi-marks 0 :type (unsigned-byte 8))
+  (arrow-key-swap t :type boolean)
   (origin-mode nil :type boolean)
   (grapheme-clusters nil :type boolean)
   (cluster (make-cluster) :type cluster :read-only t)

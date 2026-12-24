@@ -27,6 +27,7 @@
                (:file "scroll")
                (:file "erase")
                (:file "edit")
+               (:file "bidi")
                (:file "cursor")
                (:file "char-write-definitions")
                (:file "char-write-cells")
@@ -81,13 +82,13 @@
                (:file "parser-osc-dispatch")
                (:file "parser-osc")
                (:file "emulator")
-)) (:file "src/engine/adapter")))
+)) (:file "src/engine/adapter") (:file "src/engine/bidi-lines")))
 
 (defsystem "lispterm"
  :description "Same-image graphical terminal host"
  :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland"
               "cl-ppcre")
- :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/view") (:file "src/session")
+ :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/bidi") (:file "src/view") (:file "src/session")
                         (:file "src/search") (:file "src/scrollbar") (:file "src/renderer")
                         (:file "src/reload") (:file "src/window") (:file "src/host")))
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")

@@ -4,6 +4,14 @@
   "Insert mode: printed characters shift the rest of the line right."
   :flag screen-insert-mode)
 
+(define-terminal-mode bdsm (:ansi 8)
+  "Bidirectional support mode.  Set is implicit: the terminal puts the text of a
+   paragraph in visual order.  Reset is explicit: the application has done so."
+  :setting :bidi
+  :state (not (logtest +mark-bidi-explicit+ (screen-bidi-marks screen)))
+  :set ((change-bidi-marks screen +mark-bidi-explicit+ nil))
+  :reset ((change-bidi-marks screen +mark-bidi-explicit+ t)))
+
 (define-terminal-mode lnm (:ansi 20)
   "Newline mode: LF, VT and FF also return the carriage."
   :flag screen-newline-mode)

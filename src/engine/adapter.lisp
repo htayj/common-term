@@ -213,7 +213,8 @@ event is the application's. MODIFIERS is a list as in a key event."
   "Octets to send the application for a key event, or NIL when the keyboard
 state in force sends nothing for it. The arguments are those of
 NERIMUX/TERMINAL:ENCODE-KEY-EVENT."
-  (nerimux/terminal:encode-key-event screen key :modifiers modifiers :text text
+  (nerimux/terminal:encode-key-event screen (swap-arrow-key screen key)
+    :modifiers modifiers :text text
     :shifted-key shifted-key :base-key base-key :action action))
 
 (defun synchronized-output-p (screen) (nerimux/terminal:screen-synchronized-output screen))

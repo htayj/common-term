@@ -326,8 +326,12 @@ a rectangle with Control, the middle one pastes and the wheel scrolls through th
 scrollback."
   (let* ((view (session-view session)) (screen (session-screen session))
          (action (ltd:mouse-event-action event)) (button (ltd:mouse-event-button event))
+         (selection (view-selection view))
          (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
-                            (session-cell-width session) (session-cell-height session)))
+                            (session-cell-width session) (session-cell-height session)
+                            (if (eq action :press)
+                                (member :control (ltd:mouse-event-modifiers event))
+                                (and selection (selection-block-p selection)))))
          (now (/ (funcall *pointer-clock*) internal-time-units-per-second)))
     (cond ((and (view-scrollbar-p view)
                 (drag-scrollbar view screen event (session-cell-width session)
@@ -353,6 +357,7 @@ scrollback."
              (max 0 (min pixel (1- (* cells cell-pixels))))))
       (let ((x (inside (ltd:mouse-event-x event) (lispterm.engine:columns screen) cell-width))
             (y (inside (ltd:mouse-event-y event) (lispterm.engine:rows screen) cell-height)))
+        (setf x (logical-pixel-x screen x (floor y cell-height) cell-width))
         (multiple-value-bind (report claimed-p)
             (lispterm.engine:report-mouse-event screen
               (ltd:mouse-event-action event) (ltd:mouse-event-button event)

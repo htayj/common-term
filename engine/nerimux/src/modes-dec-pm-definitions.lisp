@@ -168,6 +168,20 @@
    top margin to the bottom one."
   :flag screen-extended-reverse-wrap)
 
+(define-terminal-mode arrow-key-swap (:dec 1243)
+  "The Left and Right keys change places while the cursor is in a right-to-left
+   paragraph."
+  :setting :bidi
+  :flag screen-arrow-key-swap)
+
+(define-terminal-mode bidi-autodetect (:dec 2501)
+  "The direction of a paragraph is that of its first strong character; SCP gives
+   the direction of a paragraph that has none."
+  :setting :bidi
+  :state (logtest +mark-bidi-autodetect+ (screen-bidi-marks screen))
+  :set ((change-bidi-marks screen +mark-bidi-autodetect+ t))
+  :reset ((change-bidi-marks screen +mark-bidi-autodetect+ nil)))
+
 (define-terminal-mode bracketed-paste (:dec 2004)
   "Bracket pasted text with CSI 200 ~ and CSI 201 ~."
   :flag screen-bracketed-paste)

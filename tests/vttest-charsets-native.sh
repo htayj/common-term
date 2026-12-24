@@ -327,7 +327,7 @@ charsets_native_main() {
         sha256sum -- "$manifest" > "$native/manifest-pre.sha256" || return 1
     fi
     # Created before execution, verified after cleanup; no distinct source precheck.
-    sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/unicode-layout.lisp src/engine/unicode-data.lisp src/engine/unicode.lisp src/engine/bidi-layout.lisp src/engine/bidi-data.lisp src/engine/bidi.lisp src/engine/compat.lisp src/engine/adapter.lisp \
+    sha256sum -- "$manifest" tests/verify.sh tests/vttest-area.lisp tests/vttest-cursor-driver.lisp tests/vttest-screen-driver.lisp tests/vttest-screen-manifest.lisp tests/vttest-charsets-driver.lisp tests/vttest-charsets-manifest.lisp tests/vttest-screen-build.sh tests/vttest-charsets-native.sh tests/vttest-charsets-native-contract.lisp tests/vttest-charsets-recorder.lisp tests/vttest-screen-frame.lisp tests/vttest-screen-oracle.lisp tests/vttest-charsets-oracle.lisp tests/vttest-charsets-pixels.lisp tests/vttest-cursor-oracle.lisp tests/vttest-screen-wire.lisp tests/vttest-selection.lisp scripts/sbcl scripts/bootstrap.lisp lispterm.asd src/package.lisp src/conditions.lisp src/engine/unicode-layout.lisp src/engine/unicode-data.lisp src/engine/unicode.lisp src/engine/bidi-layout.lisp src/engine/bidi-data.lisp src/engine/bidi.lisp src/engine/compat.lisp src/engine/adapter.lisp src/engine/bidi-lines.lisp \
         engine/nerimux/src/profile.lisp \
         engine/nerimux/src/cluster.lisp \
         engine/nerimux/src/soft-charset.lisp \
@@ -345,6 +345,7 @@ charsets_native_main() {
         engine/nerimux/src/scroll.lisp \
         engine/nerimux/src/erase.lisp \
         engine/nerimux/src/edit.lisp \
+        engine/nerimux/src/bidi.lisp \
         engine/nerimux/src/cursor.lisp \
         engine/nerimux/src/char-write-definitions.lisp \
         engine/nerimux/src/char-write-cells.lisp \
@@ -399,7 +400,7 @@ charsets_native_main() {
         engine/nerimux/src/parser-osc-dispatch.lisp \
         engine/nerimux/src/parser-osc.lisp \
         engine/nerimux/src/emulator.lisp \
-        src/view.lisp src/session.lisp src/search.lisp src/scrollbar.lisp src/renderer.lisp src/window.lisp src/host.lisp \
+        src/bidi.lisp src/view.lisp src/session.lisp src/search.lisp src/scrollbar.lisp src/renderer.lisp src/window.lisp src/host.lisp \
         src/pty/package.lisp \
         src/pty/ffi.lisp \
         src/pty/posix.lisp \

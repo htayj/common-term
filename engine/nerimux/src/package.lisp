@@ -15,6 +15,8 @@
    #:cursor-left
    #:set-cursor
    #:cursor-lf
+   #:change-bidi-marks
+   #:select-character-path
    #:cursor-nl
    #:cursor-ht
    #:cursor-cht
