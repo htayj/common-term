@@ -145,6 +145,17 @@
    #:screen-scrollback
    #:screen-scrollback-wrapped
    #:screen-scrollback-sizes
+   #:screen-history
+   #:history
+   #:history-count
+   #:history-line
+   #:history-size
+   #:history-wrapped-p
+   #:history-push
+   #:history-pop
+   #:history-drop-oldest
+   #:history-clear
+   #:do-history
    #:screen-rows-below
    #:screen-prompt-marks
    #:screen-history-trimmed

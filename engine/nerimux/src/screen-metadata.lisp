@@ -63,8 +63,8 @@
   "The line above ROW no longer continues on it.  Above the primary grid that is
    the newest line of the scrollback."
   (cond ((plusp row) (%clear-line-wrapped screen (1- row)))
-        ((and (screen-scrollback-wrapped screen) (null (screen-alt-cells screen)))
-         (setf (first (screen-scrollback-wrapped screen)) nil))))
+        ((null (screen-alt-cells screen))
+         (setf (history-wrapped-p (screen-history screen) 0) nil))))
 
 (defun %shift-line-wrapped (screen top bottom count)
   "Move the wrap flags of the rows TOP to BOTTOM up by COUNT rows, or down by a

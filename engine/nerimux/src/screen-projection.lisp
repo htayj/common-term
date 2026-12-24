@@ -9,7 +9,7 @@
   "Return the cell at COLUMN COL in the scrollback row OFFSET-FROM-TOP rows above
    the live grid top (1-based: 1 = newest scrollback row).
    Returns *display-blank-cell* when the row or column is out of range."
-  (let ((vec (nth (1- offset-from-top) (screen-scrollback screen))))
+  (let ((vec (history-line (screen-history screen) (1- offset-from-top))))
     (if (and vec (< col (length vec)))
         (aref vec col)
         *display-blank-cell*)))
@@ -56,7 +56,7 @@
 
 (defun screen-top-line (screen)
   "The number of the line in the top row of the grid."
-  (+ (screen-history-trimmed screen) (length (screen-scrollback screen))))
+  (+ (screen-history-trimmed screen) (history-count (screen-history screen))))
 
 (defun screen-text-line (screen line)
   "The TEXT-LINE numbered LINE, or NIL when there is none."
@@ -64,10 +64,10 @@
          (row (- line (screen-top-line screen))))
     (cond ((or (< line (screen-first-line screen)) (>= row (screen-height screen))) nil)
           ((minusp row)
-           (let ((age (- -1 row)))
-             (%make-text-line (nth age (screen-scrollback screen))
-                              (nth age (screen-scrollback-sizes screen))
-                              (nth age (screen-scrollback-wrapped screen)))))
+           (let ((age (- -1 row)) (history (screen-history screen)))
+             (%make-text-line (history-line history age)
+                              (history-size history age)
+                              (history-wrapped-p history age))))
           (t (%make-text-line (subseq (screen-cells screen) (* row width) (* (1+ row) width))
                               (gethash row (screen-line-sizes screen))
                               (%line-wrapped-p screen row))))))
@@ -77,13 +77,14 @@
    to their number."
   (let* ((top (screen-top-line screen))
          (first (max first (screen-first-line screen)))
+         (history (screen-history screen))
          (lines (loop for line from (max first top) below (+ top (screen-height screen))
                       collect (screen-text-line screen line))))
-    (loop repeat (- top first)
-          for cells in (screen-scrollback screen)
-          for size in (screen-scrollback-sizes screen)
-          for wrapped-p in (screen-scrollback-wrapped screen)
-          do (push (%make-text-line cells size wrapped-p) lines))
+    (loop for age from 0 below (min (- top first) (history-count history))
+          do (push (%make-text-line (history-line history age)
+                                    (history-size history age)
+                                    (history-wrapped-p history age))
+                   lines))
     lines))
 
 (defun text-line-cell (line column)

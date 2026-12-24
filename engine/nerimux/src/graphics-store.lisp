@@ -54,7 +54,8 @@
       (visit (screen-cells screen))
       (when (screen-alt-cells screen)
         (visit (screen-alt-cells screen)))
-      (mapc #'visit (screen-scrollback screen)))
+      (do-history (cells (screen-history screen))
+        (visit cells)))
     found))
 
 (defun prune-graphics (screen)

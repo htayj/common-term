@@ -70,6 +70,64 @@ Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
   (setf (aref (screen-cells screen) (+ (* y (screen-width screen)) x)) cell))
 
+;;; The scrollback as lists, newest line first, for callers that want all of it.
+
+(defun screen-scrollback (screen)
+  "The cells of every line of the scrollback, newest first, in a new list."
+  (let ((lines '()))
+    (do-history (cells (screen-history screen))
+      (push cells lines))
+    (nreverse lines)))
+
+(defun screen-scrollback-wrapped (screen)
+  (let ((flags '()))
+    (do-history (cells (screen-history screen) :wrapped-p wrapped-p)
+      (push wrapped-p flags))
+    (nreverse flags)))
+
+(defun screen-scrollback-sizes (screen)
+  (let ((sizes '()))
+    (do-history (cells (screen-history screen) :size size)
+      (push size sizes))
+    (nreverse sizes)))
+
+(defun (setf screen-scrollback) (lines screen)
+  "Make LINES, newest first, the scrollback.  The sizes and wrap flags stay with
+   the ages they had."
+  (let* ((history (screen-history screen))
+         (count (length lines))
+         (sizes (make-array count :initial-element nil))
+         (wrapped (make-array count :initial-element nil)))
+    (replace sizes (screen-scrollback-sizes screen))
+    (replace wrapped (screen-scrollback-wrapped screen))
+    (history-clear history)
+    (loop for cells in (reverse lines)
+          for age downfrom (1- count)
+          do (history-push history cells (aref sizes age) (aref wrapped age))))
+  lines)
+
+(defun (setf screen-scrollback-wrapped) (flags screen)
+  (let ((history (screen-history screen)))
+    (dotimes (age (history-count history))
+      (setf (history-wrapped-p history age) (pop flags))))
+  flags)
+
+(defun (setf screen-scrollback-sizes) (sizes screen)
+  (let ((history (screen-history screen)))
+    (dotimes (age (history-count history))
+      (setf (history-size history age) (pop sizes))))
+  sizes)
+
+(defun screen-prompt-marks (screen)
+  "The numbers of the lines OSC 133 marked as the start of a prompt and that the
+   scrollback still holds."
+  (let ((first (screen-history-trimmed screen)))
+    (setf (screen-kept-prompt-marks screen)
+          (delete-if (lambda (mark) (< mark first)) (screen-kept-prompt-marks screen)))))
+
+(defun (setf screen-prompt-marks) (marks screen)
+  (setf (screen-kept-prompt-marks screen) marks))
+
 (defun repair-wide-cells (cells start end)
   "Blank every half of a wide character in CELLS from START below END whose other
 half is gone.  START and END must fall on row boundaries."

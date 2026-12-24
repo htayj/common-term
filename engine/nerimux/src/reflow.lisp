@@ -303,24 +303,21 @@
   "Every line of the primary screen, from the oldest in the scrollback to the last
    one hidden below the grid."
   (concatenate 'simple-vector
-               (nreverse (mapcar #'%make-text-line
-                                 (screen-scrollback screen)
-                                 (screen-scrollback-sizes screen)
-                                 (screen-scrollback-wrapped screen)))
+               (let ((lines '()))
+                 (do-history (cells (screen-history screen) :size size :wrapped-p wrapped-p)
+                   (push (%make-text-line cells size wrapped-p) lines))
+                 lines)
                (%primary-grid-lines screen)
                (screen-rows-below screen)))
 
 (defun %install-scrollback (screen lines end)
   "Make the first END of LINES the scrollback."
-  (let (cells sizes wrapped)
+  (let ((history (screen-history screen)))
+    (history-clear history)
     (loop for index below end
           for line = (aref lines index)
-          do (push (text-line-cells line) cells)
-             (push (text-line-size line) sizes)
-             (push (text-line-wrapped-p line) wrapped))
-    (setf (screen-scrollback screen) cells
-          (screen-scrollback-sizes screen) sizes
-          (screen-scrollback-wrapped screen) wrapped)))
+          do (history-push history (text-line-cells line) (text-line-size line)
+                           (text-line-wrapped-p line)))))
 
 (defun %install-primary-grid (screen lines top)
   "Show LINES from TOP on in the primary grid and keep those that do not fit."
@@ -400,7 +397,7 @@
   (let* ((alternate-p (and (screen-alt-cells screen) t))
          (lines (%primary-lines screen))
          (first-number (screen-history-trimmed screen))
-         (old-top (length (screen-scrollback screen)))
+         (old-top (history-count (screen-history screen)))
          (old-height (screen-height screen))
          (cursor-x (if alternate-p (screen-alt-cursor-x screen) (screen-cursor-x screen)))
          (cursor-y (if alternate-p (screen-alt-cursor-y screen) (screen-cursor-y screen)))

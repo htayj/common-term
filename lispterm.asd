@@ -20,6 +20,7 @@
                (:file "package")
                (:file "graphics-types")
                (:file "cell")
+               (:file "history")
                (:file "screen-data")
                (:file "screen")
                (:file "text-blocks")

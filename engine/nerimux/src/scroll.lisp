@@ -91,37 +91,30 @@
   "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
   (let* ((cap (screen-setting screen :scrollback-lines))
-         (len (length (screen-scrollback screen))))
+         (history (screen-history screen))
+         (len (history-count history)))
     (cond ((<= len cap))
           ((zerop cap) (clear-scrollback screen))
           (t
-           (dolist (rows (list (screen-scrollback screen)
-                               (screen-scrollback-wrapped screen)
-                               (screen-scrollback-sizes screen)))
-             (let ((tail (nthcdr (1- cap) rows)))
-               (when tail (setf (cdr tail) nil))))
-           (incf (screen-history-trimmed screen) (- len cap))
-           (setf (screen-prompt-marks screen)
-                 (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
-                            (screen-prompt-marks screen)))))))
+           (loop repeat (- len cap) do (history-drop-oldest history))
+           (incf (screen-history-trimmed screen) (- len cap))))))
 
 (defun %push-row-to-scrollback (screen row)
-  "Copy ROW of SCREEN into a new vector and prepend it to the scrollback list.
-   Enforces the history cap via TRIM-SCROLL-HISTORY after the push.
+  "Copy ROW of SCREEN into a new vector and make it the newest line of the
+   scrollback.  Enforces the history cap via TRIM-SCROLL-HISTORY after the push.
    Used by SCROLL-UP-ONE and SCROLL-SCREEN-TO-HISTORY."
   (let* ((w (screen-width screen))
          (saved (make-array w)))
     (dotimes (col w) (setf (aref saved col) (screen-cell screen col row)))
-    (push saved (screen-scrollback screen))
-    (push (%line-wrapped-p screen row) (screen-scrollback-wrapped screen))
-    (push (gethash row (screen-line-sizes screen)) (screen-scrollback-sizes screen))
+    (history-push (screen-history screen) saved
+                  (gethash row (screen-line-sizes screen)) (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
 
 (defun scroll-screen-to-history (screen)
   "Push every visible row of SCREEN into the scrollback (so a full-screen clear keeps
    its content in history), then enforce the history cap.  No-op on the alternate
    screen, which has no scrollback.  Backs scroll-on-clear before an ED-2 erase.
-   Rows are pushed top→bottom so the top row ends up oldest in the newest-first list."
+   Rows are pushed top→bottom so the top row ends up oldest."
   (unless (screen-alt-cells screen)
     (dotimes (row (screen-height screen))
       (%push-row-to-scrollback screen row))))
@@ -134,9 +127,7 @@
    This is the correct scrollback rule: partial-region scrolling and
    alt-screen scrolling never add to the scrollback history.
 
-   Scrollback cap note: the cap is enforced by trim-scroll-history which
-   splices off the tail cons of the list, keeping the operation O(limit).
-   The list is maintained newest-first so the tail is always the oldest entry."
+   The cap is enforced by trim-scroll-history, which drops the oldest lines."
   (let* ((top    (screen-scroll-top    screen))
          (bottom (screen-scroll-bottom screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))
@@ -152,14 +143,8 @@
   "Clear SCREEN's scrollback history; the visible grid is left intact.
    Backs the clear-history command: drops the accumulated scrollback while
    leaving the visible grid untouched."
-  (incf (screen-history-trimmed screen) (length (screen-scrollback screen)))
-  (setf (screen-scrollback screen) nil
-        (screen-scrollback-wrapped screen) nil
-        (screen-scrollback-sizes screen) nil
-        (screen-prompt-marks screen) (delete-if
-                                      (lambda (m)
-                                        (< m (screen-history-trimmed screen)))
-                                      (screen-prompt-marks screen)))
+  (incf (screen-history-trimmed screen) (history-count (screen-history screen)))
+  (history-clear (screen-history screen))
   (repair-text-blocks screen))
 
 (defun trim-below-cursor (screen)
@@ -178,9 +163,7 @@
         (loop for y from cy downto 0
               do (%copy-row screen (+ y need) y))
         (loop for y from (1- need) downto 0
-              do (pop (screen-scrollback-wrapped screen))
-                 (pop (screen-scrollback-sizes screen))
-                 (let ((saved (pop (screen-scrollback screen))))
+              do (let ((saved (history-pop (screen-history screen))))
                    (if saved
                        (dotimes (col w)
                          (setf (screen-cell screen col y)

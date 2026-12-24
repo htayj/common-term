@@ -42,13 +42,13 @@
   (copy-mode-p  nil  :type boolean)
   (copy-hide-position nil :type boolean)
   (copy-offset  0    :type fixnum)
-  (scrollback   nil  :type list)
-  (scrollback-wrapped nil :type list)
-  (scrollback-sizes nil :type list)
+  (history (make-history) :type history)
   ;; Lines of the primary screen that a resize left no room for below the cursor,
   ;; kept until the application writes.
   (rows-below nil :type list)
-  (prompt-marks nil :type list)
+  ;; May still hold the marks of lines that the scrollback dropped since it was
+  ;; last read; SCREEN-PROMPT-MARKS leaves them out.
+  (kept-prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
   ;; Whether a text block was written since the last reset, and whether the grid
