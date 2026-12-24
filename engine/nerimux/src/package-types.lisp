@@ -54,6 +54,7 @@
    #:%make-blank-cells
    #:cell
    #:make-cell
+   #:%make-pen-cell
    #:cell-p
    #:cell-char
    #:cell-fg

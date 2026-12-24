@@ -48,32 +48,44 @@
               (= (cell-marks pen) marks)
               (eq (cell-hyperlink pen) (screen-current-hyperlink screen))))))
 
+(declaim (inline %pen-place))
+
+(defun %pen-place (screen marks)
+  "Where SCREEN-ASCII-CELLS keeps the cells of the pen of SCREEN, from 1 up."
+  (declare (type screen screen) (type (unsigned-byte 16) marks))
+  (let ((hash (logand (+ (* (screen-cur-fg screen) 40503)
+                         (* (screen-cur-bg screen) 2654435761)
+                         (* (screen-cur-attrs screen) 97)
+                         (* (screen-cur-attrs2 screen) 389)
+                         (* (screen-cur-ul-color screen) 769)
+                         (* marks 12289))
+                      most-positive-fixnum)))
+    (declare (type (and fixnum unsigned-byte) hash))
+    (1+ (logand (logxor hash (ash hash -10) (ash hash -20)) 1023))))
+
 (defun %find-ascii-cells (screen marks)
-  "Bring the cells of the pen of SCREEN to the front of SCREEN-ASCII-CELLS, in
-   place of those of the pen used longest ago if it has none yet."
-  (declare (type screen screen))
+  "Make the cells of the pen of SCREEN the first of SCREEN-ASCII-CELLS.  A pen that
+   has none yet gets the vector of the pen that had its place."
+  (declare (type screen screen) (type (unsigned-byte 16) marks))
   (let* ((sets (screen-ascii-cells screen))
-         (last (1- (length sets)))
-         (found (loop for index from 1 to last
-                      when (%in-pen-p screen (svref sets index) marks)
-                        return index)))
-    (cond (found (rotatef (svref sets 0) (svref sets found)))
-          (t
-           (let ((cells (or (svref sets last)
-                            (make-array (1+ +ascii-pen-index+) :initial-element nil))))
-             (fill cells nil)
-             (setf (svref cells +ascii-pen-index+)
-                   (make-cell :fg (screen-cur-fg screen)
-                              :bg (screen-cur-bg screen)
-                              :attrs (screen-cur-attrs screen)
-                              :attrs2 (screen-cur-attrs2 screen)
-                              :ul-color (screen-cur-ul-color screen)
-                              :hyperlink (screen-current-hyperlink screen)
-                              :marks marks))
-             (loop for index from last above 0
-                   do (setf (svref sets index) (svref sets (1- index))))
-             (setf (svref sets 0) cells))))
-    (svref sets 0)))
+         (place (%pen-place screen marks))
+         (cells (svref sets place)))
+    (unless (%in-pen-p screen cells marks)
+      (if cells
+          (fill (the simple-vector cells) nil)
+          (setf cells (make-array (1+ +ascii-pen-index+) :initial-element nil)
+                (svref sets place) cells))
+      (setf (svref cells +ascii-pen-index+)
+            (%make-pen-cell #\Space
+                            (screen-cur-fg screen)
+                            (screen-cur-bg screen)
+                            (screen-cur-attrs screen)
+                            (screen-cur-attrs2 screen)
+                            (screen-cur-ul-color screen)
+                            (screen-current-hyperlink screen)
+                            1
+                            marks)))
+    (setf (svref sets 0) cells)))
 
 (defun %ascii-cells (screen)
   "The vector of SCREEN-ASCII-CELLS for the pen of SCREEN."
@@ -90,14 +102,8 @@
 (defun %pen-copy (pen character)
   "A new cell in the pen of PEN that shows CHARACTER."
   (declare (type cell pen))
-  (make-cell :char character
-             :fg (cell-fg pen)
-             :bg (cell-bg pen)
-             :attrs (cell-attrs pen)
-             :attrs2 (cell-attrs2 pen)
-             :ul-color (cell-ul-color pen)
-             :hyperlink (cell-hyperlink pen)
-             :marks (cell-marks pen)))
+  (%make-pen-cell character (cell-fg pen) (cell-bg pen) (cell-attrs pen) (cell-attrs2 pen)
+                  (cell-ul-color pen) (cell-hyperlink pen) 1 (cell-marks pen)))
 
 (declaim (inline %ascii-cell))
 

@@ -160,7 +160,11 @@
   (column 0 :type (integer 0 48) :read-only t)
   (row 0 :type (integer 0 6) :read-only t))
 
-(defstruct cell
+(declaim (inline %make-pen-cell))
+
+(defstruct (cell (:constructor make-cell)
+                 (:constructor %make-pen-cell
+                     (char fg bg attrs attrs2 ul-color hyperlink width marks)))
   "One character position on the virtual screen.
 
    WIDTH encodes East-Asian double-width handling:

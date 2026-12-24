@@ -122,10 +122,12 @@
   (cluster (make-cluster) :type cluster :read-only t)
   ;; The blank that rows cleared now are filled with.
   (row-blank nil :type (or null cell))
-  ;; The cells written for printable ASCII characters in the pens used last, the
-  ;; latest first.  Each element is NIL or a vector with a cell for each such
-  ;; character that was written and, last, a cell that says which pen they are in.
-  (ascii-cells (make-array 16 :initial-element nil) :type simple-vector :read-only t)
+  ;; The cells written for printable ASCII characters, by pen.  Each element is NIL
+  ;; or a vector with a cell for each such character that was written and, last, a
+  ;; cell that says which pen they are in.  The first element is for the pen used
+  ;; last; a pen's place among the others follows from its colours and attributes,
+  ;; and a pen that comes to a place in use takes it over.
+  (ascii-cells (make-array 1025 :initial-element nil) :type simple-vector :read-only t)
   ;; Where a run of text put its last character, while that character is not yet
   ;; recorded as the cluster being written.  Set only while SCREEN-PROCESS-BYTES
   ;; reads on without anything that could tell the difference.
