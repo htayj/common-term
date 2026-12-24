@@ -52,6 +52,20 @@
                            :hyperlink (screen-current-hyperlink screen)
                            :marks marks))))))
 
+(declaim (inline %pen-copy))
+
+(defun %pen-copy (pen character)
+  "A new cell in the pen of PEN that shows CHARACTER."
+  (declare (type cell pen))
+  (make-cell :char character
+             :fg (cell-fg pen)
+             :bg (cell-bg pen)
+             :attrs (cell-attrs pen)
+             :attrs2 (cell-attrs2 pen)
+             :ul-color (cell-ul-color pen)
+             :hyperlink (cell-hyperlink pen)
+             :marks (cell-marks pen)))
+
 (declaim (inline %ascii-cell))
 
 (defun %ascii-cell (cells pen byte)
@@ -59,16 +73,15 @@
   (declare (type simple-vector cells) (type cell pen) (type (unsigned-byte 8) byte))
   (let ((index (- byte #x20)))
     (or (svref cells index)
-        (setf (svref cells index)
-              (let ((cell (copy-cell pen)))
-                (setf (cell-char cell) (code-char byte))
-                cell)))))
+        (setf (svref cells index) (%pen-copy pen (code-char byte))))))
 
 (defun %end-ascii-run (screen row x y)
   "Record the character at column X of ROW, which is row Y, as the cluster being
    written.  It gets a cell of its own, as the cluster is known by its cell."
   (declare (type screen screen) (type simple-vector row) (type fixnum x y))
-  (let ((cell (copy-cell (svref row x))))
+  (let* ((shared (svref row x))
+         (cell (%pen-copy shared (cell-char shared))))
+    (declare (type cell shared))
     (setf (svref row x) cell
           (screen-last-char screen) (cell-char cell))
     (begin-cluster (screen-cluster screen) (cell-char cell))
@@ -101,13 +114,14 @@
                     (%wrap-line screen))
                   (let* ((y (screen-cursor-y screen))
                          (x (screen-cursor-x screen))
-                         (limit (rightmost-column screen x))
+                         (margin (min (screen-right-margin screen) (1- width)))
+                         (limit (if (> x margin) (1- width) margin))
                          (row (screen-row screen y))
                          (pen (%ascii-pen screen))
                          (cells (screen-ascii-cells screen))
                          (autowrap (screen-autowrap screen)))
                     (declare (type simple-vector row cells)
-                             (type (and fixnum unsigned-byte) y x limit))
+                             (type (and fixnum unsigned-byte) y x limit margin))
                     (loop
                       (let* ((byte (aref bytes index))
                              (old (svref row x)))
@@ -132,5 +146,9 @@
                           (return))))
                     (setf (screen-cursor-x screen) x
                           (screen-dirty-p screen) t)))))
-      (end-run))
+      ;; A carriage return or a line feed ends the cluster before anything reads
+      ;; it, so a run that one of them follows need not record its last character.
+      (if (and last-row (< index end) (member (aref bytes index) '(#x0A #x0D #x0B #x0C)))
+          (setf (screen-last-char screen) (cell-char (svref last-row last-x)))
+          (end-run)))
     index))

@@ -138,5 +138,6 @@
   "Whether JOINED-WIDTH can give a width for a printable ASCII character.  Such a
    character joins nothing but a prepended mark, and that only under UAX 29."
   (and graphemes-p
+       (cluster-cell cluster)
        (class-case (word-break-class (cluster-word cluster)) +break-classes+
          (("Prepend") t))))
