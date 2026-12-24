@@ -80,6 +80,12 @@ return to the bottom on a key by default. The settings =scrollback-keys=,
 =scroll-on-key=, =scroll-on-output= and =erase-display-saves-screen= change them; see
 =bin/common-term --help=.
 
+A new window width wraps the lines of the screen and the scrollback again, as in
+kitty, foot and alacritty. The alternate screen, which full-screen programs redraw,
+is only cut or extended, and so is a page size a program asks for (DECCOLM, DECSCPP).
+Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
+to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
+
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then
 =(asdf:load-system "common-term/autolith")= in the existing image. Invoke

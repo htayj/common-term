@@ -109,9 +109,10 @@
    character it made way for no longer starts the NEXT row."
   (cond ((and next (notany #'%starts-wide-p next))
          (reduce #'max row :key #'%line-columns))
-        ((text-line-wrapped-p (car (last row)))
-         (reduce #'max row :key #'%unpadded-length))
-        (t (reduce #'max row :key #'%text-length))))
+        (t (reduce #'max row :key (lambda (line)
+                                    (if (text-line-wrapped-p line)
+                                        (%unpadded-length line)
+                                        (%text-length line)))))))
 
 (defun %join-track (rows lengths track)
   (let ((cells (make-array (reduce #'+ lengths) :initial-element *display-blank-cell*)))
