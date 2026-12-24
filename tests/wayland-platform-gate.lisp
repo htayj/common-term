@@ -102,7 +102,7 @@
                                                do (when digit (setf number (+ (* 10 (or number 0)) digit)))
                                                finally (return number)))))
            (octets (make-array (* 3 (first numbers) (second numbers)) :element-type '(unsigned-byte 8)))
-           (pixels (make-array (* (first numbers) (second numbers)))))
+           (pixels (make-array (* (first numbers) (second numbers)) :element-type '(unsigned-byte 32))))
       (read-sequence octets in)
       (dotimes (index (length pixels))
         (setf (aref pixels index) (logior (ash (aref octets (* 3 index)) 16)
