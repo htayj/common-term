@@ -249,6 +249,24 @@ to the next line when it is beyond the text of its own, as in xterm."
   "The window that would have seen the drag and the claimed keys end is gone."
   (setf (view-dragging-p view) nil (view-claimed-keys view) nil))
 
+;;; Resizing
+
+(defun move-view (view screen move)
+  "Keep VIEW and the selection on their text after lines were wrapped again. MOVE is
+what LISPTERM.ENGINE:RESIZE returned."
+  (flet ((moved (point)
+           (multiple-value-call #'cons (funcall move (car point) (cdr point)))))
+    (when (view-top view)
+      (setf (view-top view) (car (moved (cons (view-top view) 0)))))
+    (when (zerop (view-offset view screen)) (setf (view-top view) nil))
+    (let ((selection (view-selection view)))
+      (when selection
+        (setf (selection-anchor selection) (moved (selection-anchor selection))
+              (selection-head selection) (moved (selection-head selection))
+              (selection-start selection) (moved (selection-start selection))
+              (selection-end selection) (moved (selection-end selection))
+              (selection-columns selection) (lispterm.engine:columns screen))))))
+
 ;;; Output
 
 (defun call-with-view-kept (view screen feed)

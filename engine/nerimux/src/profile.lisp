@@ -78,7 +78,8 @@
    #:profile-erase-display-saves-screen
    #:profile-scrollback-keys
    #:profile-scroll-on-key
-   #:profile-scroll-on-output))
+   #:profile-scroll-on-output
+   #:profile-reflow-on-resize))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -314,7 +315,11 @@
     (xterm scrollKey, which xterm itself leaves off).")
   (scroll-on-output :boolean t
    "Whether output returns a scrolled window to the bottom (xterm scrollTtyOutput).
-    False keeps the lines in view where they are."))
+    False keeps the lines in view where they are.")
+  (reflow-on-resize :boolean t
+   "Whether a new window size wraps the lines of the screen and the scrollback again,
+    as in kitty, foot and alacritty.  False cuts the lines or leaves them short, as
+    xterm does and DEC terminals do.  A page size the application asks for always does."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -446,50 +451,50 @@
   :soft-reset-autowrap t
   :british-set-needs-national-mode t
   :legacy-text-chords :xterm :kitty-graphics nil
-  :scroll-on-key nil)
+  :scroll-on-key nil :reflow-on-resize nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme :scrollback-keys nil)
 (define-terminal-profile :vt100
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil)
+  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

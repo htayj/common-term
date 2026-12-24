@@ -48,6 +48,7 @@
                (:file "presentation-state")
                (:file "modes-ansi-sm-rm-definitions")
                (:file "screen-projection")
+               (:file "reflow")
                (:file "screen-osc-state")
                (:file "sgr-definitions")
                (:file "sgr-colors")
@@ -177,6 +178,7 @@
 (:file "soft-charset-tests")
 (:file "graphics-tests")
 (:file "graphics-placement-tests")
+(:file "reflow-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))
