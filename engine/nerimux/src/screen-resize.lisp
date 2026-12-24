@@ -59,7 +59,7 @@
           (screen-pending-wrap screen) nil
           (screen-dirty-p       screen) t)
     (%clear-all-line-wrapped screen)
-    (setf (screen-alt-wrapped-rows screen) nil
+    (setf (screen-alt-wrap-flags screen) nil
           (screen-rows-below screen) nil)
     (note-text-blocks screen)
     (repair-text-blocks screen)

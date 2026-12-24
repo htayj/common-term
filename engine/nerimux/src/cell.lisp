@@ -199,6 +199,8 @@
   (image nil     :type (or null image-slice))
   (block nil     :type (or null block-part)))
 
+(declaim (inline wide-tail-p))
+
 (defun wide-tail-p (cell)
   "Whether CELL is the second half of a double-width character."
   (and (zerop (cell-width cell)) (null (cell-block cell))))

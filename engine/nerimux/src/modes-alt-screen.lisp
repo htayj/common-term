@@ -12,11 +12,11 @@
           (screen-alt-cursor-x screen) (screen-cursor-x screen)
           (screen-alt-cursor-y screen) (screen-cursor-y screen)
           (screen-alt-line-sizes screen) (screen-line-sizes screen)
-          (screen-alt-wrapped-rows screen) (screen-wrapped-rows screen))
+          (screen-alt-wrap-flags screen) (screen-wrap-flags screen))
     (setf (screen-cells screen)
           (%make-blank-cells (* (screen-width screen) (screen-height screen)))
           (screen-line-sizes screen) (make-hash-table)
-          (screen-wrapped-rows screen) nil)
+          (screen-wrap-flags screen) nil)
     (set-cursor screen 0 0)
     (swap-kitty-keyboard-screens screen)
     (note-text-blocks screen)
@@ -34,9 +34,9 @@
             (screen-cursor-x screen) (screen-alt-cursor-x screen)
             (screen-cursor-y screen) (screen-alt-cursor-y screen)
             (screen-line-sizes screen) (screen-alt-line-sizes screen)
-            (screen-wrapped-rows screen) (screen-alt-wrapped-rows screen)
+            (screen-wrap-flags screen) (screen-alt-wrap-flags screen)
             (screen-alt-line-sizes screen) (make-hash-table)
-            (screen-alt-wrapped-rows screen) nil
+            (screen-alt-wrap-flags screen) nil
             (screen-alt-cells screen) nil)
       (erase-display screen 2))
   (when restore-cursor-p

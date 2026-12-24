@@ -278,6 +278,9 @@
    #:%palette-override-clear
    #:%palette-override-clear-all
    #:screen-wrapped-rows
+   #:screen-wrap-flags
+   #:screen-alt-wrap-flags
+   #:make-wrap-flags
    #:%mark-line-wrapped
    #:%line-wrapped-p
    #:%clear-line-wrapped

@@ -34,30 +34,55 @@
     (t nil)))
 
 
+(defun make-wrap-flags (rows)
+  (make-array rows :initial-element nil))
+
+(defun wrap-flags-table (flags)
+  "The rows FLAGS marks as the keys of a new table, or NIL when FLAGS is."
+  (when flags
+    (let ((table (make-hash-table :test #'eql)))
+      (dotimes (row (length flags) table)
+        (when (svref flags row)
+          (setf (gethash row table) t))))))
+
+(defun screen-wrapped-rows (screen)
+  "A new table with the rows that wrap as its keys, or NIL when no line has wrapped
+   since the screen was made or changed."
+  (wrap-flags-table (screen-wrap-flags screen)))
+
+(defun screen-alt-wrapped-rows (screen)
+  (wrap-flags-table (screen-alt-wrap-flags screen)))
+
 (defun %mark-line-wrapped (screen row)
   "Mark that ROW's line wraps (continues onto ROW+1), set when an autowrap
    actually carries content to the next row."
-  (let ((ht
-         (or (screen-wrapped-rows screen)
-             (setf (screen-wrapped-rows screen) (make-hash-table :test #'eql)))))
-    (setf (gethash row ht) t)))
+  (declare (type (and fixnum unsigned-byte) row))
+  (let ((flags (screen-wrap-flags screen)))
+    (when (or (null flags) (>= row (length flags)))
+      (let ((grown (make-wrap-flags (max (1+ row) (screen-height screen)))))
+        (when flags (replace grown flags))
+        (setf flags grown
+              (screen-wrap-flags screen) grown)))
+    (setf (svref flags row) t)))
+
+(declaim (inline %line-wrapped-p))
 
 (defun %line-wrapped-p (screen row)
   "T when ROW's line wraps onto ROW+1 (capture-pane -J join boundary)."
-  (let ((ht (screen-wrapped-rows screen)))
-    (and ht (gethash row ht) t)))
+  (let ((flags (screen-wrap-flags screen)))
+    (and flags (< -1 row (length flags)) (svref flags row) t)))
 
 (defun %clear-line-wrapped (screen row)
   "Clear ROW's wrap flag, its content no longer continues (repositioned/erased)."
-  (let ((ht (screen-wrapped-rows screen)))
-    (when ht
-      (remhash row ht))))
+  (let ((flags (screen-wrap-flags screen)))
+    (when (and flags (< -1 row (length flags)))
+      (setf (svref flags row) nil))))
 
 (defun %clear-all-line-wrapped (screen)
   "Drop all wrap flags, a coarse reset for RIS, DECALN and a resize that cuts lines."
-  (let ((ht (screen-wrapped-rows screen)))
-    (when ht
-      (clrhash ht))))
+  (let ((flags (screen-wrap-flags screen)))
+    (when flags
+      (fill flags nil))))
 
 (defun %end-line-above (screen row)
   "The line above ROW no longer continues on it.  Above the primary grid that is
@@ -79,19 +104,13 @@
 (defun %shift-line-wrapped-up (screen top bottom)
   "Shift wrap flags to track a scroll-up of region [TOP,BOTTOM]: a flag at row Y in
    (TOP,BOTTOM] moves to Y-1; the flag at TOP scrolls off; BOTTOM's flag is cleared."
-  (let ((ht (screen-wrapped-rows screen)))
-    (when ht
-      (let ((new (make-hash-table :test #'eql)))
-        (maphash
-         (lambda (y v)
-           (declare (ignore v))
-           (cond
-             ((and (> y top) (<= y bottom))
-              (setf (gethash (1- y) new) t))
-             ((or (< y top) (> y bottom))
-              (setf (gethash y new) t))))
-         ht)
-        (setf (screen-wrapped-rows screen) new)))))
+  (declare (type fixnum top bottom))
+  (let ((flags (screen-wrap-flags screen)))
+    (when flags
+      (let ((end (min (1+ bottom) (length flags))))
+        (when (< -1 top end)
+          (replace flags flags :start1 top :start2 (1+ top) :end2 end)
+          (setf (svref flags (1- end)) nil))))))
 
 (defun screen-palette-color (screen index)
   "Resolve INDEX against the OSC override, screen theme, and stock palette."
