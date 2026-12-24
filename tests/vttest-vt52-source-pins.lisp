@@ -79,6 +79,7 @@
     "engine/nerimux/src/presentation-state.lisp"
     "engine/nerimux/src/modes-ansi-sm-rm-definitions.lisp"
     "engine/nerimux/src/screen-projection.lisp"
+    "engine/nerimux/src/reflow.lisp"
     "engine/nerimux/src/screen-osc-state.lisp"
     "engine/nerimux/src/sgr-definitions.lisp"
     "engine/nerimux/src/sgr-colors.lisp"

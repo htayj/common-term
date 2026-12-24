@@ -48,9 +48,13 @@ copy, and OVERRIDES is a plist of setting keywords and values."
   "The bytes to send the application for REPLY, one entry of the response queue.
 Mouse reports are queued as octets, every other reply as text."
   (if (stringp reply) (text-reply-octets reply) reply))
-(defun resize (screen rows columns)
+(defun resize (screen rows columns &key (window-p t))
+  "Give SCREEN a new size, wrapping its lines again if the profile says so and the
+window changed, rather than the application asking for the size. Return NIL, or
+a function from a line number and a column to where their text is now."
   (check-type rows (integer 1)) (check-type columns (integer 1))
-  (nerimux/terminal:screen-resize screen columns rows))
+  (cond (window-p (nerimux/terminal:resize-screen-window screen columns rows))
+        (t (nerimux/terminal:screen-resize screen columns rows) nil)))
 (defun rows (screen) (nerimux/terminal:screen-height screen))
 (defun columns (screen) (nerimux/terminal:screen-width screen))
 (defun cursor-row (screen) (nerimux/terminal:screen-cursor-y screen))

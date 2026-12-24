@@ -32,6 +32,7 @@
    #:+mark-occupied+
    #:+mark-protected+
    #:+mark-guarded+
+   #:+mark-wrap-padding+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
@@ -115,6 +116,8 @@
    #:screen-alt-cells
    #:screen-alt-cursor-x
    #:screen-alt-cursor-y
+   #:screen-alt-line-sizes
+   #:screen-alt-wrapped-rows
    #:screen-saved-cursor
    #:screen-cursor-visible
    #:screen-copy-mode-p
@@ -123,6 +126,7 @@
    #:screen-scrollback
    #:screen-scrollback-wrapped
    #:screen-scrollback-sizes
+   #:screen-rows-below
    #:screen-prompt-marks
    #:screen-history-trimmed
    #:screen-line-sizes
@@ -230,6 +234,8 @@
    #:%clear-line-wrapped
    #:%clear-all-line-wrapped
    #:%shift-line-wrapped-up
+   #:%shift-line-wrapped
+   #:%end-line-above
    #:screen-cell
    #:screen-clear-dirty
    #:screen-resize

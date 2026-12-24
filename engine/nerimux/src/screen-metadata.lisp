@@ -54,10 +54,27 @@
       (remhash row ht))))
 
 (defun %clear-all-line-wrapped (screen)
-  "Drop all wrap flags, a coarse reset for erase-display / RIS / resize / alt-screen."
+  "Drop all wrap flags, a coarse reset for RIS, DECALN and a resize that cuts lines."
   (let ((ht (screen-wrapped-rows screen)))
     (when ht
       (clrhash ht))))
+
+(defun %end-line-above (screen row)
+  "The line above ROW no longer continues on it.  Above the primary grid that is
+   the newest line of the scrollback."
+  (cond ((plusp row) (%clear-line-wrapped screen (1- row)))
+        ((and (screen-scrollback-wrapped screen) (null (screen-alt-cells screen)))
+         (setf (first (screen-scrollback-wrapped screen)) nil))))
+
+(defun %shift-line-wrapped (screen top bottom count)
+  "Move the wrap flags of the rows TOP to BOTTOM up by COUNT rows, or down by a
+   negative COUNT.  The row left last by a move down has lost what it wrapped onto."
+  (let ((flags (loop for row from top to bottom collect (%line-wrapped-p screen row))))
+    (loop for row from top to bottom do (%clear-line-wrapped screen row))
+    (loop for flag in flags
+          for row from (- top count)
+          when (and flag (<= top row) (if (plusp count) (<= row bottom) (< row bottom)))
+            do (%mark-line-wrapped screen row))))
 
 (defun %shift-line-wrapped-up (screen top bottom)
   "Shift wrap flags to track a scroll-up of region [TOP,BOTTOM]: a flag at row Y in

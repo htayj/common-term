@@ -318,6 +318,65 @@
     (drag 1 9 1 17)
     (check :double-width-cells "text" (primary))))
 
+(defun resize (columns &rest options)
+  (apply #'lispterm::session-resize *session* 10 columns options))
+
+(defun long-lines (count)
+  (apply #'lines (loop for number from 1 to count
+                       collect (format nil "line~D ~A" number
+                                       (make-string 20 :initial-element #\x)))))
+
+(defun resizing ()
+  (with-session (:rows 10 :columns 40 :profile (:scroll-on-output nil))
+    (output (long-lines 40))
+    (dotimes (i 2) (key :prior '(:shift)))
+    (check :scrolled "line21" (subseq (row 1) 0 6))
+    (drag 3 1 3 7)
+    (check :selected "line23" (primary))
+    (resize 20)
+    (check :narrower-view-stays "line21" (subseq (row 1) 0 6))
+    (check :highlight-stays-on-text '((5 1 6)) (highlight))
+    (resize 30)
+    (check :wider-view-stays "line21" (subseq (row 1) 0 6))
+    (output "more")
+    (check :highlight-survives-output '((3 1 6)) (highlight))
+    (dotimes (i 9) (key :next '(:shift)))
+    (check :bottom "line40" (subseq (row 9) 0 6)))
+  (with-session (:rows 10 :columns 40)
+    (output (long-lines 3))
+    (clicks 3 1 12)
+    (resize 10)
+    (check :whole-line '((1 1 10) (2 1 10) (3 1 10)) (highlight))
+    (clicks 2 4 2)
+    (resize 20)
+    (check :word '((3 1 5)) (highlight))
+    (drag 1 1 2 4 :control)
+    (check :rectangle-first :block
+           (lispterm::selection-unit (lispterm::view-selection (lispterm::session-view *session*))))
+    (resize 30)
+    (check :rectangle-goes nil (lispterm::selection-bounds
+                                (lispterm::view-selection (lispterm::session-view *session*)))))
+  (with-session (:rows 10 :columns 40)
+    (output (long-lines 40))
+    (resize 20)
+    (check :following-the-bottom "line40" (subseq (row 9) 0 6)))
+  (with-session (:rows 10 :columns 40 :profile (:reflow-on-resize nil))
+    (output (long-lines 3))
+    (resize 10)
+    (check :cut '("line1 xxxx" "line2 xxxx") (list (row 1) (row 2)))))
+
+(defun resizing-for-the-application ()
+  "On X11 a page size the application asks for arrives as a change of the window."
+  (with-session (:rows 10 :columns 40)
+    (output (long-lines 3))
+    (resize 40 :x11-configure-p t)
+    (setf (lispterm::session-geometry-paused-p *session*) t)
+    (resize 10 :x11-configure-p t)
+    (check :asked-for-is-cut '("line1 xxxx" "line2 xxxx") (list (row 1) (row 2)))
+    (setf (lispterm::session-geometry-paused-p *session*) nil)
+    (resize 5 :x11-configure-p t)
+    (check :window-wraps '("line1" " xxxx" "line2") (list (row 1) (row 2) (row 3)))))
+
 ;;; Key bindings
 
 (defun typed (chord &rest arguments)
@@ -695,6 +754,9 @@
   (tracking)
   (ownership)
   (double-size)
+  (resizing)
+  (resizing-for-the-application)
+
   (binding)
   (clipboard-keys)
   (rectangles)

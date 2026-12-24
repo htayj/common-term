@@ -56,6 +56,11 @@
   #b00000100
   "Written between SPA and EPA; the ordinary erases spare it too.")
 
+(defconstant +mark-wrap-padding+
+  #b00001000
+  "Left empty at the end of a line because the wide character that came next did
+   not fit there.  It is no part of the text.")
+
 (defconstant +true-color-flag+
   #x1000000
   "Bit 24 of a colour slot: when set, bits 23-16 are R, 15-8 are G, 7-0 are B.

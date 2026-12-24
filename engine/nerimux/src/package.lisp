@@ -146,6 +146,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:set-cursor-shape
    #:set-bell-pending
    #:set-ansi-mode
@@ -323,6 +324,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:screen-copy-mode-p
    #:screen-copy-hide-position
    #:screen-copy-offset
