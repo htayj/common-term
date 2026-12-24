@@ -287,8 +287,8 @@ drawn on its character, and search marks matches where they are drawn. A rectang
 (Control and drag) is a rectangle of the window. In selection mode the arrows move
 along the window.
 
-Arabic letters are shown in their isolated forms, not joined: there is no shaper
-yet. =lispterm.engine.bidi:*shaper*= is the hook for one. A paragraph of more than
+Arabic letters are joined, by the shaping described under [[*Fonts][Fonts]], when the font
+is an outline font; a bitmap font shows them in their isolated forms. A paragraph of more than
 500 lines is shown as it was sent. A picture in a line that is reordered is cut up
 with it.
 

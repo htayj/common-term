@@ -251,6 +251,35 @@
     (assert (inked-rows frame (* 2 cw) 0 cw))
     (assert (inked-rows frame (* 2 cw) cw (* 2 cw))))
   (close-font font))
+;;; Text the terminal lays out from right to left reaches the display marked so, and
+;;; is joined; a bracket in it was mirrored already and is left alone.
+(let ((screen (lispterm.engine:make-screen :columns 12 :rows 2))
+      (font (load-font *dejavu-font* 16)))
+  (lispterm.engine:feed
+   screen (babel:string-to-octets
+           (format nil "ab ~A (~A) cd" (coerce (mapcar #'code-char '(#x633 #x644 #x627 #x645)) 'string)
+                   (code-char #x628))
+           :encoding :utf-8))
+  (let* ((grid (lispterm::reorder-grid
+                (lispterm::screen-grid screen)
+                (lispterm.engine:line-orders screen (lispterm.engine:top-line screen)
+                                             (lispterm.engine:rows screen))))
+         (cells (loop for column below 12 collect (aref grid 0 column))))
+    (assert (equal '(#x61 #x62 #x20 #x28 #x628 #x29 #x20 #x645 #x627 #x644 #x633 #x20)
+                   (mapcar (lambda (cell) (char-code (cell-char cell))) cells)))
+    (assert (equal '(3 4 5 6 7 8 9 10)
+                   (loop for cell in cells for column from 0 when (cell-rtl cell) collect column)))
+    (assert (equal '(4 7 8 9 10) (shaped-columns font cells)))
+    ;; The four letters are drawn as the same letters marked by hand.
+    (let ((cw (font-width font)) (ch (font-height font))
+          (frame (shaping-test-frame font cells))
+          (word (shaping-test-frame
+                 font (shaping-test-cells (coerce (mapcar #'code-char '(#x645 #x627 #x644 #x633)) 'string)
+                                          :rtl t))))
+      (dotimes (y ch)
+        (dotimes (x (* 4 cw))
+          (assert (eq (ink-p frame (* 12 cw) (+ x (* 7 cw)) y) (ink-p word (* 4 cw) x y)))))))
+  (close-font font))
 (assert (not (font-may-shape-p (load-font *terminus-font* 16))))
 (format t "DISPLAY JOINED AND REORDERED SCRIPTS PASS~%")
 
