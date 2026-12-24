@@ -27,7 +27,8 @@
   (sb-ext:native-namestring (truename (sb-ext:parse-native-namestring path))))
 
 (defun %read-file-part (path offset size)
-  "SIZE octets of the regular file PATH from OFFSET on."
+  "SIZE octets of the regular file PATH from OFFSET on, or all of them when SIZE is
+   NIL."
   ;; Merely opening a special file can have effects, so its kind is checked first,
   ;; and again once open because the name may have come to mean another file.
   (unless (and (not (%sensitive-path-p path)) (%regular-file-p (sb-posix:stat path)))
@@ -35,9 +36,11 @@
   (let ((descriptor (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock
                                                 sb-posix:o-nofollow))))
     (unwind-protect
-         (let ((status (sb-posix:fstat descriptor)))
+         (let* ((status (sb-posix:fstat descriptor))
+                (available (- (sb-posix:stat-size status) offset))
+                (size (or size (max 0 available))))
            (unless (and (%regular-file-p status)
-                        (<= (+ offset size) (sb-posix:stat-size status)))
+                        (<= size (min available *graphics-storage-quota*)))
              (%fail-to-read-file))
            (let ((data (make-array size :element-type '(unsigned-byte 8)))
                  (stream (sb-sys:make-fd-stream descriptor :input t :auto-close nil
@@ -56,8 +59,8 @@
              (list "/tmp" "/dev/shm" (sb-ext:posix-getenv "TMPDIR")))))
 
 (defun read-graphics-file (name offset size temporary-p)
-  "SIZE octets from OFFSET on of the file whose path the octets NAME encode.  A
-   TEMPORARY-P one is deleted afterwards if it is marked as made for that."
+  "SIZE octets, or all if it is NIL, from OFFSET on of the file whose path the octets
+   NAME encode.  A TEMPORARY-P one is deleted afterwards if it is marked as made for that."
   (handler-case
       (let* ((path (%resolve-path (lispterm.engine.compat:octets-to-string name)))
              (data (%read-file-part path offset size)))

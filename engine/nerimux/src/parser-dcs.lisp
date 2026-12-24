@@ -253,7 +253,8 @@
    - DECAUPSS (\"Ps!u<set>\")           → assign the preferred supplemental set.
    - DECUDK (\"Pc;Pl|Ky/St;...\")        → load the user-defined keys.
    - DECDLD (parameters, \"{\", a font)     → load a soft character set.
-   - anything else (e.g. Sixel)          → discard."
+   - anything else                      → discard.
+   A Sixel picture is read as it arrives instead; see MAKE-SIXEL-K."
   (cond
     ((%dcs-tmux-prefix-p buffer)
      (push (map 'string #'code-char (subseq buffer 5))
@@ -304,11 +305,43 @@
        (make-dcs-k buffer))
       (t (escape-state screen byte)))))
 
+(defun %sixel-parameters (buffer)
+  "The parameters in BUFFER, each an integer or NIL, or :NONE when it holds
+   anything else or far more than three of them."
+  (if (and (<= (length buffer) 64)
+           (every (lambda (byte) (or (<= #x30 byte #x39) (= byte #x3B))) buffer))
+      (mapcar (lambda (field) (parse-integer field :junk-allowed t))
+              (%dcs-split-fields (map 'string #'code-char buffer)))
+      :none))
+
+(defun make-sixel-k (decoder)
+  "Return a state that feeds DECODER the picture data up to ST and then shows the
+   picture.  CAN, SUB and an ESC that does not begin ST discard it."
+  (labels ((data-state (screen byte)
+             (declare (type screen screen) (type (unsigned-byte 8) byte) (ignore screen))
+             (cond ((= byte #x1B) #'terminator-state)
+                   ((control-string-cancel-p byte) #'ground-state)
+                   (t (feed-sixel decoder byte) #'data-state)))
+           (terminator-state (screen byte)
+             (declare (type screen screen) (type (unsigned-byte 8) byte))
+             (cond ((= byte #x5C)
+                    (finish-sixel-picture screen decoder)
+                    #'ground-state)
+                   (t (escape-state screen byte)))))
+    #'data-state))
+
+(defun %sixel-introducer-parameters (screen buffer byte)
+  "The parameters of the Sixel picture that BYTE after BUFFER introduces, or :NONE."
+  (if (and (= byte (char-code #\q)) (profile-sixel-graphics (screen-profile screen)))
+      (%sixel-parameters buffer)
+      :none))
+
 (defun make-dcs-k (&optional buffer)
   "Return a continuation that accumulates DCS payload bytes into BUFFER until
    ST (ESC \\).  Allocates a fresh adjustable buffer when none is supplied.
    On ESC (#x1B): transition to make-dcs-st-k to await the backslash.
    On CAN or SUB: discard the DCS and return to ground.
+   On a q after nothing but parameters: read a Sixel picture.
    On all other bytes: accumulate (capped) and continue."
   (let ((buf (or buffer (make-array 64 :element-type '(unsigned-byte 8)
                                        :fill-pointer 0 :adjustable t))))
@@ -317,8 +350,11 @@
                (ignorable screen))
       (cond ((= byte #x1B) (make-dcs-st-k buf))
             ((control-string-cancel-p byte) #'ground-state)
-            (t (%dcs-accumulate buf byte)
-               (make-dcs-k buf))))))
+            (t (let ((parameters (%sixel-introducer-parameters screen buf byte)))
+                 (cond ((listp parameters)
+                        (make-sixel-k (begin-sixel-picture screen parameters)))
+                       (t (%dcs-accumulate buf byte)
+                          (make-dcs-k buf)))))))))
 
 (defun make-charset-designator-k (g &optional (size 94) (intermediates ""))
   "Return a CPS state that collects the designator of a character set of SIZE
