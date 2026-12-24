@@ -19,7 +19,8 @@
   origin top cursor)
 
 (defparameter *search-time-limit* 1/2
-  "Seconds a regular expression may take to look through the scrollback.")
+  "Seconds a regular expression may take to look through a scrollback of up to 10000
+lines, and as much longer as there are more.")
 
 (defparameter *pattern-limit* 1000)
 
@@ -44,60 +45,81 @@ regular expression that is not one."
   "Whether the character CODE is certainly its own composed form."
   (or (< code #x300) (<= #x2500 code #x27bf) (<= #x3000 code #xd7ff)))
 
-(defun add-cell-text (cell place text places)
-  (let ((char (lispterm.engine:cell-character cell))
-        (combining (lispterm.engine:cell-combining cell)))
-    (flet ((add (char) (vector-push-extend char text) (vector-push-extend place places)))
-      (if (and (null combining) (composed-code-p (char-code char)))
-          (add char)
-          (map nil #'add (sb-unicode:normalize-string (coerce (cons char combining) 'string)
-                                                      :nfc))))))
-
+(deftype place () '(unsigned-byte 62))
 (defun make-place (number column width) (logior (ash number 18) (ash column 2) width))
 (defun place-start (place) (cons (ash place -18) (ldb (byte 16 2) place)))
 (defun place-end (place)
   (cons (ash place -18) (+ (ldb (byte 16 2) place) (ldb (byte 2 0) place))))
 
-(defun add-line-text (screen number line text places)
-  "Add the characters of LINE to TEXT, and to PLACES the cell each is in."
+(defstruct buffer
+  "The first COUNT characters of TEXT, and the cell each of them is in, as a PLACE."
+  (text (make-string 4096) :type (simple-array character (*)))
+  (places (make-array 4096 :element-type 'place) :type (simple-array place (*)))
+  (count 0 :type (integer 0 #.(ash most-positive-fixnum -1))))
+
+(defun add-character (buffer char place)
+  (let ((count (buffer-count buffer)))
+    (when (= count (length (buffer-text buffer)))
+      (setf (buffer-text buffer)
+            (replace (make-string (* 2 count)) (buffer-text buffer))
+            (buffer-places buffer)
+            (replace (make-array (* 2 count) :element-type 'place) (buffer-places buffer))))
+    (setf (char (buffer-text buffer) count) char
+          (aref (buffer-places buffer) count) place
+          (buffer-count buffer) (1+ count))))
+
+(defun add-line-text (screen number line buffer)
+  "Add the characters of LINE to BUFFER."
   (loop with columns = (lispterm.engine:text-line-columns screen line)
         for column to (lispterm.engine:text-line-last-column screen line)
         for cell = (lispterm.engine:text-line-cell line column)
         for width = (min (lispterm.engine:cell-width cell) (- columns column))
         unless (zerop width)
-          do (add-cell-text cell (make-place number column width) text places)))
+          do (let ((char (lispterm.engine:cell-character cell))
+                   (combining (lispterm.engine:cell-combining cell))
+                   (place (make-place number column width)))
+               (if (and (null combining) (composed-code-p (char-code char)))
+                   (add-character buffer char place)
+                   (loop for char across (sb-unicode:normalize-string
+                                          (coerce (cons char combining) 'string) :nfc)
+                         do (add-character buffer char place))))))
 
-(defun text-matches (matcher text places)
-  "The matches in TEXT that are not empty, oldest first, each starting after the
+(defun text-matches (matcher buffer)
+  "The matches in BUFFER that are not empty, oldest first, each starting after the
 last cell of the one before it."
-  (let ((matches '()) (last -1) (text (coerce text '(simple-array character (*)))))
-    (cl-ppcre:do-matches (start end matcher text (nreverse matches))
+  (let ((matches '()) (last -1) (places (buffer-places buffer)))
+    (cl-ppcre:do-matches (start end matcher (buffer-text buffer) (nreverse matches)
+                          :end (buffer-count buffer))
       (when (and (< start end) (> (aref places start) last))
         (setf last (aref places (1- end)))
         (push (cons (place-start (aref places start)) (place-end last)) matches)))))
 
 (defun scan-lines (screen matcher first)
   "The matches from line FIRST on, which must begin a line of text, and the number of
-the last line at or above the grid that begins one."
-  (let ((text (make-array 256 :element-type 'character :adjustable t :fill-pointer 0))
-        (places (make-array 256 :adjustable t :fill-pointer 0))
-        (top (lispterm.engine:top-line screen)) (last (last-line screen))
+the last line at or above the top of the grid that begins one."
+  (let ((buffer (make-buffer)) (top (lispterm.engine:top-line screen)) (last (last-line screen))
         (settled first) (start first))
     (values (loop for line in (lispterm.engine:text-lines screen first)
                   for number from first
                   when (<= start top) do (setf settled start)
-                  do (add-line-text screen number line text places)
+                  do (add-line-text screen number line buffer)
                   unless (and (lispterm.engine:text-line-wrapped-p line) (< number last))
-                    append (text-matches matcher text places)
-                    and do (setf (fill-pointer text) 0 (fill-pointer places) 0
-                                 start (1+ number)))
+                    nconc (text-matches matcher buffer)
+                    and do (setf (buffer-count buffer) 0 start (1+ number)))
             settled)))
 
-(defun find-matches (screen matcher first)
-  "As SCAN-LINES, but give up on a match that takes too long. The third value is
-:SLOW then."
-  (handler-case (sb-ext:with-timeout *search-time-limit* (scan-lines screen matcher first))
-    ((or sb-ext:timeout storage-condition) () (values '() first :slow))))
+(defun search-time-limit (screen)
+  (* *search-time-limit*
+     (max 1 (/ (- (lispterm.engine:top-line screen) (lispterm.engine:first-line screen)) 10000))))
+
+(defun find-matches (screen matcher regexp-p first)
+  "As SCAN-LINES, but give up on a regular expression that takes too long. The third
+value is :SLOW then."
+  (if regexp-p
+      (handler-case (sb-ext:with-timeout (search-time-limit screen)
+                      (scan-lines screen matcher first))
+        ((or sb-ext:timeout storage-condition) () (values '() first :slow)))
+      (scan-lines screen matcher first)))
 
 (defun screen-shape (screen)
   "What changes when lines are numbered or shown differently: the size, and which of
@@ -118,7 +140,7 @@ the two screens is in use, since only one has a scrollback."
                  (eq (search-last-cells search) (line-cells screen (1- scanned))))
       (setf scanned first))
     (multiple-value-bind (new settled problem)
-        (find-matches screen (search-matcher search) scanned)
+        (find-matches screen (search-matcher search) (search-regexp-p search) scanned)
       (setf (search-matches search)
             (concatenate 'simple-vector
                          (unless problem
@@ -258,7 +280,7 @@ At either end the search goes on from the other. NIL if there are no matches."
   (let ((point (keyboard-point view screen)) (last (view-last-search view)))
     (when (and point last)
       (let* ((start (selection-bounds (view-selection view)))
-             (matches (find-matches screen (make-matcher (car last) (cdr last))
+             (matches (find-matches screen (make-matcher (car last) (cdr last)) (cdr last)
                                     (lispterm.engine:first-line screen)))
              (match (neighbour-match (coerce matches 'simple-vector) (or start point) direction)))
         (when match (select-found view screen match))))))

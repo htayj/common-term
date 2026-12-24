@@ -31,7 +31,9 @@
   (iconified-p nil)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
-  owner grid cursor-row cursor-col cursor-visible (cursor-shape :block)
+  owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
+  ;; The colour and size of the strip outside the grid as last painted, or NIL.
+  margins
   ;; The rectangle the scrollbar was last drawn in, or NIL.
   scrollbar
   (reverse-screen nil) (blink-phase t))

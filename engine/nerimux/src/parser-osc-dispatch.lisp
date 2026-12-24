@@ -131,6 +131,14 @@
                                            (set-osc-default-color screen :background rgb))
                                        terminator))
                   (111 (reset-osc-default-bg screen))
+                  (12
+                   (%osc-color-command screen
+                                       12
+                                       body
+                                       (reported-cursor-color screen)
+                                       #'(lambda (rgb) (set-osc-cursor-color screen rgb))
+                                       terminator))
+                  (112 (reset-osc-cursor-color screen))
                   (4 (%handle-osc-4 screen body terminator))
                   (104 (%handle-osc-104 screen body))
                   (52 (%handle-osc-52 body screen))

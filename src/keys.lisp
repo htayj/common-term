@@ -73,6 +73,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      nil session-toggle-selection-mode)
     (:search "Find text in the scrollback, or go to the next match."
      t session-search)
+    (:reload-configuration "Read custom.lisp and init.lisp again."
+     nil session-request-reload)
     (:scroll-line-up "Scroll back by a line."
      t session-scroll :line 1)
     (:scroll-line-down "Scroll forward by a line."
@@ -102,7 +104,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode "C-S-f" :search))
+               "C-S-Space" :selection-mode "C-S-f" :search
+               "C-S-F5" :reload-configuration))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as

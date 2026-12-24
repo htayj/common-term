@@ -78,7 +78,7 @@
 
 (defun set-cursor-shape (screen shape)
   "DECSCUSR: set the cursor shape to SHAPE (0-6, clamped).
-   0 = default blinking block, 1 = blinking block, 2 = steady block,
+   0 = the default style, 1 = blinking block, 2 = steady block,
    3 = blinking underline, 4 = steady underline, 5 = blinking bar,
    6 = steady bar."
   (setf (screen-cursor-shape screen) (clamp shape 0 6)))

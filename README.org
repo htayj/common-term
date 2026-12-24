@@ -83,13 +83,38 @@ command line overrides both.
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
 =:bold-italic-font=, =:rows=, =:columns=, =:backend=,
 =:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
-profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]], and
-=:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]], and
-=:term=. =:term "common-term"= makes the shell's =TERM= name common-term's own
-terminfo entry, where the default is =xterm-256color=; a remote host then needs
-the entry too. An error in a file is reported and the
-rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
+profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
+=:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],
+=:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
+the shell's =TERM= name common-term's own terminfo entry, where the default is
+=xterm-256color=; a remote host then needs the entry too. An error in a file is
+reported and the rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
 neither file.
+
+Ctrl+Shift+F5, or the signal =SIGUSR1=, has the open windows read both files again.
+Colours, key bindings, the scrollbar and profile settings change at once, but =:terminal-id= and
+=:operating-level= stay as they were, and settings that say how the terminal starts
+count from its next reset. The font and the window options are for new windows.
+What the command line set stays, and an error in either file leaves everything as it
+was.
+
+These settings are for the cursor and the scrollback:
+
+#+begin_src lisp
+(common-term:configure
+ :settings '(:cursor-shape :bar            ; or :block or :underline
+             :cursor-blink t
+             :cursor-blink-interval 500    ; milliseconds; 0, the default, never blinks
+             :scrollback-lines 20000))     ; up to 100000; 0 keeps none
+#+end_src
+
+The shape and =:cursor-blink= are the style the cursor has at start, after a reset and
+when a program asks for the default one. Each line of output takes longer the more
+lines are kept, about seven times as long at 100000 as at 10000.
+
+Programs save settings in =custom.lisp= with =common-term:save-configuration=, which
+takes the options of =configure=. It rewrites one =configure= form, replaces the file
+in one step and leaves the rest of it alone.
 
 Renderer selection is independent of the window backend. The default
 =--renderer auto= tries hardware GPU rendering, then uses the CPU renderer if
@@ -116,6 +141,26 @@ kitty, foot and alacritty. The alternate screen, which full-screen programs redr
 is only cut or extended, and so is a page size a program asks for (DECCOLM, DECSCPP).
 Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
 to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
+
+** Colours
+#+begin_src lisp
+(common-term:configure :theme :gruvbox-dark :cursor-color "#fe8019")
+
+(common-term:define-theme :paper
+  :foreground "#222222" :background "#f7f3e9"
+  :selection-background "#d8cfb8"
+  :palette '("#222222" "#a01c1c"))
+#+end_src
+
+The colours are =:foreground=, =:background=, =:cursor-color=, =:selection-foreground=,
+=:selection-background= and =:palette=, a list of up to 256 whose first 16 are the ANSI
+colours. Each is text like ="#rrggbb"= or a number like =#xrrggbb=, and a =nil= or
+missing one is the theme's, or the stock one. Without a cursor or selection colour,
+those invert the text. The built-in themes are =default=, =solarized-dark=,
+=solarized-light=, =gruvbox-dark=, =gruvbox-light=, =dracula= and =nord=. Colours in a
+=configure= call replace those of its theme, and a later call with a =:theme= replaces
+them all. The sequences that reset colours (OSC 104, 110, 111 and 112) return to the
+configured ones.
 
 =(common-term:configure :scrollbar t)= shows a thin scrollbar over the right edge of
 the last column while there is a scrollback. It takes no room from the text, so
@@ -149,7 +194,8 @@ mode, there also with =/=, goes back to it with Return, as in vi.
 
 Regular expressions are those of Perl, by [[https://edicl.github.io/cl-ppcre/][CL-PPCRE]]. =(common-term:configure
 :search-regexp t)= starts every search with them. One that takes longer than half a
-second is given up, and the prompt says so.
+second, or as much more as there are more than 10000 lines, is given up, and the prompt
+says so.
 
 * Pictures
 Programs can show pictures in three ways: Sixel, the kitty graphics protocol (raw
@@ -210,6 +256,7 @@ count either way.
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
+| =:reload-configuration=                               | =C-S-F5=            |
 
 Prior and Next are Page Up and Page Down. The setting =scrollback-keys= turns off
 the two default scrolling keys, not ones you bind.

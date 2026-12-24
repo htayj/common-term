@@ -91,10 +91,37 @@ the window in the end."
                (nerimux/terminal:screen-cursor-visible screen))
           (lispterm.engine:cursor-shape screen))))
 
+(defun color-highlight (session grid)
+  "Give the highlighted cells of GRID the selection's colours, where it has any."
+  (let* ((screen (session-screen session)) (view (session-view session))
+         (colors (session-colors session))
+         (foreground (getf colors :selection-foreground))
+         (background (getf colors :selection-background))
+         (reverse-p (and (lispterm.engine:reverse-screen-p screen) t)))
+    (when (or foreground background)
+      (multiple-value-bind (start end block-p) (view-highlight view screen)
+        (when start
+          (dotimes (row (array-dimension grid 0))
+            (multiple-value-bind (from to)
+                (selected-columns screen
+                                  (+ row (- (lispterm.engine:top-line screen) (view-offset view screen)))
+                                  start end block-p)
+              (loop for column from (max 0 from) below (min to (array-dimension grid 1))
+                    for cell = (aref grid row column)
+                    for swapped-p = (eq reverse-p (and (ltd:cell-inverse cell) t))
+                    for own-foreground = (if swapped-p (ltd:cell-bg cell) (ltd:cell-fg cell))
+                    for own-background = (if swapped-p (ltd:cell-fg cell) (ltd:cell-bg cell))
+                    do (setf (ltd:cell-fg cell) (or foreground own-foreground)
+                             (ltd:cell-bg cell) (or background own-background)
+                             (ltd:cell-inverse cell) reverse-p)))))))
+    grid))
+
 (defun view-grid (session)
   (let* ((view (session-view session)) (screen (session-screen session))
-         (grid (multiple-value-call #'screen-grid screen (view-offset view screen)
-                 (view-highlight view screen))))
+         (grid (color-highlight
+                session
+                (multiple-value-call #'screen-grid screen (view-offset view screen)
+                  (view-highlight view screen)))))
     (if (view-search view) (draw-search view screen grid) grid)))
 
 (defun view-cursor-state (session)
@@ -102,6 +129,21 @@ the window in the end."
     (if (view-search view)
         (search-cursor-state view screen)
         (screen-cursor-state screen (view-offset view screen)))))
+
+(defun cursor-look (session cursor now)
+  "Whether CURSOR is lit at NOW, and its colour. It stays lit while it moves."
+  (let* ((screen (session-screen session))
+         (interval (lispterm.engine:cursor-blink-interval screen)))
+    (unless (equal cursor (session-last-cursor session))
+      (setf (session-cursor-still-since session) now))
+    (list (or (null interval)
+              (evenp (floor (- now (session-cursor-still-since session)) interval)))
+          (lispterm.engine:cursor-color screen))))
+
+(defun margin-color (screen)
+  (if (lispterm.engine:reverse-screen-p screen)
+      (lispterm.engine:default-foreground screen)
+      (lispterm.engine:default-background screen)))
 
 (defun capture-frame (session)
   (let ((screen (session-screen session)) (view (session-view session)))
@@ -164,7 +206,10 @@ that has lasted too long, so that it cannot freeze the window."
                       (or (session-force-frame session) (lispterm.engine:dirty-p screen)
                           geometry-ready
                           (not (equal appearance (session-last-appearance session))))))
-           (cursor-changed (not (equal cursor (session-last-cursor session))))
+           (look (or (and holding (session-last-cursor-look session))
+                     (cursor-look session cursor now)))
+           (cursor-changed (not (and (equal cursor (session-last-cursor session))
+                                     (equal look (session-last-cursor-look session)))))
            (title (nerimux/terminal:screen-title screen))
            (icon-label (lispterm.engine:icon-label screen))
            (phase (session-blink-phase session))
@@ -190,9 +235,11 @@ that has lasted too long, so that it cannot freeze the window."
             (let ((grid (if held (frame-grid held) (view-grid session))))
               ;; The hook sees the very grid that is drawn, under this lock hold.
               (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
+              (unless held (ltd:paint-margins display (margin-color screen)))
               (ltd:draw-frame display grid
                 :cursor-row (first cursor) :cursor-col (second cursor)
-                :cursor-visible (third cursor) :cursor-shape (fourth cursor)
+                :cursor-visible (and (third cursor) (first look)) :cursor-shape (fourth cursor)
+                :cursor-color (second look)
                 :reverse-screen (if held (frame-reverse-screen held)
                                     (lispterm.engine:reverse-screen-p screen))
                 :scrollbar (cond (held (frame-scrollbar held))
@@ -200,14 +247,16 @@ that has lasted too long, so that it cannot freeze the window."
                 :blink-phase phase))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)
-              (ltd:set-cursor display (first cursor) (second cursor) :visible (third cursor)
-                              :shape (fourth cursor))))
+              (ltd:set-cursor display (first cursor) (second cursor)
+                              :visible (and (third cursor) (first look))
+                              :shape (fourth cursor) :color (second look))))
         (lispterm.trace:trace-event :draw-end)
         (ltd:present display)
         (lispterm.trace:trace-event :present-return)
         (incf (session-frames session))
         ;; Publish the phase with its completed frame, never ahead of a failed draw.
-        (setf (session-last-cursor session) cursor (session-last-appearance session) appearance
+        (setf (session-last-cursor session) cursor (session-last-cursor-look session) look
+              (session-last-appearance session) appearance
               (session-force-frame session) nil
               (session-held-frame session) nil
               (session-blink-phase session) phase (session-blink-visible session) visible

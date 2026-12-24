@@ -12,21 +12,6 @@ lines with ABOVE lines over them. It is never too small to take hold of."
     (values (if (= total shown) 0 (floor (* (- height size) above) (- total shown)))
             size)))
 
-(defun paint-rectangle (d x y width height color)
-  "Fill a rectangle, clipped to the window, until a cell under it is drawn again."
-  (let ((width (- (min (display-width d) (+ x width)) x))
-        (height (- (min (display-height d) (+ y height)) y)))
-    (when (and (plusp width) (plusp height))
-      (if (eq (display-renderer-kind d) :gpu)
-          (progn
-            (gpu-call "RENDERER-WRITE-REMAINDER" (display-renderer-state d) x y width height color)
-            (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t))
-          (loop with pixels = (display-framebuffer d)
-                for row from y below (+ y height)
-                for start = (+ x (* row (display-width d)))
-                do (fill pixels (logior #xff000000 color) :start start :end (+ start width))))
-      (push (list x y width height) (display-damage d)))))
-
 (defun scrollbar-rectangle (d scrollbar)
   (destructuring-bind (above shown total) scrollbar
     (let* ((cell-width (font-width (display-font d)))

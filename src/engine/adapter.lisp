@@ -29,6 +29,29 @@ copy, and OVERRIDES is a plist of setting keywords and values."
   nerimux/terminal:*terminal-name*)
 (defun (setf terminal-name) (name) (setf nerimux/terminal:*terminal-name* name))
 (defun profile (screen) (nerimux/terminal:screen-profile screen))
+(defun change-profile (screen profile)
+  "Put PROFILE, or the one it names, in force on SCREEN while it runs."
+  (nerimux/terminal/actions:change-profile screen profile))
+(defun parse-color (text)
+  "The 0xRRGGBB value of a colour written as OSC 4 takes it, or NIL."
+  (nerimux/terminal/parser::%parse-osc-color text))
+(defun set-colors (screen &key foreground background cursor-color palette)
+  "Give SCREEN the colours that the OSC resets return to. NIL, for any of them or
+an element of the list PALETTE, is the stock colour, and for CURSOR-COLOR that of
+the text the cursor is on."
+  (nerimux/terminal/types:set-base-colors screen
+    (or foreground lispterm.colors:+default-foreground+)
+    (or background lispterm.colors:+default-background+)
+    cursor-color
+    (loop with colors = (copy-seq *stock-palette*)
+          for color in palette for index from 0
+          when color do (setf (aref colors index) color)
+          finally (return colors))))
+(defun default-foreground (screen) (nerimux/terminal/types:screen-osc-default-fg screen))
+(defun default-background (screen) (nerimux/terminal/types:screen-osc-default-bg screen))
+(defun cursor-color (screen)
+  "The colour to draw the cursor in, or NIL for that of the text it is on."
+  (nerimux/terminal/types:screen-osc-cursor-color screen))
 (defun feed (screen octets &key (start 0) defer-geometry)
   (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
 ;; An eight-bit reply opens or closes with a C1 control.  UTF-8 would send it as
@@ -61,10 +84,15 @@ a function from a line number and a column to where their text is now."
 (defun cursor-column (screen) (nerimux/terminal:screen-cursor-x screen))
 (defun cursor-shape (screen)
   "How DECSCUSR has the cursor drawn: :BLOCK, :UNDERLINE or :BAR."
-  (case (nerimux/terminal:screen-cursor-shape screen)
+  (ecase (nerimux/terminal/types:screen-cursor-style screen)
+    ((1 2) :block)
     ((3 4) :underline)
-    ((5 6) :bar)
-    (t :block)))
+    ((5 6) :bar)))
+(defun cursor-blink-interval (screen)
+  "How many seconds the cursor stays on, and then off, or NIL when it is steady."
+  (let ((milliseconds (profile-setting (profile screen) :cursor-blink-interval)))
+    (when (and (plusp milliseconds) (oddp (nerimux/terminal/types:screen-cursor-style screen)))
+      (/ milliseconds 1000))))
 (defun cell-at (screen row column) (nerimux/terminal:screen-cell screen column row))
 (defun cell-character (cell) (nerimux/terminal:cell-char cell))
 (defun cell-width (cell) (nerimux/terminal:cell-width cell))

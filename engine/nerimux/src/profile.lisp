@@ -60,6 +60,8 @@
    #:profile-disallowed-window-ops
    #:profile-decscusr-default-report
    #:profile-cursor-blink
+   #:profile-cursor-shape
+   #:profile-cursor-blink-interval
    #:profile-decrqss-valid-flag
    #:profile-advertise-color
    #:profile-soft-reset-autowrap
@@ -88,7 +90,8 @@
    #:profile-scroll-on-key
    #:profile-default-keys
    #:profile-scroll-on-output
-   #:profile-reflow-on-resize))
+   #:profile-reflow-on-resize
+   #:profile-scrollback-lines))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -263,10 +266,17 @@
    "XTWINOPS numbers refused while ALLOW-WINDOW-OPS is true (xterm
     disallowedWindowOps).  20 and 21 are the icon-label and title reports.")
   (decscusr-default-report (:integer 0 1) 1
-   "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 as DEC
-    documents (0 selects style 1), or 0 as sent.")
+   "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 for the style
+    it stands for, which DEC documents as style 1, or 0 for the 0 that was sent.")
+  (cursor-shape (:member :block :underline :bar) :block
+   "The shape of the default cursor style: the one at start, after a hard reset
+    and after DECSCUSR 0.")
   (cursor-blink :boolean t
-   "Whether the default cursor style blinks.")
+   "Whether the default cursor style is a blinking one.  Nothing blinks while
+    CURSOR-BLINK-INTERVAL is 0.")
+  (cursor-blink-interval (:integer 0 60000) 0
+   "How many milliseconds a cursor of a blinking style stays on, and then off.  0
+    draws every style steady.")
   (decrqss-valid-flag (:integer 0 1) 1
    "The digit a DECRQSS reply carries for a valid request; the other digit marks
     an invalid one.  DEC terminals and current xterm send 1, the VT510 manual
@@ -355,7 +365,10 @@
   (reflow-on-resize :boolean t
    "Whether a new window size wraps the lines of the screen and the scrollback again,
     as in kitty, foot and alacritty.  False cuts the lines or leaves them short, as
-    xterm does and DEC terminals do.  A page size the application asks for always does."))
+    xterm does and DEC terminals do.  A page size the application asks for always does.")
+  (scrollback-lines (:integer 0 100000) 10000
+   "How many lines that scrolled off the top are kept (xterm saveLines).  0 keeps
+    none."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
