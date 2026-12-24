@@ -18,10 +18,14 @@ or shipped; its MIT notice is retained as engine/nerimux/LICENSE.cl-tty-kit.
 
 * Unicode Character Database
 Version: 18.0.0 (scripts/unicode/VERSION), Unicode License V3, notice in
-src/engine/LICENSE.unicode. src/engine/unicode-data.lisp is derived from the
-files listed with their hashes in scripts/unicode/SHA256SUMS. The files are not
-copied into this repository; scripts/generate-unicode-data fetches them from
-unicode.org, verifies them and regenerates the table.
+src/engine/LICENSE.unicode. src/engine/unicode-data.lisp and
+src/engine/bidi-data.lisp are derived from the files listed with their hashes in
+scripts/unicode/SHA256SUMS. scripts/generate-unicode-data fetches them from
+unicode.org, verifies them and regenerates the tables. Two of the files are copied
+into this repository unchanged, as test data: tests/data/BidiTest.txt and
+tests/data/BidiCharacterTest.txt, the conformance tests of the Unicode
+Bidirectional Algorithm, with the notice in tests/data/LICENSE.unicode. The others
+are not copied.
 
 * cl-weave test framework
 Source: git@github.com:takeokunn/cl-weave.git (upstream now nerima-lisp/cl-weave)

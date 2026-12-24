@@ -12,6 +12,7 @@
   (number 0 :type (integer 0) :read-only t)
   (documentation "" :type string :read-only t)
   (level nil :type (or null (integer 1 5)) :read-only t)
+  (setting nil :type symbol :read-only t)
   (fixed nil :type (member nil :permanently-set :permanently-reset) :read-only t)
   (reader nil :type (or null function) :read-only t)
   (setter nil :type (or null function) :read-only t)
@@ -47,7 +48,7 @@
 
 (defmacro define-terminal-mode (name (space number) documentation
                                 &key (flag nil flag-p) (state nil state-p) set reset level
-                                     set-ends-parameters reset-ends-parameters)
+                                     setting set-ends-parameters reset-ends-parameters)
   "Register a mode the application can set and reset.
 
    NAME is the mode's mnemonic, SPACE is :ansi or :dec, NUMBER its parameter.
@@ -60,6 +61,8 @@
    :level N           the mode exists only at operating level N and above;
                       below it SM and RM ignore it and DECRQM answers 0.
                       Leave it out for a mode honoured at every level.
+   :setting KEYWORD   the mode exists only while that boolean profile setting
+                      is true.
    :set-ends-parameters and :reset-ends-parameters
                       the rest of the parameter list is dropped after this
                       mode is set or reset, for a mode that changes how
@@ -71,7 +74,7 @@
   `(register-terminal-mode
     (%make-terminal-mode
      :name ',name :space ,space :number ,number :documentation ,documentation
-     :level ,level
+     :level ,level :setting ,setting
      :set-ends-parameters ,set-ends-parameters
      :reset-ends-parameters ,reset-ends-parameters
      :reader (lambda (screen)
@@ -96,9 +99,10 @@
      :level ,level :fixed ,state)))
 
 (defun mode-honoured-p (screen mode)
-  "True when MODE exists at SCREEN's current operating level."
-  (let ((level (terminal-mode-level mode)))
-    (or (null level) (level-at-least-p screen level))))
+  "True when MODE exists at SCREEN's current operating level and in its profile."
+  (let ((level (terminal-mode-level mode)) (setting (terminal-mode-setting mode)))
+    (and (or (null level) (level-at-least-p screen level))
+         (or (null setting) (screen-setting screen setting)))))
 
 (defun %honoured-mode (screen space number)
   (let ((mode (and (integerp number) (find-terminal-mode space number))))

@@ -10,6 +10,7 @@
  :description "Native Lisp VT engine with a backend-neutral adapter"
  :license "MIT" :depends-on ("lispterm/unicode" "babel") :serial t
  :components (
+ (:file "src/engine/bidi-layout") (:file "src/engine/bidi-data") (:file "src/engine/bidi")
  (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
@@ -30,6 +31,7 @@
                (:file "scroll")
                (:file "erase")
                (:file "edit")
+               (:file "bidi")
                (:file "cursor")
                (:file "char-write-definitions")
                (:file "char-write-cells")
@@ -87,13 +89,14 @@
                (:file "parser-osc-dispatch")
                (:file "parser-osc")
                (:file "emulator")
-)) (:file "src/engine/adapter")))
+)) (:file "src/engine/adapter") (:file "src/engine/bidi-lines")))
 
 (defsystem "lispterm"
  :description "Same-image graphical terminal host"
  :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland"
               "cl-ppcre")
- :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/programs") (:file "src/links")
+ :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/programs") (:file "src/bidi")
+                        (:file "src/links")
                         (:file "src/view") (:file "src/notifications") (:file "src/session")
                         (:file "src/search") (:file "src/scrollbar") (:file "src/renderer")
                         (:file "src/reload") (:file "src/window") (:file "src/host")))
@@ -197,6 +200,7 @@
 (:file "graphics-tests")
 (:file "graphics-placement-tests")
 (:file "reflow-tests")
+(:file "bidi-tests")
 (:file "graphics-png-tests")
 (:file "graphics-sixel-tests")
 (:file "graphics-inline-tests")
