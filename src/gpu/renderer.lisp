@@ -3,7 +3,9 @@
 (defstruct (place (:constructor make-place (id column row left top right bottom)))
   "Where a retained cell is: the column and row it was written at and the rectangle of
 the cells' area it still covers. INDEX is its record in the retained pack."
-  id column row left top right bottom cell index name)
+  (id 0 :type fixnum) (column 0 :type fixnum) (row 0 :type fixnum)
+  (left 0 :type fixnum) (top 0 :type fixnum) (right 0 :type fixnum) (bottom 0 :type fixnum)
+  cell index name)
 
 (defun place-position (place)
   "The list that names PLACE in the tables of the picture layer."
@@ -365,10 +367,11 @@ Return the removed places and the places of the clipped pieces created."
     (dolist (piece pieces) (renderer-add-place r (car piece) (cdr piece)))
     (values remove (mapcar #'car pieces))))
 
-(defun renderer-place-at (r column row left top right bottom)
+(defun renderer-place-at (r cw ch column row left top right bottom)
   "The place of exactly these coordinates that holds a cell, and whether it is the only
-place in the tile of its top left corner."
-  (let ((bucket (gethash (logior (floor left (renderer-cw r)) (ash (floor top (renderer-ch r)) 24))
+place in the tile of its top left corner. CW and CH are the size of a tile."
+  (declare (type fixnum column row left top right bottom) (type (integer 1 #.(expt 2 24)) cw ch))
+  (let ((bucket (gethash (logior (floor left cw) (ash (floor top ch) 24))
                          (renderer-cell-index r))))
     (dolist (place bucket)
       (when (and (= (place-left place) left) (= (place-top place) top)
@@ -376,11 +379,11 @@ place in the tile of its top left corner."
                  (= (place-column place) column) (= (place-row place) row))
         (return (values place (null (rest bucket))))))))
 
-(defun renderer-alone-in-tile-p (r place alone-p)
+(defun renderer-alone-in-tile-p (cw ch place alone-p)
   "Whether the cell at PLACE is whole and covers exactly one tile of the index, of which
 ALONE-P says that it holds no other, so that a cell written there touches no other."
-  (let ((cw (renderer-cw r)) (ch (renderer-ch r))
-        (left (place-left place)) (top (place-top place)))
+  (declare (type (integer 1 #.(expt 2 24)) cw ch))
+  (let ((left (place-left place)) (top (place-top place)))
     (and alone-p (not (cell-clipped (place-cell place)))
          (= (- (place-right place) left) cw) (= (- (place-bottom place) top) ch)
          (zerop (mod left cw)) (zerop (mod top ch)))))
@@ -416,36 +419,25 @@ ALONE-P says that it holds no other, so that a cell written there touches no oth
                                   strike overline underline-color)
   (renderer-identity r)
   (let* ((scale (if (eq line-size :single) 1 2))
-         (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
-         (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
+         (cw (renderer-cw r)) (ch (renderer-ch r))
+         (area-width (renderer-area-width r))
+         (columns (max 1 (floor area-width cw)))
+         (rows (max 1 (floor (renderer-area-height r) ch)))
          (key (snapshot-glyph-key glyph-key))
-         ;; Reuse the record validator without accepting huge or unvalidated fields. What
-         ;; it gives after the column, row and slot is the same wherever the cell is.
+         ;; What the record validator gives after the column, row and slot is the same
+         ;; wherever the cell is.
          (fields (progn
                    (instance-unsigned column (1- (max 1 (floor columns scale))) :column)
                    (instance-unsigned row (1- rows) :row)
-                   (cdddr (instance-record-fields
-                           1 1 #x100000000 0 0 :foreground foreground :background background
-                           :bold bold :underline underline :hidden hidden :span span
-                           :line-size line-size :cursor cursor :strike strike :overline overline
-                           :underline-color underline-color)))))
+                   (instance-cell-fields foreground background bold underline hidden span
+                                         line-size cursor strike overline underline-color))))
     (checked-mask (renderer-atlas r) mask)
     (checked-picture picture)
-    ;; Subtract new cell coverage from retained background strips. Pixels outside
-    ;; the logical grid keep their previous remainder color, exactly as the CPU.
-    (renderer-subtract-remainders
-     r (+ (renderer-left r) (* column (renderer-cw r) scale))
-     (+ (renderer-top r) (* row (renderer-ch r)))
-     (+ (renderer-left r)
-        (min (renderer-area-width r) (* (renderer-cw r) scale (max 1 (floor columns scale)))
-             (* (+ column span) (renderer-cw r) scale)))
-     (+ (renderer-top r) (* (1+ row) (renderer-ch r))))
-    (let* ((left (* column (renderer-cw r) scale))
-           (top (* row (renderer-ch r)))
-           (right (min (renderer-area-width r)
-                       (* (renderer-cw r) scale (max 1 (floor columns scale)))
-                       (* (+ column span) (renderer-cw r) scale)))
-           (bottom (* (1+ row) (renderer-ch r)))
+    (let* ((left (* column cw scale))
+           (top (* row ch))
+           (right (min area-width (* cw scale (max 1 (floor columns scale)))
+                       (* (+ column span) cw scale)))
+           (bottom (* (1+ row) ch))
            (cell (make-retained-cell
                   :fields fields :key key :mask (copy-seq mask)
                   :foreground foreground :background background
@@ -453,13 +445,19 @@ ALONE-P says that it holds no other, so that a cell written there touches no oth
                   :cursor cursor :strike strike :overline overline
                   :underline-color underline-color :picture picture))
            (place nil) (preserved nil))
+      ;; Subtract new cell coverage from retained background strips. Pixels outside
+      ;; the logical grid keep their previous remainder color, exactly as the CPU.
+      (unless (zerop (hash-table-count (renderer-remainders r)))
+        (renderer-subtract-remainders r (+ (renderer-left r) left) (+ (renderer-top r) top)
+                                      (+ (renderer-left r) right) (+ (renderer-top r) bottom)))
       ;; The packed layout survives only a write replacing exactly one whole cell
       ;; at its own position. A clipped fragment can share that key, so the old
       ;; cell must be unclipped. Everything else, including a non-local exit from
       ;; the mutation, drops the retained pack.
       (unwind-protect
-           (multiple-value-bind (old alone-p) (renderer-place-at r column row left top right bottom)
-             (if (and old (renderer-alone-in-tile-p r old alone-p))
+           (multiple-value-bind (old alone-p)
+               (renderer-place-at r cw ch column row left top right bottom)
+             (if (and old (renderer-alone-in-tile-p cw ch old alone-p))
                  ;; Subtracting the cell would find and remove OLD's alone. Replace it where
                  ;; it is.
                  (progn
