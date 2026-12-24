@@ -87,16 +87,17 @@ not that of the text."
          (shown (max 0 (min (floor x (* cell-width scale)) columns))))
     (cons number (if shown-p
                      shown
-                     (pointer-edge line (lispterm.engine:line-order screen number)
-                                   shown columns)))))
+                     (lispterm.engine:logical-column
+                      (lispterm.engine:line-order screen number) shown)))))
 
 (defun continuation-p (line column)
   (zerop (lispterm.engine:cell-width (lispterm.engine:text-line-cell line column))))
 
-(defun whole-cell-column (screen line column side)
-  "COLUMN of LINE, moved off the middle of a wide character to its SIDE."
+(defun whole-cell-column (screen line column side &optional (cell column))
+  "COLUMN of LINE, moved off the middle of a wide character to its SIDE. CELL is the
+cell that is drawn there."
   (if (and (< 0 column (lispterm.engine:text-line-columns screen line))
-           (continuation-p line column))
+           (continuation-p line cell))
       (if (eq side :start) (1- column) (1+ column))
       column))
 
@@ -232,7 +233,7 @@ that is no wider than nothing has the same corner twice."
                    (inclusive-p selection-inclusive-p))
       selection
     (multiple-value-bind (low high)
-        (if (point-before-p head anchor) (values head anchor) (values anchor head))
+        (selection-ends screen anchor head (or inclusive-p (eq unit :block)))
       (flet ((bounds (points)
                (values (funcall points screen low)
                        (nth-value 1 (funcall points screen high)))))

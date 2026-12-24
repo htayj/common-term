@@ -46,34 +46,6 @@ its rows. KEPT-ROW, if any, does not show the screen and stays as it is."
 
 ;;; Pointing
 
-(defun unit-bounds (line column)
-  "The first column of the character that the cell at COLUMN belongs to, and how
-many columns it takes."
-  (let ((lead (loop for lead downfrom column
-                    while (and (plusp lead)
-                               (zerop (lispterm.engine:cell-width
-                                       (lispterm.engine:text-line-cell line lead))))
-                    finally (return lead))))
-    (values lead
-            (max (- (1+ column) lead)
-                 (lispterm.engine:cell-width (lispterm.engine:text-line-cell line lead))))))
-
-(defun pointer-edge (line order visual columns)
-  "The edge between characters, as a column of the text, that lies at the left of
-the cell drawn in column VISUAL, or at the right end of a line of COLUMNS cells.
-The left edge of a character that reads right to left is where it ends."
-  (flet ((left-edge (visual)
-           (let ((column (lispterm.engine:logical-column order visual)))
-             (if (lispterm.engine:column-rtl-p order column)
-                 (multiple-value-bind (lead width) (unit-bounds line column)
-                   (- (+ lead lead width) column))
-                 column))))
-    (cond ((null order) (min visual columns))
-          ((< visual columns) (left-edge visual))
-          ((lispterm.engine:column-rtl-p order (lispterm.engine:logical-column order (1- columns)))
-           (1- (left-edge (1- columns))))
-          (t (1+ (left-edge (1- columns)))))))
-
 (defun logical-pixel-x (screen x row cell-width)
   "Pixel X of ROW of the grid, moved onto the cell of the text that is drawn there.
 Applications are told of the pointer in the order they sent the text."
@@ -88,6 +60,25 @@ Applications are told of the pointer in the order they sent the text."
 
 ;;; Selecting
 
+(defun selection-ends (screen anchor head plain-p)
+  "The points a selection between ANCHOR and HEAD begins and ends at. A drag along
+one line takes the cells the pointer went over, from where it began up to the one
+it is on, and all the text between the first and the last of them. Unless PLAIN-P,
+which is so when the points are cells that both belong to the selection, or corners."
+  (let ((order (and (not plain-p) (= (car anchor) (car head))
+                    (lispterm.engine:line-order screen (car anchor)))))
+    (cond (order
+           (let ((from (lispterm.engine:visual-column order (cdr anchor)))
+                 (to (lispterm.engine:visual-column order (cdr head))))
+             (if (= from to)
+                 (values anchor anchor)
+                 (let ((first (lispterm.engine:logical-column order (min from to)))
+                       (last (lispterm.engine:logical-column order (1- (max from to)))))
+                   (values (cons (car anchor) (min first last))
+                           (cons (car anchor) (1+ (max first last))))))))
+          ((point-before-p head anchor) (values head anchor))
+          (t (values anchor head)))))
+
 (defun block-order (screen number block-p)
   "The order of line NUMBER when a rectangle is selected, whose columns are those
 drawn, or NIL when its columns are those of the text."
@@ -100,12 +91,8 @@ drawn, or NIL when its columns are those of the text."
 
 (defun whole-shown-column (screen line order column side)
   "COLUMN of the window, moved off the middle of a wide character to its SIDE."
-  (if (and order (< 0 column (lispterm.engine:text-line-columns screen line))
-           (zerop (lispterm.engine:cell-width
-                   (lispterm.engine:text-line-cell
-                    line (lispterm.engine:logical-column order column)))))
-      (if (eq side :start) (1- column) (1+ column))
-      (whole-cell-column screen line column side)))
+  (whole-cell-column screen line column side
+                     (if order (lispterm.engine:logical-column order column) column)))
 
 (defun shown-cell-edges (screen point)
   "The columns of the window where the character at POINT begins and ends."
