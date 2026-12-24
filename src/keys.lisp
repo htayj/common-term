@@ -109,9 +109,9 @@ character, by the one it has in the first layout, and by the one Shift gives it.
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
                "C-S-Space" :selection-mode
-               "C-S-+" :font-size-up "C-S-=" :font-size-up "C-S-Kp-Add" :font-size-up
-               "C-S--" :font-size-down "C-S-Kp-Minus" :font-size-down
-               "C-S-Backspace" :font-size-reset
+               "C-+" :font-size-up "C-=" :font-size-up "C-Kp-Add" :font-size-up
+               "C--" :font-size-down "C-Kp-Minus" :font-size-down
+               "C-0" :font-size-reset
                "C-S-F5" :reload-configuration))
 
 (defvar *key-bindings* '()

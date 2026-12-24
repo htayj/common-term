@@ -238,9 +238,9 @@ count either way.
 | =:paste-primary=                                      | =S-Insert=          |
 | =:selection-mode=                                     | =C-S-Space=         |
 | =:scroll-half-page-up=, =:scroll-half-page-down=        | =S-Prior=, =S-Next= |
-| =:font-size-up=                                       | =C-S-+=, =C-S-Kp-Add=   |
-| =:font-size-down=                                     | =C-S--=, =C-S-Kp-Minus= |
-| =:font-size-reset=                                    | =C-S-Backspace=     |
+| =:font-size-up=                                       | =C-+=, =C-==, =C-Kp-Add= |
+| =:font-size-down=                                     | =C--=, =C-Kp-Minus=     |
+| =:font-size-reset=                                    | =C-0=               |
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
