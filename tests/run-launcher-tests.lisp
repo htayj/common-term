@@ -52,6 +52,20 @@
 ;;; Pure: which recorded errors mean that the window broke.
 
 (defun pure-tests ()
+  (check :default-decorations
+         (null (getf (lispterm::launcher-options nil) :decorations)))
+  (loop for (name value) in '(("auto" :auto) ("client" :client) ("none" :none))
+        do (check (list :decorations name)
+                  (eq value (getf (lispterm::launcher-options (list "--decorations" name)) :decorations))))
+  (check :unknown-decorations
+         (handler-case (progn (lispterm::launcher-options '("--decorations" "server")) nil)
+           (error () t)))
+  (let ((lispterm::*configuration* nil))
+    (lispterm:configure :decorations :none)
+    (check :configured-decorations
+           (eq :none (getf (lispterm::launcher-options nil) :decorations)))
+    (check :command-line-overrides-decorations
+           (eq :auto (getf (lispterm::launcher-options '("--decorations" "auto")) :decorations))))
   (check :default-window-class
          (equal "common-term" (getf (lispterm::launcher-options nil) :window-class)))
   (multiple-value-bind (options autolith argv)
@@ -339,7 +353,7 @@ title, and wait for the exit. Return exit code, stderr text, and child liveness.
                  (run-lispterm directory :window-close
                                 (lambda (title)
                                   (check :common-term-app-id
-                                         (search "org.autolith.common-term" (swaymsg "-t" "get_tree" "-r")))
+                                         (search "common-term" (swaymsg "-t" "get_tree" "-r")))
                                   (swaymsg (format nil "[title=\"~A\"] kill" title)))
                                 :launcher "bin/common-term")
                 (check :window-close-exits-zero (eql 0 code))

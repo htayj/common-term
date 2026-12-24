@@ -35,6 +35,7 @@ case $gate in
   scripts/sbcl --script tests/run-vt100-input-tests.lisp
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
+  scripts/sbcl --script tests/run-platform-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
   scripts/sbcl --script tests/run-vt100-rendition-tests.lisp
   scripts/sbcl --script tests/run-cell-picture-tests.lisp
@@ -48,6 +49,7 @@ case $gate in
   scripts/sbcl --script tests/run-display-tests.lisp
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-xkb-tests.lisp
+  scripts/sbcl --script tests/run-platform-tests.lisp
   exec scripts/sbcl --script tests/run-x11-close-tests.lisp ;;
  host) exec scripts/sbcl --script tests/run-host-tests.lisp ;;
  modern-modes) exec tests/modern-mode-gate.sh "$@" ;;
@@ -61,11 +63,13 @@ case $gate in
   grep -q ':OWN-FDS :OK T' "$log" ;;
  x11) exec tests/x11-gate.sh "$@" ;;
  x11-mouse) exec scripts/sbcl --script tests/x11-mouse-gate.lisp ;;
+ x11-drop) exec scripts/sbcl --script tests/run-x11-drop-gate.lisp ;;
  x11-selection) exec scripts/sbcl --script tests/x11-selection-gate.lisp ;;
  x11-keyboard) exec tests/x11-keyboard-gate.sh ;;
  x11-admission) exec tests/x11-admission-gate.sh "$@" ;;
  x11-deccolm) exec tests/x11-deccolm-gate.sh "$@" ;;
  wayland) exec tests/wayland-gate.sh "$@" ;;
+ wayland-platform) exec scripts/sbcl --script tests/run-wayland-platform-gate.lisp "$@" ;;
  same-heap|active-image) exec tests/autolith-gate.sh "${1:-wayland}" ;;
  recovery)
   tests/host-native.sh x11

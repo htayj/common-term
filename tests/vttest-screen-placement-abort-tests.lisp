@@ -73,8 +73,8 @@
               expected))))
       (run "exact-rules" "screen_placement_rule floating; screen_placement_rule origin" 0)
       (let ((expected (format nil "for_window [app_id=~s title=~s] floating enable~%for_window [app_id=~s title=~s] move position 0 0~%"
-                              "^org[.]autolith[.]lispterm$" "^Lispterm-screen-owned-run$"
-                              "^org[.]autolith[.]lispterm$" "^Lispterm-screen-owned-run$")))
+                              "^common-term$" "^Lispterm-screen-owned-run$"
+                              "^common-term$" "^Lispterm-screen-owned-run$")))
         (check :boundary-exact-owned-criteria (equal expected (text (merge-pathnames "exact-rules.stdout" *attempt*))))
         (check :boundary-complete-ordered-argv (equal expected (text (merge-pathnames "registered/argv" *attempt*)))))
       (let ((shell (text source)))
@@ -242,7 +242,7 @@
   (child-main (sb-ext:posix-getenv "SCREEN_REPAIR_CHILD") (sb-ext:posix-getenv "SCREEN_REPAIR_MARKER")))
 (defun main-tests ()
   (test-shell "rule" "screen_placement_rule floating; screen_placement_rule origin" 0)
-  (check :exact-rule (equal (format nil "for_window [app_id=~s title=~s] floating enable~%for_window [app_id=~s title=~s] move position 0 0~%" "^org[.]autolith[.]lispterm$" "^Lispterm-screen-owned-run$" "^org[.]autolith[.]lispterm$" "^Lispterm-screen-owned-run$")
+  (check :exact-rule (equal (format nil "for_window [app_id=~s title=~s] floating enable~%for_window [app_id=~s title=~s] move position 0 0~%" "^common-term$" "^Lispterm-screen-owned-run$" "^common-term$" "^Lispterm-screen-owned-run$")
                            (text (merge-pathnames "rule.stdout" *attempt*))))
   (dolist (case '(("rule-good" "[{\"success\":true}]" 0) ("rule-bad" "[{\"success\":false}]" 1)
                   ("rule-empty" "[]" 1) ("rule-malformed" "{}" 1)))
@@ -264,7 +264,7 @@
           (test-shell "initial-rect" (format nil "screen_initial_rect_valid ~a" path) 0)
           (test-shell "full-region" (format nil "screen_full_region ~a '0,0 640x384'" path) 0)
           (test-shell "wrong-region" (format nil "screen_full_region ~a '0,0 639x384'" path) 1)))))
-  (let* ((node "{\"pid\":42,\"type\":\"floating_con\",\"app_id\":\"org.autolith.common-term\",\"name\":\"Lispterm-screen-owned-run\"}")
+  (let* ((node "{\"pid\":42,\"type\":\"floating_con\",\"app_id\":\"common-term\",\"name\":\"Lispterm-screen-owned-run\"}")
          (one (fixture "node-one.json" (format nil "[~a]" node)))
          (two (fixture "node-two.json" (format nil "[~a,~a]" node node)))
          (none (fixture "node-none.json" "[]")))
