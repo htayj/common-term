@@ -234,6 +234,11 @@
    #:set-osc-default-color
    #:screen-osc-default-fg
    #:screen-osc-default-bg
+   #:screen-osc-cursor-color
+   #:screen-base-cursor-color
+   #:set-osc-cursor-color
+   #:reported-cursor-color
+   #:set-base-colors
    #:screen-current-hyperlink
    #:screen-palette-overrides
    #:%palette-override-get
@@ -274,5 +279,7 @@
    #:refused-features
    #:feature-category-allowed-p
    #:reported-cursor-style
+   #:default-cursor-style
+   #:screen-cursor-style
    #:decrqss-validity-digit
    #:screen-enqueue-reply))

@@ -57,7 +57,6 @@
         (screen-current-hyperlink screen) nil
         (screen-zone-marks screen) 0
         (screen-partial-notifications screen) nil)
-  (set-cursor-shape screen 1)
   (clrhash (screen-soft-charsets screen))
   (reset-graphics screen)
   (change-title-modes screen nil nil)

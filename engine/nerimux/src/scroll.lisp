@@ -83,24 +83,26 @@
   (%end-line-above screen top))
 
 (defconstant +max-scrollback-lines+
-  10000
-  "Scrollback cap, in rows.")
+  (nerimux/terminal/profile:profile-setting-default :scrollback-lines)
+  "Scrollback cap, in rows, unless the profile sets another.")
 
 (defun trim-scroll-history (screen)
-  "Cap the scrollback buffer of SCREEN to +MAX-SCROLLBACK-LINES+.
+  "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
-  (let* ((cap +max-scrollback-lines+)
+  (let* ((cap (screen-setting screen :scrollback-lines))
          (len (length (screen-scrollback screen))))
-    (when (> len cap)
-      (dolist (rows (list (screen-scrollback screen)
-                          (screen-scrollback-wrapped screen)
-                          (screen-scrollback-sizes screen)))
-        (let ((tail (nthcdr (1- cap) rows)))
-          (when tail (setf (cdr tail) nil))))
-      (incf (screen-history-trimmed screen) (- len cap))
-      (setf (screen-prompt-marks screen)
-            (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
-                       (screen-prompt-marks screen))))))
+    (cond ((<= len cap))
+          ((zerop cap) (clear-scrollback screen))
+          (t
+           (dolist (rows (list (screen-scrollback screen)
+                               (screen-scrollback-wrapped screen)
+                               (screen-scrollback-sizes screen)))
+             (let ((tail (nthcdr (1- cap) rows)))
+               (when tail (setf (cdr tail) nil))))
+           (incf (screen-history-trimmed screen) (- len cap))
+           (setf (screen-prompt-marks screen)
+                 (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
+                            (screen-prompt-marks screen)))))))
 
 (defun %push-row-to-scrollback (screen row)
   "Copy ROW of SCREEN into a new vector and prepend it to the scrollback list.
@@ -206,3 +208,18 @@
       (setf (screen-scroll-top screen) clamped-top
             (screen-scroll-bottom screen) clamped-bottom)
       (home-cursor screen))))
+
+(defun change-profile (screen profile)
+  "Put PROFILE in force on SCREEN while it runs.  What the application has chosen
+   since the last reset stays, and so do the terminal SCREEN claims to be and its
+   highest level, which the application has already asked about."
+  (let* ((old (screen-profile screen))
+         (new (make-profile profile :terminal-id (profile-setting old :terminal-id)
+                                    :operating-level (profile-setting old :operating-level))))
+    (setf (screen-profile screen) new)
+    (when (= (screen-cursor-shape screen) (default-cursor-style old))
+      (setf (screen-cursor-shape screen) (default-cursor-style new)))
+    (when (eq (screen-alternate-scroll screen) (profile-setting old :alternate-scroll))
+      (setf (screen-alternate-scroll screen) (profile-setting new :alternate-scroll)))
+    (trim-scroll-history screen)
+    (setf (screen-dirty-p screen) t)))

@@ -45,6 +45,11 @@
   ;; Notifications to show, oldest first, and those shown whose end matters.
   notifications shown-notifications
   (notification-allowance (make-allowance 5 2)) (bell-allowance (make-allowance 4 1/4))
+  ;; A plist of *COLOR-OPTIONS*, of which the screen has all but the selection's.
+  colors
+  ;; Whether the cursor is lit and its colour, as last drawn, and since when a
+  ;; blinking cursor has been where it is.
+  last-cursor-look (cursor-still-since 0)
   ;; The window owner alone enqueues/drains. Observers use INPUT-LOCK.
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
@@ -63,6 +68,25 @@
       (setf (lispterm.engine:notification-reports-p (session-screen session))
             (eq :notify-send (notifier)))
       session)))
+
+(defun session-set-colors (session colors)
+  "Use COLORS, a plist of *COLOR-OPTIONS*. Call under SESSION-LOCK."
+  (setf (session-colors session) colors)
+  (lispterm.engine:set-colors (session-screen session)
+                              :foreground (getf colors :foreground)
+                              :background (getf colors :background)
+                              :cursor-color (getf colors :cursor-color)
+                              :palette (getf colors :palette)))
+
+(defun session-change-profile (session profile)
+  "Put PROFILE in force while the session runs. Call under SESSION-LOCK."
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (lispterm.engine:change-profile screen profile)
+    (let ((selection (view-selection view)))
+      (when (and selection (selection-start selection)
+                 (not (line-kept-p screen (selection-start selection))))
+        (setf (view-selection view) nil)))
+    (when (zerop (view-offset view screen)) (setf (view-top view) nil))))
 
 (defun session-blink-receipt (session)
   "Blink state of the latest completed frame; call with SESSION-LOCK held."
