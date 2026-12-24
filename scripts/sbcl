@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+# Usage: scripts/sbcl [--core FILE] SBCL-OPTION...
 # Always bypass user init files. Set COMTERM_SBCL (or LISPTERM_SBCL) to an explicit packaged runtime.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+image=()
+if [[ ${1:-} == --core ]]; then image=(--core "$2"); shift 2; fi
 runtime=${COMTERM_RUNTIME:-${LISPTERM_RUNTIME:-$root/.build/deps}}
 if [[ -d $runtime ]]; then
  export LISPTERM_FONT=${COMTERM_FONT:-${LISPTERM_FONT:-$runtime/share/fonts/terminus/ter-u16n.otb}}
@@ -18,4 +21,4 @@ fi
 # A Nix SBCL wrapper supplies its own registry. Do not append an inherited
 # wrapper registry, which can contain a second ASDF inherit marker.
 unset CL_SOURCE_REGISTRY ASDF_OUTPUT_TRANSLATIONS
-exec "${COMTERM_SBCL:-${LISPTERM_SBCL:-$runtime/bin/sbcl}}" --no-userinit --no-sysinit "$@"
+exec "${COMTERM_SBCL:-${LISPTERM_SBCL:-$runtime/bin/sbcl}}" "${image[@]}" --no-userinit --no-sysinit "$@"

@@ -1,0 +1,12 @@
+# Sourced with root set. Names the SBCL to run in sbcl and the prebuilt image in
+# core, and sets image to core when that SBCL built it and no source is newer.
+sbcl=${COMTERM_SBCL:-${LISPTERM_SBCL:-${COMTERM_RUNTIME:-${LISPTERM_RUNTIME:-$root/.build/deps}}/bin/sbcl}}
+core=$root/.build/common-term.core
+image=
+if [[ -f $core && -f $core.sbcl && $(<"$core.sbcl") -ef $sbcl ]]; then
+ if newer=$(find "$root"/{common-term.asd,lispterm.asd,src,engine/nerimux/src,vendor} \
+  "$root"/scripts/{bootstrap,save-image}.lisp \
+  \( -name '*.lisp' -o -name '*.asd' \) -newer "$core" -print -quit 2>/dev/null) && [[ -z $newer ]]; then
+  image=$core
+ fi
+fi
