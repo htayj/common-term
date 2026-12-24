@@ -421,6 +421,52 @@
             (list :doubled (concatenate 'string (esc "#3") "AB" (string #\Return) (string #\Linefeed)
                                         (esc "#4") "AB"))))))
 
+(defparameter *translucent-png*
+  (concatenate 'string
+    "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")
+  "A 20 by 20 PNG file with every pixel of another colour and opacity.")
+
+(defparameter *picture-scenes*
+  (flet ((string-control (introducer body)
+           (format nil "~c~a~a~c\\" #\Escape introducer body #\Escape)))
+    (list (list :sixel (format nil "abcdefghij~c[1;2H~a" #\Escape
+                               (string-control "P" "0;1q#1;2;90;5;30!9wK#4!7F$#6!20_-#9!30~~-#12!3@")))
+          (list :opaque-sixel (string-control "P" "q\"1;1;33;30#1!5~~-#2!5~~"))
+          (list :sixel-display-mode (format nil "~c[?80hxyz~a" #\Escape
+                                            (string-control "P" "9;1q#5!40~~-!40~~-!40~~")))
+          (list :kitty-png (format nil "abcdefghij~c[1;3H~a" #\Escape
+                                   (string-control "_G" (format nil "a=T,f=100,q=2,C=1;~a"
+                                                                *translucent-png*))))
+          (list :kitty-png-below (format nil "abcdefghij~c[1;3H~a" #\Escape
+                                         (string-control "_G" (format nil "a=T,f=100,q=2,C=1,z=-1;~a"
+                                                                      *translucent-png*))))
+          (list :inline-file (format nil "abc~a" (string-control
+                                                  "]" (format nil "1337;File=inline=1;width=5;height=2:~a"
+                                                              *translucent-png*))))))
+  "What programs send in each picture protocol.")
+
 (defun check-cell-scenes (context)
   "Soft characters, clusters and every cursor shape have the CPU's exact pixels, and
 the shapes differ from one another on a blank."
@@ -430,7 +476,7 @@ the shapes differ from one another on a blank."
                                                :cell-height (lispterm.display::font-height font)))
          (gpu (parity-gpu-display cpu renderer)))
     (unwind-protect
-         (loop for (name text) in *cell-scenes*
+         (loop for (name text) in (append *cell-scenes* *picture-scenes*)
                do (loop for position in '((0 0) (0 1) (1 0))
                         do (let ((frames
                                    (loop for style in '(2 4 6)

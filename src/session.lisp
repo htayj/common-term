@@ -370,7 +370,8 @@ window keeps every key but the modifiers, though most do nothing."
         (profile (lispterm.engine:profile (session-screen session))))
     (or (and selecting-p (selection-mode-command event))
         (action-command
-         (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)))
+         (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)
+                     (lispterm.engine:profile-setting profile :default-keys)))
         (and selecting-p (not (ltd:key-modifier (ltd:key-event-key event)))
              '(nil identity)))))
 

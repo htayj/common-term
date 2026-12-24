@@ -354,7 +354,11 @@ charsets_native_main() {
         engine/nerimux/src/graphics-store.lisp \
         engine/nerimux/src/graphics-placement.lisp \
         engine/nerimux/src/graphics-files.lisp \
+        engine/nerimux/src/graphics-inflate.lisp \
+        engine/nerimux/src/graphics-png.lisp \
         engine/nerimux/src/graphics.lisp \
+        engine/nerimux/src/graphics-sixel.lisp \
+        engine/nerimux/src/graphics-inline.lisp \
         engine/nerimux/src/modes-alt-screen.lisp \
         engine/nerimux/src/modes-registry.lisp \
         engine/nerimux/src/modes-dec-pm-definitions.lisp \

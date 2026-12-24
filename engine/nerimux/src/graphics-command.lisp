@@ -1,5 +1,7 @@
 (in-package #:nerimux/terminal/actions)
 
+(deftype octets () '(simple-array (unsigned-byte 8) (*)))
+
 ;;; The syntax of a kitty graphics command and of its answer.  A command's
 ;;; control keys are an association list from key character to value.
 
@@ -62,7 +64,8 @@
 
 (defun decode-graphics-payload (payload)
   "Decode the Base64 bytes PAYLOAD, whose padding may be missing, or fail."
-  (let* ((digits *base64-digits*)
+  (let* ((payload (coerce payload 'octets))
+         (digits *base64-digits*)
          (length (length payload))
          (end (- length (loop for index downfrom (1- length) to (max 0 (- length 2))
                               while (= (aref payload index) (char-code #\=))
@@ -72,7 +75,7 @@
          (bits 0)
          (bit-count 0))
     (declare (type (simple-array (signed-byte 8) (256)) digits)
-             (type fixnum position end) (type (unsigned-byte 16) bits)
+             (type octets payload) (type fixnum position end) (type (unsigned-byte 16) bits)
              (type (integer 0 14) bit-count))
     (when (= 1 (mod end 4))
       (graphics-fail "EINVAL" "the payload is not valid base64"))

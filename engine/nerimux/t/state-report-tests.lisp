@@ -83,8 +83,8 @@
                                      ("5;1;5;3" "0") ("5;3;5;1" "0") ("" "0"))
             do (expect (equal (list (csi sgr "m")) (reply-to s (csi rectangle "#|")))))))
 
-  (it "XTSMGRAPHICS says there are no graphics"
-    (let ((s (page-screen)))
+  (it "XTSMGRAPHICS says there are no graphics where the profile has none"
+    (let ((s (profile-screen :default :sixel-graphics nil)))
       (loop for (request reply) in '(("?1;1;0" "?1;3") ("?2;1;0" "?2;3") ("?3;4;0" "?3;3")
                                      ("?2;3;800;600" "?2;3") ("?4;1;0" "?4;1") ("?1;5;0" "?1;2"))
             do (expect (equal (list (csi reply "S")) (reply-to s (csi request "S")))))
@@ -120,8 +120,8 @@
       (expect (search "61;RestoreWin,MinimizeWin," (first (reply-to s (osc-string "61;allowWindowOps")))))))
 
   (it "DA1 lists an extension from the level that has it"
-    (loop for (parameter da1) in '(("5" "?62;1;6;7;8;9;22") ("7" "?63;1;6;7;8;9;22")
-                                   ("9" "?64;1;6;7;8;9;21;22;28"))
+    (loop for (parameter da1) in '(("5" "?62;1;4;6;7;8;9;22") ("7" "?63;1;4;6;7;8;9;22")
+                                   ("9" "?64;1;4;6;7;8;9;21;22;28"))
           for s = (page-screen)
           do (feed s (csi parameter ",q"))
              (expect (equal (list (csi da1 "c")) (reply-to s (csi "" "c")))))))

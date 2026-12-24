@@ -127,6 +127,15 @@
 (define-fixed-terminal-mode decpccm (:dec 64) :permanently-reset
   "Page cursor-coupling mode.  There is one page, so nothing can be uncoupled." :level 4)
 
+(define-terminal-mode decsdm (:dec 80)
+  "Sixel display mode: Sixel pictures go to the top left of the screen and neither
+   scroll it nor move the cursor."
+  :flag screen-sixel-display-mode)
+
+(define-terminal-mode sixel-scrolls-right (:dec 8452)
+  "A Sixel picture leaves the cursor right of it rather than below its first column."
+  :flag screen-sixel-scrolls-right)
+
 (define-terminal-mode decncsm (:dec 95)
   "DECCOLM keeps the screen contents."
   :flag screen-keep-screen-on-column-change :level 4)

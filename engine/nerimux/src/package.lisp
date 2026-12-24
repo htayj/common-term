@@ -59,6 +59,11 @@
    #:assign-supplemental-set
    #:enqueue-supplemental-set-reply
    #:execute-graphics-command
+   #:begin-sixel-picture
+   #:feed-sixel
+   #:finish-sixel-picture
+   #:graphics-attribute
+   #:show-inline-file
    #:reset-graphics
    #:delete-chars
    #:insert-chars

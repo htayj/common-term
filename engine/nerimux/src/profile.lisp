@@ -75,9 +75,18 @@
    #:profile-norwegian-danish-set
    #:profile-kitty-graphics
    #:profile-allow-graphics-file-transmission
+   #:profile-sixel-graphics
+   #:profile-sixel-scrolling
+   #:profile-sixel-scrolls-right
+   #:profile-sixel-color-registers
+   #:profile-sixel-color-binding
+   #:profile-sixel-aspect-ratio
+   #:profile-sixel-maximum-size
+   #:profile-inline-images
    #:profile-erase-display-saves-screen
    #:profile-scrollback-keys
    #:profile-scroll-on-key
+   #:profile-default-keys
    #:profile-scroll-on-output
    #:profile-reflow-on-resize))
 
@@ -305,11 +314,38 @@
    "Whether a graphics command may name a local file to read the picture from.
     Any program or remote host whose output reaches the terminal could then have
     files read, so it is off.")
+  (sixel-graphics :boolean t
+   "Whether Sixel pictures (DCS q) are shown and DA1 lists them (feature 4).")
+  (sixel-scrolling :boolean t
+   "Whether DECSDM (mode 80) starts reset, so that a Sixel picture starts at the
+    cursor and scrolls the screen (xterm sixelScrolling).")
+  (sixel-scrolls-right :boolean nil
+   "Whether mode 8452 starts set, so that a Sixel picture leaves the cursor right of
+    it rather than below its first column (xterm sixelScrollsRight).")
+  (sixel-color-registers (:integer 2 1024) 1024
+   "How many colour registers a Sixel picture has until XTSMGRAPHICS changes it
+    (xterm numColorRegisters).")
+  (sixel-color-binding (:member :late :early) :late
+   "What giving a colour register a new colour does to the Sixels already drawn with
+    it.  :late recolours them, as on the VT340 and in xterm; :early leaves them, as
+    pictures with more colours than registers expect.")
+  (sixel-aspect-ratio :boolean nil
+   "Whether the pixel shape a Sixel picture asks for is honoured, as on the VT340.
+    False draws square pixels, as xterm does.")
+  (sixel-maximum-size (:integer 16 10000) 4096
+   "The widest and the tallest Sixel picture, in pixels; what lies beyond is cut off
+    (xterm maxGraphicSize, there 1000).")
+  (inline-images :boolean t
+   "Whether the inline images of iTerm2 (OSC 1337 File) are shown.")
   (erase-display-saves-screen :boolean nil
    "Whether ED 2 adds the screen it erases to the scrollback (xterm cdXtraScroll).")
   (scrollback-keys :boolean t
    "Whether Shift with Page Up and Page Down scrolls the window through the
     scrollback, as in xterm.  False sends those keys to the application, as kitty does.")
+  (default-keys (:member :all :paste-only :none) :all
+   "Which of the window's default key bindings are in force: all of them; only
+    Shift-Insert, which pastes the primary selection, as in xterm; or none, so
+    that every key goes to the application.  Bindings the user makes always count.")
   (scroll-on-key :boolean t
    "Whether a key that sends something returns a scrolled window to the bottom
     (xterm scrollKey, which xterm itself leaves off).")
@@ -451,6 +487,7 @@
   :soft-reset-autowrap t
   :british-set-needs-national-mode t
   :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil
   :scroll-on-key nil :reflow-on-resize nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
@@ -458,43 +495,50 @@
 (define-terminal-profile :vt100
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :margin-beyond-page :ignore
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
-  :legacy-text-chords :xterm :kitty-graphics nil :reflow-on-resize nil)
+  :legacy-text-chords :xterm :kitty-graphics nil
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

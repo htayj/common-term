@@ -67,6 +67,8 @@
    #:graphics-store-next-id #:graphics-store-prune-at
    #:+first-allocated-image-id+ #:+graphics-prune-threshold+
    #:screen-graphics
+   #:screen-sixel-display-mode #:screen-sixel-scrolls-right
+   #:screen-sixel-color-registers #:reset-sixel-color-registers
    #:copy-cell
    #:cell-width
    #:cell-hyperlink

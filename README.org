@@ -97,6 +97,33 @@ is only cut or extended, and so is a page size a program asks for (DECCOLM, DECS
 Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
 to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
 
+* Pictures
+Programs can show pictures in three ways: Sixel, the kitty graphics protocol (raw
+pixels or PNG, plain or zlib-compressed) and the inline images of iTerm2
+(=OSC 1337 ; File=), which must be PNG files; JPEG and GIF are ignored. Pictures
+scroll with the text and into the scrollback, and text written over one replaces it
+cell by cell. For example:
+
+#+begin_src sh
+convert picture.jpg -resize 800x600 sixel:-
+printf '\e]1337;File=inline=1;width=50%%:%s\a' "$(base64 -w0 picture.png)"
+#+end_src
+
+These settings, for =:settings= or =--set=, change that:
+
+- =sixel-graphics=, =kitty-graphics=, =inline-images= turn each protocol on or off.
+  The =xterm= profile and those of the DEC terminals have all three off, so with
+  =:profile :xterm= add =:sixel-graphics t=.
+- =sixel-maximum-size= (4096): the widest and tallest Sixel picture in pixels.
+- =sixel-color-registers= (1024), =sixel-scrolling= (true) and =sixel-scrolls-right=
+  (false): where XTSMGRAPHICS, mode 80 and mode 8452 start.
+- =sixel-color-binding= (=late=): =early= keeps what is drawn when its colour register
+  is given another colour, for pictures with more colours than registers.
+- =sixel-aspect-ratio= (false): true honours the pixel shape a Sixel picture asks for
+  instead of drawing square pixels as xterm does.
+- =allow-graphics-file-transmission= (false): lets a kitty graphics command name a
+  local file.
+
 * Keys
 The window keeps some keys for itself instead of sending them to the application.
 =init.lisp= can change which, one at a time or with =:keys= in =configure=:
@@ -112,6 +139,11 @@ A chord is any of =C-= (Control), =S-= (Shift), =M-= (Alt), =s-= (Super) and =H-
 =Space= or =Kp-Add=. An upper case letter means Shift with that letter. A character
 that needs Shift can be named by itself (=C-+=) or by its key (=C-S-==).
 =(common-term:key-bindings)= lists the bindings in force.
+
+The setting =default-keys= limits the default bindings without naming each:
+=--set default-keys=paste-only= keeps only Shift+Insert, as xterm has it, and
+=--set default-keys=none= gives every key to the application. Your own bindings
+count either way.
 
 | Action                                              | Default key       |
 |-----------------------------------------------------+-------------------|
