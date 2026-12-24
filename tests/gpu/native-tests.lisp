@@ -13,7 +13,7 @@
             (let ((number-file (merge-pathnames "number" directory)))
               (setf process (uiop:launch-program
                              (list "env" "-u" "DISPLAY" "-u" "WAYLAND_DISPLAY" "-u" "WAYLAND_SOCKET"
-                                   "-u" "XAUTHORITY" "Xvfb" "-displayfd" "1" "-screen" "0" "1280x800x24" "-nolisten" "tcp")
+                                   "-u" "XAUTHORITY" "Xvfb" (fixture-free-display) "-displayfd" "1" "-screen" "0" "1280x800x24" "-nolisten" "tcp")
                              :input nil :output number-file :error-output (merge-pathnames "server.log" directory))
                     pid (uiop:process-info-pid process))
               (fixture-wait (lambda () (check (uiop:process-alive-p process) "Xvfb exited")

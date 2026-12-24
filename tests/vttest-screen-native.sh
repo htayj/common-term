@@ -282,8 +282,9 @@ screen_native_main() {
         sha256sum "$tool" >> "$native/tools.sha256"
     done
     if [[ $backend == x11 ]]; then
-        printf '%q ' "$xvfb" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp > "$native/server.command"
-        "$xvfb" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$native/display-number" </dev/null > "$native/server.stdout" 2> "$native/server.stderr" & server=$!
+        local display; display=$(tests/free-display) || return 1
+        printf '%q ' "$xvfb" "$display" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp > "$native/server.command"
+        "$xvfb" "$display" -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$native/display-number" </dev/null > "$native/server.stdout" 2> "$native/server.stderr" & server=$!
         started=T; screen_remember "$server"
         local i number
         for ((i=0;i<100;i++)); do screen_is_owned "$server" || return 1; [[ ! -s $native/display-number ]] || break; sleep .05; done

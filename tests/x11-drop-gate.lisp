@@ -177,17 +177,10 @@
            (progn (wait-until (lambda () (eq :detached (getf (lispterm:status *host*) :state))))
                   (getf (lispterm:status *host*) :state)))))
 
-(defun free-display-name ()
-  (loop for n from 100 below 200
-        unless (or (probe-file (format nil "/tmp/.X11-unix/X~D" n))
-                   (probe-file (format nil "/tmp/.X~D-lock" n)))
-          return (format nil ":~D" n)
-        finally (error "No free test display")))
-
 (defun run ()
   (uiop:with-temporary-file (:pathname marker)
     (let* ((*directory* (uiop:ensure-directory-pathname (format nil "~A.d" (namestring marker))))
-           (*display-name* (free-display-name))
+           (*display-name* (uiop:run-program "tests/free-display" :output '(:string :stripped t)))
            (server (uiop:launch-program
                     (list "Xvfb" *display-name* "-screen" "0" "1024x768x24" "-nolisten" "tcp")))
            (*host* nil))

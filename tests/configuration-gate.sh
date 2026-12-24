@@ -43,12 +43,12 @@ expect() {
 
 start_server() {
   if [[ $case == x11-* ]]; then
-    Xvfb -displayfd 3 -screen 0 1024x768x24 -nolisten tcp 3> "$work/display" 2> "$work/server" &
+    Xvfb "$(tests/free-display)" -displayfd 3 -screen 0 1024x768x24 -nolisten tcp 3> "$work/display" 2> "$work/server" &
     server=$!
     eventually test -s "$work/display" || fail "Xvfb did not start"
     DISPLAY=:$(cat "$work/display"); export DISPLAY
   else
-    printf 'output * resolution 805x611\ndefault_border none\n' > "$work/sway"
+    printf 'xwayland disable\noutput * resolution 805x611\ndefault_border none\n' > "$work/sway"
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway" 2> "$work/server" &
     server=$!
     eventually compgen -G "$XDG_RUNTIME_DIR/wayland-?" > /dev/null || fail "Sway did not start"

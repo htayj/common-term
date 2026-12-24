@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Print a display number, as :N, that no X server uses, for Xvfb :N. Do not let Xvfb
+# choose with -displayfd alone: it can take the number of a server that has no abstract
+# socket, such as a desktop's Xwayland, and then replaces and removes its socket.
+set -euo pipefail
+start=$((RANDOM % 400))
+for ((i = 0; i < 400; i++)); do
+  n=$((90 + (start + i) % 400))
+  socket=/tmp/.X11-unix/X$n
+  [[ ! -e /tmp/.X$n-lock && ! -L /tmp/.X$n-lock ]] || continue
+  [[ ! -e $socket && ! -L $socket && ! -e ${socket}_ && ! -L ${socket}_ ]] || continue
+  ! awk -v path="$socket" '$8 == path || $8 == "@" path || $8 == path "_" { found = 1 } END { exit !found }' \
+    /proc/net/unix || continue
+  printf ':%s\n' "$n"
+  exit 0
+done
+echo 'No free X display number from 90 to 489' >&2
+exit 1

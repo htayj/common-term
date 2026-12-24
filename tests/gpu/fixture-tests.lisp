@@ -15,6 +15,9 @@
                  arguments)
          :directory *root* :input nil :output :string :error-output *error-output* options))
 
+(defun fixture-free-display ()
+  (string-trim '(#\Newline) (fixture-command (list "tests/free-display"))))
+
 (defun fixture-socket-owner-p (pid path)
   "Associate an exact Unix endpoint with a socket FD in the owned server."
   (let ((inodes nil))
@@ -33,7 +36,7 @@
          (log (merge-pathnames "xvfb.log" directory))
          (process (uiop:launch-program
                    (list "env" "-u" "DISPLAY" "-u" "WAYLAND_DISPLAY" "-u" "WAYLAND_SOCKET"
-                         "-u" "XAUTHORITY" "Xvfb" "-displayfd" "1" "-screen" "0"
+                         "-u" "XAUTHORITY" "Xvfb" (fixture-free-display) "-displayfd" "1" "-screen" "0"
                          "1280x800x24" "-nolisten" "tcp")
                    :input nil :output number-file :error-output log))
          (pid (uiop:process-info-pid process)))

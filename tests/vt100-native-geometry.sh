@@ -361,7 +361,8 @@ sha256sum "$LISPTERM_FONT" tests/vt100-native-geometry.* tests/vttest-protocol.l
 clear_session_endpoints
 if [[ $backend == x11 ]]; then
  runtime=$(mktemp -d /tmp/lispterm-x11.XXXXXX); chmod 700 "$runtime"; export XDG_RUNTIME_DIR=$runtime
- Xvfb -displayfd 3 -screen 0 2560x1600x24 -nolisten tcp 3> "$art/display-number" > "$art/xvfb.log" 2>&1 & server=$!; remember "$server"
+ display=$(tests/free-display)
+ Xvfb "$display" -displayfd 3 -screen 0 2560x1600x24 -nolisten tcp 3> "$art/display-number" > "$art/xvfb.log" 2>&1 & server=$!; remember "$server"
  for ((i=0;i<100;i++)); do is_owned "$server" || exit 1; [[ -s $art/display-number ]] && break; sleep .05; done
  number=$(cat "$art/display-number"); [[ $number =~ ^[0-9]+$ ]]; export DISPLAY=:$number
 else
