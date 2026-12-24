@@ -5,11 +5,17 @@
 (defconstant +paste-limit+ (* 1024 1024))
 (defparameter *maximum-queued-conversions* 16)
 
-;; TOKEN is :PASTE, or the token of a selection read.
+;; TOKEN is :PASTE, the token of a selection read, or the drag a drop ends. TARGET is
+;; the type asked for; text is asked for as UTF-8 first when it is NIL.
 (defstruct conversion
   selection token time target deadline reading-p)
 
 (defstruct owned-selection atom text time)
+
+;; What is held over the window. TYPE is the atom it is read as, or NIL when it has no
+;; text; READY-P is false until the source's list of types has been read, and a position
+;; that arrives before is answered then.
+(defstruct drag source version type ready-p (position-p nil))
 
 (defstruct x-state
   client
@@ -28,7 +34,7 @@
   pending-keys geometry-next geometry-query-p geometry-sent-size configure-sequence
   paste-property utf8-string conversion queued-conversions
   clipboard targets timestamp utf8-text stamp-property
-  owned-selections pending-claims foreign-requests
+  owned-selections pending-claims foreign-requests root atoms drag
   ;; The server time of the last key or button event, which a paste answers.
   (input-time xclhb:+time--current-time+))
 
@@ -41,7 +47,9 @@
 
 (defun deliver-conversion (display conversion text)
   (let ((token (conversion-token conversion)))
-    (cond ((not (eq token :paste))
+    (cond ((typep token 'drag)
+           (deliver-drop display (display-backend-state display) conversion text))
+          ((not (eq token :paste))
            (queue-event display (make-selection-event :token token :text text)))
           (text (queue-event display (make-paste-event :text text))))))
 
@@ -58,7 +66,7 @@
                                             (* 5 internal-time-units-per-second)))
   (xclhb:delete-property (x-state-client state) (x-state-window state)
                          (x-state-paste-property state))
-  (convert-selection state (x-state-utf8-string state)))
+  (convert-selection state (or (conversion-target conversion) (x-state-utf8-string state))))
 
 (defun request-conversion (state conversion)
   "Conversions share one property, so they run one at a time. Return NIL when too
@@ -112,7 +120,8 @@ many are waiting."
                (= (conversion-target conversion) (xclhb:selection-notify-event-target event)))
       (cond ((= property (x-state-paste-property state)) (read-conversion display state conversion))
             ((zerop property)
-             (if (= (conversion-target conversion) (x-state-utf8-string state))
+             (if (and (= (conversion-target conversion) (x-state-utf8-string state))
+                      (not (typep (conversion-token conversion) 'drag)))
                  (convert-selection state xclhb:+atom--string+)
                  (finish-conversion display state nil)))))))
 
@@ -417,13 +426,7 @@ SEQUENCE say nothing about this display."
                                (declare (ignore e))
                                (queue-event d (make-close-event))))
     (xclhb:set-event-handler c 34 (lambda (e) (declare (ignore e)) (refresh-keymap d)))
-    (let ((delete (atom-id c "WM_DELETE_WINDOW")))
-      (xclhb:change-property c 0 win (atom-id c "WM_PROTOCOLS") 4 32 1
-                             (xclhb:card32->card8-vector delete))
-      (xclhb:set-event-handler c 33
-                               (lambda (e)
-                                 (when (= delete (aref (xclhb:client-message-event-data e) 0))
-                                   (queue-event d (make-close-event))))))
+    (open-client-messages d state (xclhb:screen-root screen))
     (backend-set-title backend d (display-title d))
     (backend-set-icon-name backend d (display-title d))
     (set-window-identity d c win)
