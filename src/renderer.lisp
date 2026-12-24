@@ -16,7 +16,8 @@
   "The cells a view scrolled back by OFFSET shows, with the highlighted text inverted."
   (let ((grid (make-array (list (lispterm.engine:rows screen)
                                (lispterm.engine:columns screen))))
-        (top (if highlight-start (- (lispterm.engine:top-line screen) offset) 0)))
+        (top (if highlight-start (- (lispterm.engine:top-line screen) offset) 0))
+        (block-orders (and highlight-block-p (block-orders screen offset))))
     (dotimes (row (array-dimension grid 0))
       (let* ((line (shown-line screen offset row))
              (line-size (if line (lispterm.engine:text-line-size line)
@@ -27,7 +28,9 @@
           (dotimes (column (array-dimension grid 1))
             (let* ((cell (if line (lispterm.engine:text-line-cell line column)
                              (lispterm.engine:cell-at screen row column)))
-                   (highlighted (and (<= from column) (< column to)))
+                   (highlighted (and (< from to)
+                                     (in-columns-p (and block-orders (aref block-orders row))
+                                                   column from to)))
                    ;; Sized text has its lines once: over its first row, under its
                    ;; last, and the one through it drawn with the text.
                    (block (lispterm.engine:cell-text-block cell))
@@ -94,7 +97,7 @@
 the window in the end."
   (let ((row (+ offset (lispterm.engine:cursor-row screen))))
     (list row
-          (lispterm.engine:cursor-column screen)
+          (shown-cursor-column screen)
           (and (< row (lispterm.engine:rows screen))
                (nerimux/terminal:screen-cursor-visible screen))
           (lispterm.engine:cursor-shape screen))))
@@ -124,14 +127,19 @@ the window in the end."
                 (selected-columns screen
                                   (+ row (- (lispterm.engine:top-line screen) (view-offset view screen)))
                                   start end block-p)
-              (loop for column from (max 0 from) below (min to (array-dimension grid 1))
+              (loop with order = (and (< from to)
+                                      (block-order screen (+ row (view-first-line view screen))
+                                                   block-p))
+                    for column from (if order 0 (max 0 from))
+                      below (if order (array-dimension grid 1) (min to (array-dimension grid 1)))
                     for cell = (aref grid row column)
                     for swapped-p = (eq reverse-p (and (ltd:cell-inverse cell) t))
                     for own-foreground = (if swapped-p (ltd:cell-bg cell) (ltd:cell-fg cell))
                     for own-background = (if swapped-p (ltd:cell-fg cell) (ltd:cell-bg cell))
-                    do (setf (ltd:cell-fg cell) (or foreground own-foreground)
-                             (ltd:cell-bg cell) (or background own-background)
-                             (ltd:cell-inverse cell) reverse-p)))))))
+                    when (in-columns-p order column from to)
+                      do (setf (ltd:cell-fg cell) (or foreground own-foreground)
+                               (ltd:cell-bg cell) (or background own-background)
+                               (ltd:cell-inverse cell) reverse-p)))))))
     grid))
 
 (defun view-grid (session)
@@ -141,7 +149,10 @@ the window in the end."
                 (underline-link (multiple-value-call #'screen-grid screen (view-offset view screen)
                                   (view-highlight view screen))
                                 view screen))))
-    (if (view-search view) (draw-search view screen grid) grid)))
+    (reorder-grid (if (view-search view) (draw-search view screen grid) grid)
+                  (lispterm.engine:line-orders screen (view-first-line view screen)
+                                               (lispterm.engine:rows screen))
+                  (and (view-search view) (search-prompt-row view screen)))))
 
 (defun view-cursor-state (session)
   (let ((view (session-view session)) (screen (session-screen session)))

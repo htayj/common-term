@@ -13,7 +13,7 @@
                      (:disallowed-window-ops (20 21)) (:decscusr-default-report 1)
                      (:erase-display-saves-screen nil) (:scrollback-keys t)
                      (:scroll-on-key t) (:scroll-on-output t)
-                     (:reflow-on-resize t)
+                     (:reflow-on-resize t) (:bidi t)
                      (:cursor-blink t) (:decrqss-valid-flag 1) (:advertise-color t)))
         (destructuring-bind (setting expected) row
           (expect (equal expected (nerimux/terminal:profile-setting profile setting)))))
@@ -149,11 +149,11 @@
         (expect (= 0 (nerimux/terminal:mode-report-code s :ansi number))))))
 
   (it "the registry holds exactly the modes the engine implements"
-    (expect (equal '(1 4 5 7 10 11 13 14 15 16 17 18 19 20)
+    (expect (equal '(1 4 5 7 8 10 11 13 14 15 16 17 18 19 20)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :ansi))))
     (expect (equal '(1 2 3 5 6 7 25 42 45 47 64 66 67 69 80 95 1000 1001 1002 1003 1004 1005 1006 1007 1015 1016
-                     1045 1047 1048 1049 2004 2026 2027 2048 8452)
+                     1045 1047 1048 1049 1243 2004 2026 2027 2048 2501 8452)
                    (mapcar #'nerimux/terminal/actions:terminal-mode-number
                            (nerimux/terminal:list-terminal-modes :dec)))))
 

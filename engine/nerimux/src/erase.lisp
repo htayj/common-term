@@ -158,8 +158,9 @@
             do (loop for x from l0 to r0
                      do (let ((erased (%erase-cell screen)))
                           (setf (cell-marks erased)
-                                (logand +mark-occupied+
-                                        (cell-marks (screen-cell screen x y)))
+                                (logior (cell-marks erased)
+                                        (logand +mark-occupied+
+                                                (cell-marks (screen-cell screen x y))))
                                 (screen-cell screen x y) erased)))
                (repair-row screen y))
       (repair-text-blocks screen)

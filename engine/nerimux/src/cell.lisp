@@ -77,6 +77,25 @@
   #b01000000
   "The first character of a prompt or of the output of a command.")
 
+(defconstant +mark-bidi-explicit+
+  #x100
+  "Written or erased in explicit bidirectional mode (BDSM reset): the application
+   sends the text in visual order.")
+
+(defconstant +mark-bidi-rtl+
+  #x200
+  "Written or erased while SCP had chosen the right-to-left direction.")
+
+(defconstant +mark-bidi-autodetect+
+  #x400
+  "Written or erased while the paragraph direction was to be found from the text
+   (mode 2501).")
+
+(defconstant +mark-bidi+
+  #x700
+  "The bidirectional marks.  Those of the first cell of a paragraph are the
+   paragraph's.")
+
 (defconstant +true-color-flag+
   #x1000000
   "Bit 24 of a colour slot: when set, bits 23-16 are R, 15-8 are G, 7-0 are B.
@@ -175,7 +194,7 @@
   (glyph nil :type (or null soft-glyph))
   (hyperlink nil :type (or null string))
   (width 1       :type (integer 0 2))
-  (marks 0       :type (unsigned-byte 8))
+  (marks 0       :type (unsigned-byte 16))
   (image nil     :type (or null image-slice))
   (block nil     :type (or null block-part)))
 

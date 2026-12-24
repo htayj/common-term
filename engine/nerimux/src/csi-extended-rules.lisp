@@ -44,6 +44,8 @@
                      ((and (null private) (eql intermed #\#) (char= final #\y))
                       (when (sequence-honoured-p screen :decrqcra)
                         (xtchecksum screen p1)))
+                     ((and (null private) (eql intermed #\Space) (char= final #\k))
+                      (select-character-path screen p1))
                      ((and (null private) (null intermed) (char= final #\h))
                       (set-ansi-mode screen params))
                      ((and (null private) (null intermed) (char= final #\l))

@@ -80,22 +80,29 @@ them: START is its top left corner, and END its bottom line and the column after
   (or (< (car left) (car right))
       (and (= (car left) (car right)) (< (cdr left) (cdr right)))))
 
-(defun view-point (view screen x y cell-width cell-height)
-  "The point under pixel X, Y. Past the right edge it is the end of the line."
+(defun view-point (view screen x y cell-width cell-height &optional shown-p)
+  "The point under pixel X, Y. Past the right edge it is the end of the line. With
+SHOWN-P its column is the one drawn there, as the corners of a rectangle are, and
+not that of the text."
   (let* ((row (max 0 (min (floor y cell-height) (1- (lispterm.engine:rows screen)))))
          (number (+ (- (lispterm.engine:top-line screen) (view-offset view screen)) row))
          (line (lispterm.engine:text-line screen number))
-         (scale (if (eq :single (lispterm.engine:text-line-size line)) 1 2)))
-    (cons number (max 0 (min (floor x (* cell-width scale))
-                             (lispterm.engine:text-line-columns screen line))))))
+         (scale (if (eq :single (lispterm.engine:text-line-size line)) 1 2))
+         (columns (lispterm.engine:text-line-columns screen line))
+         (shown (max 0 (min (floor x (* cell-width scale)) columns))))
+    (cons number (if shown-p
+                     shown
+                     (lispterm.engine:logical-column
+                      (lispterm.engine:line-order screen number) shown)))))
 
 (defun continuation-p (line column)
   (zerop (lispterm.engine:cell-width (lispterm.engine:text-line-cell line column))))
 
-(defun whole-cell-column (screen line column side)
-  "COLUMN of LINE, moved off the middle of a wide character to its SIDE."
+(defun whole-cell-column (screen line column side &optional (cell column))
+  "COLUMN of LINE, moved off the middle of a wide character to its SIDE. CELL is the
+cell that is drawn there."
   (if (and (< 0 column (lispterm.engine:text-line-columns screen line))
-           (continuation-p line column))
+           (continuation-p line cell))
       (if (eq side :start) (1- column) (1+ column))
       column))
 
@@ -181,11 +188,13 @@ to the next line when it is beyond the text of its own, as in xterm."
 
 (defun selected-columns (screen number start end block-p)
   "The first column of line NUMBER in the text from START to END, and the one
-after it. With BLOCK-P the text is the rectangle between them."
+after it. With BLOCK-P the text is the rectangle between them, whose columns are
+those of the window."
   (let ((line (and block-p (lispterm.engine:text-line screen number))))
     (cond ((not (and start (<= (car start) number (car end)))) (values 0 0))
-          (line (values (whole-cell-column screen line (cdr start) :start)
-                        (whole-cell-column screen line (cdr end) :end)))
+          (line (let ((order (block-order screen number t)))
+                  (values (whole-shown-column screen line order (cdr start) :start)
+                          (whole-shown-column screen line order (cdr end) :end))))
           (t (values (if (= number (car start)) (cdr start) 0)
                      (if (= number (car end)) (cdr end) most-positive-fixnum))))))
 
@@ -195,10 +204,12 @@ after it. With BLOCK-P the text is the rectangle between them."
           for line = (lispterm.engine:text-line screen number)
           when line
             do (multiple-value-bind (from to) (selected-columns screen number start end block-p)
-                 (loop for column from from
-                         below (min (1+ (lispterm.engine:text-line-last-column screen line)) to)
+                 (loop with order = (block-order screen number block-p)
+                       with last = (1+ (lispterm.engine:text-line-last-column screen line))
+                       for column from (if order 0 from) below (if order last (min last to))
                        for cell = (lispterm.engine:text-line-cell line column)
-                       unless (zerop (lispterm.engine:cell-width cell))
+                       unless (or (zerop (lispterm.engine:cell-width cell))
+                                  (not (in-columns-p order column from to)))
                          do (write-char (lispterm.engine:cell-character cell) out)
                             (mapc (lambda (char) (write-char char out))
                                   (lispterm.engine:cell-combining cell))))
@@ -215,9 +226,9 @@ after it. With BLOCK-P the text is the rectangle between them."
 (defun block-corners (screen low high inclusive-p)
   "The top left and bottom right corners of the rectangle between two points. One
 that is no wider than nothing has the same corner twice."
-  (let* ((edges (append (list (cdr low) (cdr high))
-                        (when inclusive-p
-                          (list (cdr (after-cell screen low)) (cdr (after-cell screen high))))))
+  (let* ((edges (if inclusive-p
+                    (append (shown-cell-edges screen low) (shown-cell-edges screen high))
+                    (list (cdr low) (cdr high))))
          (left (reduce #'min edges)) (right (reduce #'max edges))
          (start (cons (car low) left)))
     (values start (if (= left right) start (cons (car high) right)))))
@@ -227,7 +238,7 @@ that is no wider than nothing has the same corner twice."
                    (inclusive-p selection-inclusive-p))
       selection
     (multiple-value-bind (low high)
-        (if (point-before-p head anchor) (values head anchor) (values anchor head))
+        (selection-ends screen anchor head (or inclusive-p (eq unit :block)))
       (flet ((bounds (points)
                (values (funcall points screen low)
                        (nth-value 1 (funcall points screen high)))))
@@ -391,14 +402,16 @@ list of (LINE FROM TO) with TO excluded, or NIL. An OSC 8 link counts before the
             (cons row column)))))
 
 (defun pointer-point (view screen)
-  "The cell under the pointer, or NIL."
+  "The cell of the text that is drawn under the pointer, or NIL."
   (when (view-pointer view)
     (destructuring-bind (row . column) (view-pointer view)
       (let* ((number (+ (view-first-line view screen) row))
              (line (lispterm.engine:text-line screen number)))
         (when line
-          (cons number (if (eq :single (lispterm.engine:text-line-size line)) column
-                           (floor column 2))))))))
+          (cons number (lispterm.engine:logical-column
+                        (lispterm.engine:line-order screen number)
+                        (if (eq :single (lispterm.engine:text-line-size line)) column
+                            (floor column 2)))))))))
 
 (defun view-link (view screen)
   "The link a click would open now, as in LINK-AT, or NIL."
@@ -505,8 +518,8 @@ that is in view, and return its text, or NIL for none."
         (place-keyboard-cursor
          view screen
          (ecase motion
-           (:left (cons number (1- column)))
-           (:right (after-cell screen point))
+           (:left (step-cell screen point -1))
+           (:right (step-cell screen point 1))
            (:up (cons (1- number) column))
            (:down (cons (1+ number) column))
            (:page-up (cons (- number (lispterm.engine:rows screen)) column))

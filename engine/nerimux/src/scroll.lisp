@@ -42,7 +42,7 @@
    and lines exposed by scrolling take the current SGR background so a themed app
    that sets a background then clears renders that colour, not the default.  Only
    the background carries over; foreground and attributes reset to default."
-  (make-cell :bg (screen-cur-bg screen)))
+  (make-cell :bg (screen-cur-bg screen) :marks (screen-bidi-marks screen)))
 
 (defun %clear-row (screen row &optional (left 0) (right (1- (screen-width screen))))
   "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
