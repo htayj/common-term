@@ -168,6 +168,27 @@
     (assert (equal '(5 6) (sort (differing-columns (frame off) (frame plain) width cw) #'<)))
     (assert (equal '(0 1 2 5 6 9) (sort (differing-columns (frame set) (frame plain) width cw) #'<))))
   (mapc #'close-font (list never always cursor plain set off)))
+;;; A change of font takes the ligature mode and the features with it, and another
+;;; size keeps them.
+(let* ((cells (shaping-test-cells "a->b fi 1x0"))
+       (d (shaping-test-display (load-font *shape-font* 20) (length cells)))
+       (grid (shaping-test-grid (list cells))))
+  (flet ((shaped ()
+           (draw-frame d grid)
+           (loop for column below (display-columns d)
+                 when (cell-shape (aref (display-grid d) 0 column)) collect column)))
+    (assert (equal '(1 2 5 6 9) (shaped)))
+    (change-font d :font-path *shape-font* :font-size 20 :ligatures :never)
+    (assert (null (shaped)))
+    (change-font d :font-path *shape-font* :font-size 20 :font-features '("-liga"))
+    (assert (equal '(1 2 9) (shaped)))
+    ;; A size larger the window holds a column less, and the letter that changed
+    ;; between two digits has lost the second.
+    (change-font-size d :up)
+    (assert (= 10 (display-columns d)))
+    (assert (equal '(1 2) (shaped)))
+    (assert (equal '("-liga") (font-features (display-font d)))))
+  (close-font (display-font d)))
 (format t "DISPLAY LIGATURES ACROSS CELLS PASS~%")
 
 ;;; Marks sit where the font puts them, not at the origin.
