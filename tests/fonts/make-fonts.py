@@ -2,6 +2,10 @@
 
 CommonTermColour.ttf holds plain squares of known colours in COLR version 0 layers,
 with ligatures for a few emoji sequences. CommonTermGradient.ttf has COLR version 1.
+CommonTermShape.ttf is a monospaced font of boxes for the shaping tests: a ligature
+that is one glyph, one that is a spacer and a glyph reaching back over it, a letter
+that changes between digits, a stylistic set, and marks placed by anchors.
+CommonTermPlain.ttf has the same boxes and nothing to shape them with.
 """
 import os
 import sys
@@ -95,7 +99,67 @@ def build(path, name, version):
     builder.save(path)
 
 
+SHAPE_BOXES = {
+    "space": None, "a": (100, 0, 500, 500), "b": (100, 0, 500, 700), "c": (150, 0, 450, 400),
+    "x": (100, 0, 500, 300), "zero": (150, 0, 450, 700), "one": (250, 0, 350, 700),
+    "f": (100, 0, 300, 700), "i": (200, 0, 300, 500), "hyphen": (100, 250, 500, 350),
+    "greater": (200, 100, 400, 500), "equal": (100, 200, 500, 400),
+    "f_i": (100, 0, 1100, 700), "spacer": None, "arrow": (-500, 250, 500, 350),
+    "multiply": (200, 200, 400, 400), "a.alt": (100, 0, 500, 600),
+    "acutecomb": (250, 600, 350, 700), "dotbelowcomb": (250, -150, 350, -50),
+}
+SHAPE_CMAP = {
+    0x20: "space", 0x61: "a", 0x62: "b", 0x63: "c", 0x78: "x", 0x30: "zero", 0x31: "one",
+    0x66: "f", 0x69: "i", 0x2D: "hyphen", 0x3E: "greater", 0x3D: "equal",
+    0x301: "acutecomb", 0x323: "dotbelowcomb",
+}
+SHAPE_FEATURES = """
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+markClass acutecomb <anchor 300 600> @TOP;
+markClass dotbelowcomb <anchor 300 -50> @BOTTOM;
+table GDEF {
+  GlyphClassDef [a b c x zero one f i hyphen greater equal f_i arrow multiply a.alt], ,
+                [acutecomb dotbelowcomb], ;
+} GDEF;
+feature liga { sub f i by f_i; } liga;
+feature calt {
+  lookup first { sub hyphen' greater by spacer; } first;
+  lookup second { sub spacer greater' by arrow; } second;
+  lookup between { sub [zero one] x' [zero one] by multiply; } between;
+} calt;
+feature ss01 { sub a by a.alt; } ss01;
+feature mark {
+  pos base [a b c a.alt] <anchor 300 720> mark @TOP <anchor 300 -20> mark @BOTTOM;
+} mark;
+feature mkmk { pos mark acutecomb <anchor 300 760> mark @TOP; } mkmk;
+"""
+
+
+def build_shape(path, name, features):
+    glyphs = {".notdef": box(100, 0, 500, 700)}
+    glyphs.update({glyph: box(*corners) if corners else TTGlyphPen(None).glyph()
+                   for glyph, corners in SHAPE_BOXES.items()})
+    builder = FontBuilder(EM, isTTF=True)
+    builder.setupGlyphOrder(list(glyphs))
+    builder.setupCharacterMap(SHAPE_CMAP)
+    builder.setupGlyf(glyphs)
+    builder.setupHorizontalMetrics({
+        glyph: (1200 if glyph == "f_i" else 0 if glyph.endswith("comb") else 600,
+                getattr(shape, "xMin", 0))
+        for glyph, shape in builder.font["glyf"].glyphs.items()})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": name, "styleName": "Regular"})
+    builder.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    builder.setupPost(isFixedPitch=1)
+    if features:
+        addOpenTypeFeaturesFromString(builder.font, features)
+    builder.save(path)
+
+
 directory = sys.argv[1]
 os.makedirs(directory, exist_ok=True)
 build(os.path.join(directory, "CommonTermColour.ttf"), "Common Term Colour", 0)
 build(os.path.join(directory, "CommonTermGradient.ttf"), "Common Term Gradient", 1)
+build_shape(os.path.join(directory, "CommonTermShape.ttf"), "Common Term Shape", SHAPE_FEATURES)
+build_shape(os.path.join(directory, "CommonTermPlain.ttf"), "Common Term Plain", None)

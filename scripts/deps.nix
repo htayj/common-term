@@ -18,7 +18,8 @@ in pkgs.symlinkJoin {
     ++ pkgs.lib.optionals verification (with pkgs; [
       xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
       bash coreutils git util-linux procps jq dejavu_fonts noto-fonts-color-emoji
-    ] ++ [ testFonts ]);
+      lohit-fonts.devanagari
+    ] ++ [ testFonts (pkgs.fira-code.override { useVariableFont = false; }) ]);
   # Stable runtime paths consumed by scripts/sbcl, independent of store hashes.
   postBuild = ''
     test -f "$out/share/fonts/terminus/ter-u16n.otb"
