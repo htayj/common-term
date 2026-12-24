@@ -105,6 +105,15 @@ integration contract. A different installation needs a reviewed runtime
 adapter with matching Autolith lifecycle interfaces. Repository-only shell
 mode uses the independently built closure above.
 
+* The environment of programs the terminal starts
+The start scripts point the graphics libraries at this closure and unset
+=LD_LIBRARY_PATH= and other variables, for the terminal alone. Before that
+=scripts/caller-environment= records what the caller had, and the shell, the link
+opener, the notification and bell commands and new windows get that back. =TERM=,
+=COLORTERM=, =TERMINFO_DIRS= and =COMTERM_PROGRAM= stay as the terminal sets them. A
+script that changes another variable for the terminal must add it to the list there.
+What Autolith itself starts under =--autolith= gets Autolith's environment.
+
 * Verification tools
 Run =scripts/bootstrap-deps --tests= to additionally build =.build/test-tools=
 from the same pin. It includes Xvfb, xdotool, ImageMagick, Sway, wtype, grim,

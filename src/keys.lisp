@@ -96,7 +96,17 @@ character, by the one it has in the first layout, and by the one Shift gives it.
     (:scroll-to-top "Scroll to the oldest line kept."
      nil session-scroll :all 1)
     (:scroll-to-bottom "Scroll to the newest line."
-     nil session-scroll :all -1))
+     nil session-scroll :all -1)
+    (:previous-prompt "Scroll back to the prompt before the first line shown."
+     t session-scroll-to-prompt 1)
+    (:next-prompt "Scroll forward to the next prompt, or to the bottom."
+     t session-scroll-to-prompt -1)
+    (:select-last-output "Select what the last command wrote."
+     nil session-select-last-output)
+    (:open-link "Open the link under the pointer, or at the cursor of selection mode."
+     nil session-open-link)
+    (:new-window "Open another window in the shell's directory."
+     nil session-open-window))
   "What keys can be bound to: (NAME DOCUMENTATION . COMMAND).")
 
 (defun action-command (action) (cddr (assoc action *key-actions*)))
@@ -111,6 +121,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
                "C-S-Space" :selection-mode "C-S-f" :search
+               "C-S-z" :previous-prompt "C-S-x" :next-prompt
+               "C-S-n" :new-window
                "C-+" :font-size-up "C-=" :font-size-up "C-Kp-Add" :font-size-up
                "C--" :font-size-down "C-Kp-Minus" :font-size-down
                "C-0" :font-size-reset

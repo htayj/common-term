@@ -58,6 +58,7 @@
                (:file "presentation-state")
                (:file "modes-ansi-sm-rm-definitions")
                (:file "screen-projection")
+               (:file "semantic-zones")
                (:file "reflow")
                (:file "screen-osc-state")
                (:file "sgr-definitions")
@@ -82,6 +83,7 @@
                (:file "parser-osc-clipboard")
                (:file "parser-osc-uri")
                (:file "parser-osc-color")
+               (:file "parser-osc-notification")
                (:file "parser-osc-dispatch")
                (:file "parser-osc")
                (:file "emulator")
@@ -91,7 +93,8 @@
  :description "Same-image graphical terminal host"
  :depends-on ("lispterm/engine" "lispterm/pty" "lispterm/display-x11" "lispterm/display-wayland"
               "cl-ppcre")
- :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/view") (:file "src/session")
+ :serial t :components ((:file "src/themes") (:file "src/keys") (:file "src/programs") (:file "src/links")
+                        (:file "src/view") (:file "src/notifications") (:file "src/session")
                         (:file "src/search") (:file "src/scrollbar") (:file "src/renderer")
                         (:file "src/reload") (:file "src/window") (:file "src/host")))
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")
@@ -197,6 +200,7 @@
 (:file "graphics-png-tests")
 (:file "graphics-sixel-tests")
 (:file "graphics-inline-tests")
+(:file "desktop-tests")
 (:file "text-sizing-tests")
 )) (:file "tests/engine-tests")))
 

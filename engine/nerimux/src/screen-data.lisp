@@ -84,6 +84,19 @@
   ;; Pushes refused by a full stack, whose pops must restore nothing.
   (sgr-stack-overflow 0 :type (integer 0))
   (cwd "" :type string)
+  ;; The host OSC 7 named with the directory, or NIL when it named none.
+  (cwd-host nil :type (or null string))
+  ;; What OSC 133 has the characters written now marked as.
+  (zone-marks 0 :type (unsigned-byte 8))
+  ;; OSC 8 links with an id, by (ID . URI): equal ones share one string.
+  (hyperlinks (make-hash-table :test 'equal) :type hash-table)
+  (alternate-scroll nil :type boolean)
+  ;; Notifications for the host to show, newest first, and those of OSC 99 that
+  ;; are not complete yet or still shown, by identifier.
+  (desktop-notifications nil :type list)
+  (partial-notifications nil :type list)
+  (live-notifications nil :type list)
+  (notification-reports-p nil :type boolean)
   (autowrap t :type boolean)
   (reverse-wrap nil :type boolean)
   (extended-reverse-wrap nil :type boolean)

@@ -21,6 +21,16 @@ Reports of the window title and icon label (=CSI 21 t= and =CSI 20 t=) are refus
 by default, as in xterm: a program could set a title and have it typed back as
 input. =--set disallowed-window-ops=none= allows them.
 
+Text from the terminal can name a link to open, a directory for a new window and the
+text of a notification. Each reaches another program as one argument, without a shell.
+A link opens only on Control and click or a key, only if its scheme is in
+=:link-schemes=, and a =file= link only if it names this machine; what the program
+does with it is that program's affair. The underline and the click use the address of an
+OSC 8 link, which need not be the one its text shows. Notifications are limited in
+number and length, and =--set allow-notifications=false= turns them off. Pasted text
+cannot contain the sequence that ends a bracketed paste, and loses ESC and a few other
+controls unless =allow-paste-controls= is set.
+
 Launch the standalone =--autolith= path in its disposable process. Use
 =/graphical-shell= inside an active application to preserve its standard file
 descriptors and streams. Extension runtime quiescence must complete before

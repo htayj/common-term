@@ -20,7 +20,8 @@ dependencies SB-POSIX and CFFI where needed.
   pty-io-error.
 - pty-resize pty rows columns; pty-window-size pty returns rows, columns.
 - pty-foreground-process-group pty returns a process group identifier.
-- spawn-on-pty pty argv &key environment directory returns process.
+- spawn-on-pty pty argv &key environment changes directory returns process. CHANGES is
+  a list of (NAME . VALUE) to set, or with NIL unset, in the inherited environment.
   argv includes executable as its first element. Use posix_spawnp + setsid;
   child opens the slave path and acquires its controlling terminal. The parent
   must not fork Lisp threads into child execution or alter its own stdio.

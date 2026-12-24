@@ -544,6 +544,31 @@ SEQUENCE say nothing about this display."
 (defmethod backend-set-icon-name ((backend (eql :x11)) d name)
   (set-window-name d xclhb:+atom--wm-icon-name+ "_NET_WM_ICON_NAME" name))
 
+(defconstant +urgency-hint+ 256)
+
+(defun send-net-wm-state (state action name)
+  "Ask the window manager to do ACTION, 1 to add or 0 to remove, to a _NET_WM_STATE."
+  (let* ((client (x-state-client state))
+         (root (xclhb:screen-root (elt (xclhb:setup-roots (xclhb:client-server-information client)) 0)))
+         (octets (concatenate
+                  '(vector (unsigned-byte 8))
+                  (vector 33 32 0 0)
+                  (atom-octets (list (x-state-window state) (atom-id client "_NET_WM_STATE")
+                                     action (atom-id client name) 0 1 0)))))
+    ;; SubstructureNotify and SubstructureRedirect, as EWMH asks.
+    (xclhb:send-event client 0 root (logior (ash 1 19) (ash 1 20)) octets)))
+
+(defmethod backend-set-urgent ((backend (eql :x11)) display urgent-p)
+  (handler-case
+      (let* ((state (display-backend-state display)) (client (x-state-client state)))
+        (xclhb:change-property client xclhb:+prop-mode--replace+ (x-state-window state)
+                               xclhb:+atom--wm-hints+ xclhb:+atom--wm-hints+ 32 9
+                               (atom-octets (cons (if urgent-p +urgency-hint+ 0)
+                                                  (make-list 8 :initial-element 0))))
+        (send-net-wm-state state (if urgent-p 1 0) "_NET_WM_STATE_DEMANDS_ATTENTION")
+        (xclhb:flush client))
+    (stream-error (e) (error 'display-connection-lost :detail e))))
+
 (defmethod backend-metrics ((backend (eql :x11)) d)
   (let ((s (display-backend-state d)))
     (when s

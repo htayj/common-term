@@ -325,6 +325,10 @@ count either way.
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
+| =:previous-prompt=, =:next-prompt=                      | =C-S-z=, =C-S-x=    |
+| =:select-last-output=                                 |                   |
+| =:open-link= under the pointer                        |                   |
+| =:new-window= in the shell's directory                | =C-S-n=             |
 | =:reload-configuration=                               | =C-S-F5=            |
 
 Prior and Next are Page Up and Page Down. The setting =scrollback-keys= turns off
@@ -344,6 +348,36 @@ the application gets no keys. Output does not scroll the view meanwhile.
 | =n N=                             | select the next or previous match of the last search |
 | =y= or Return                     | copy the selection to the clipboard and leave  |
 | =q=, Escape or =C-S-Space=        | leave                                          |
+
+* Links, prompts, notifications and the bell
+Hold Control and click a link to open it: one an application made with OSC 8, or a
+URL in the text. The link under the pointer is underlined while Control is held. Hold
+Shift as well where an application has the mouse. Only =http=, =https=, =file= and
+=mailto= links open, and only files on this machine.
+
+With shell integration that sends OSC 133, =C-S-z= and =C-S-x= go to the previous and
+next prompt, and =:select-last-output= selects what the last command that printed
+anything wrote. With one that sends OSC 7, =C-S-n= opens a new window in the shell's
+directory.
+
+OSC 9, OSC 777 and OSC 99 show desktop notifications, at most five at once and then one
+every two seconds. BEL marks a window without the focus as wanting attention. The
+settings =allow-notifications=, =bell-is-urgent=, =visual-bell=, =alternate-scroll=
+(mode 1007 at start) and =allow-paste-controls= change terminal behaviour, with =--set=
+or =:settings=; see =bin/common-term --help=. The programs are options of =configure=:
+
+#+begin_src lisp
+(common-term:configure
+ :link-command '("firefox" "--new-tab")          ; default ("xdg-open")
+ :link-schemes '("http" "https" "gemini")
+ :notification-command '("my-notifier")          ; default notify-send, or gdbus
+ :bell-command '("canberra-gtk-play" "-i" "bell") ; default NIL
+ :new-window-command '("common-term" "--rows" "40"))
+#+end_src
+
+Each is a program and its arguments, or NIL for none, and =C-S-F5= reads them again. No shell reads them. The link, or
+the title and the body of a notification, are added as the last arguments. OSC 99
+reports of a click or of closing need =notify-send=.
 
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then
