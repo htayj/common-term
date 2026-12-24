@@ -101,7 +101,7 @@
 
 (defun %osc-color-command (screen command body current-rgb set-fn
                            &optional (terminator *string-terminator*))
-  "Handle an OSC 10/11 colour command."
+  "Handle an OSC 10, 11 or 12 colour command."
   (if (string= body "?")
       (screen-enqueue-reply screen (%osc-color-reply command current-rgb terminator))
       (let ((rgb (%parse-osc-color body)))

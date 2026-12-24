@@ -94,6 +94,29 @@
      (unless (= rgb (screen-osc-default-bg screen))
        (setf (screen-osc-default-bg screen) rgb (screen-dirty-p screen) t)))))
 
+(defun set-osc-cursor-color (screen rgb)
+  "Draw the cursor in RGB, or in the colours of the text it is on when RGB is NIL."
+  (setf (screen-osc-cursor-color screen) rgb))
+
+(defun reported-cursor-color (screen)
+  (or (screen-osc-cursor-color screen) (screen-osc-default-fg screen)))
+
+(defun set-base-colors (screen foreground background cursor-color palette)
+  "Change the colours the OSC resets return to.  A colour the application has set
+   stays until it is reset."
+  (flet ((follow (current old new) (if (eql current old) new current)))
+    (setf (screen-osc-default-fg screen)
+          (follow (screen-osc-default-fg screen) (screen-base-foreground screen) foreground)
+          (screen-osc-default-bg screen)
+          (follow (screen-osc-default-bg screen) (screen-base-background screen) background)
+          (screen-osc-cursor-color screen)
+          (follow (screen-osc-cursor-color screen) (screen-base-cursor-color screen) cursor-color)
+          (screen-base-foreground screen) foreground
+          (screen-base-background screen) background
+          (screen-base-cursor-color screen) cursor-color
+          (screen-base-palette screen) (coerce palette 'simple-vector)
+          (screen-dirty-p screen) t)))
+
 (defun %palette-override-get (screen index)
   "Return the custom 0xRRGGBB override for palette INDEX, or NIL when INDEX has no
    override (caller falls back to the themed or stock palette).  INDEX out of the

@@ -48,14 +48,26 @@
    selective erase: what DECRQSS and DECCIR report."
   (logtest +mark-protected+ (screen-cur-protection screen)))
 
+(defun default-cursor-style (profile)
+  "The DECSCUSR parameter, 1 to 6, for the cursor style PROFILE starts with."
+  (+ (ecase (profile-cursor-shape profile) (:block 1) (:underline 3) (:bar 5))
+     (if (profile-cursor-blink profile) 0 1)))
+
+(defun screen-cursor-style (screen)
+  "The DECSCUSR parameter in force, with 0 as the style it stands for."
+  (let ((shape (screen-cursor-shape screen)))
+    (if (zerop shape) (default-cursor-style (screen-profile screen)) shape)))
+
 (defun reset-profile-state (screen)
   "Return the state the profile seeds, the operating level, the C1 transmission,
-   the terminal-id DA1 reports, the width policy, the checksum recipe and the
-   keyboard settings, to its configured start.  A hard reset calls this."
+   the terminal-id DA1 reports, the cursor style, the width policy, the checksum
+   recipe and the keyboard settings, to its configured start.  A hard reset calls
+   this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)
-          (screen-reported-terminal-id screen) (profile-terminal-id profile)))
+          (screen-reported-terminal-id screen) (profile-terminal-id profile)
+          (screen-cursor-shape screen) (default-cursor-style profile)))
   (reset-width-policy screen)
   (reset-checksum-extension screen)
   (reset-keyboard-state screen))
@@ -138,11 +150,11 @@
 
 (defun reported-cursor-style (screen)
   "The cursor style DECRQSS reports: the DECSCUSR parameter in force, with 0
-   reported as the profile's DECSCUSR-DEFAULT-REPORT."
-  (let ((shape (screen-cursor-shape screen)))
-    (if (zerop shape)
-        (profile-decscusr-default-report (screen-profile screen))
-        shape)))
+   reported as the profile's DECSCUSR-DEFAULT-REPORT has it."
+  (if (and (zerop (screen-cursor-shape screen))
+           (zerop (profile-decscusr-default-report (screen-profile screen))))
+      0
+      (screen-cursor-style screen)))
 
 (defun decrqss-validity-digit (screen valid-p)
   "The digit a DECRQSS reply carries for a valid (VALID-P true) or invalid

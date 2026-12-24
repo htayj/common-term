@@ -87,3 +87,7 @@
 (defun reset-osc-default-bg (screen)
   "OSC 111: restore the screen theme's default background."
   (set-osc-default-color screen :background (screen-base-background screen)))
+
+(defun reset-osc-cursor-color (screen)
+  "OSC 112: restore the screen theme's cursor colour."
+  (set-osc-cursor-color screen (screen-base-cursor-color screen)))

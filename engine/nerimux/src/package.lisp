@@ -35,6 +35,7 @@
    #:scroll-down-one
    #:scroll-screen-to-history
    #:trim-scroll-history
+   #:change-profile
    #:clear-scrollback
    #:trim-below-cursor
    #:+max-scrollback-lines+
@@ -160,6 +161,7 @@
    #:pop-title-stack
    #:reset-osc-default-fg
    #:reset-osc-default-bg
+   #:reset-osc-cursor-color
    #:set-screen-cwd))
 
 (defpackage #:nerimux/terminal/sgr
