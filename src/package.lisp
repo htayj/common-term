@@ -2,7 +2,7 @@
   (:nicknames #:common-term #:comterm)
   (:use #:cl)
   (:shadow #:open #:close)
-  (:export #:open #:close #:main #:configure #:lispterm-error
+  (:export #:open #:close #:main #:configure #:bind-key #:key-bindings #:lispterm-error
            #:host #:status #:reopen #:quiesce #:resume #:detach-for-saver
            #:host-error #:host-error-host #:host-timeout #:host-errors #:invalidate #:send-input
            #:input-backpressure #:input-backpressure-pending #:input-backpressure-requested

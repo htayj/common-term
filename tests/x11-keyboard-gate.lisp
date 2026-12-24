@@ -85,6 +85,13 @@
               (integer key)
               (keyword (getf *keys* key)))))
 
+(defun serve-selections ()
+  "Carry out what the session asked of the window, as its owner thread does."
+  (loop for (operation selection argument)
+          in (lispterm.engine:take-selection-requests (lispterm::session-screen *session*))
+        when (eq operation :read)
+          do (ltd:request-selection *display* selection argument)))
+
 (defun settle (&key (silence 0))
   "Take what the server sent up to now, and then until SILENCE seconds without more."
   (let ((client (x11::x-state-client (ltd:display-backend-state *display*))))
@@ -94,7 +101,9 @@
         while events
         append (loop for event in events
                      when (ltd:key-event-p event)
-                       do (lispterm::session-event *session* event) and collect event
+                       do (lispterm::session-event *session* event)
+                          (serve-selections)
+                       and collect event
                      when (ltd:paste-event-p event) collect event)))
 
 (defun tap (key &key modifiers locks (hold 0) (silence 0))
@@ -267,12 +276,22 @@
 (defun paste-checks ()
   (ltd:set-selection *display* :primary "pasted")
   (settle :silence 0.2)
-  (check :shift-insert-pastes-once '((:paste "pasted"))
-         (remove :shift-left (events-of #xff63 :modifiers '(:shift) :hold 1.2 :silence 0.2) :key #'first))
-  (check :shift-insert-with-locks '((:paste "pasted"))
-         (remove-if (lambda (key) (member key '(:shift-left :num-lock)))
-                    (events-of #xff63 :modifiers '(:shift) :locks '(:num-lock) :silence 0.2)
-                    :key #'first)))
+  (flet ((pastes (&rest options)
+           (let ((events (apply #'tap #xff63 :modifiers '(:shift) :silence 0.2 options)))
+             (list (loop for event in events
+                         when (ltd:paste-event-p event) collect (ltd:paste-event-text event))
+                   (take-input)))))
+    (check :shift-insert-pastes-once '(("pasted") ()) (pastes :hold 1.2))
+    (check :shift-insert-with-locks '(("pasted") ()) (pastes :locks '(:num-lock)))
+    (let ((lispterm::*key-bindings* '()))
+      (common-term:bind-key "S-Insert" nil)
+      (check :unbound-shift-insert (list '() (map 'list #'char-code (esc "[2;2~"))) (pastes)))))
+
+(defmacro with-chords-for-application (&body body)
+  "Run BODY with the chords unbound that the window keeps and ttest types."
+  `(let ((lispterm::*key-bindings* '()))
+     (dolist (chord '("C-S-c" "C-S-v" "C-S-Space")) (common-term:bind-key chord nil))
+     ,@body))
 
 (defun legacy-byte-checks ()
   (check-bytes :a "a" #\a)
@@ -403,9 +422,10 @@ key of the keypad with no kitty flags in force."
   (second-group-checks)
   (check :dead-key nil (events-of #\`))
   (install-keymap "us")
-  (modify-other-keys-checks)
-  (repeat-report-checks)
-  (kitty-gesture-checks)
+  (with-chords-for-application
+    (modify-other-keys-checks)
+    (repeat-report-checks)
+    (kitty-gesture-checks))
   (install-keymap "us")
   (feed (esc "[=0u"))
   (check :keymap-restored '(#\y :press nil "y" #\Y nil) (main-event #\y)))
