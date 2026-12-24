@@ -2,12 +2,12 @@
 ;;;; fault of the engine in the middle of a control sequence; device boundaries simulated.
 (in-package #:lispterm.owner.tests)
 
-(defun call-with-fed-owner (function)
-  "Call FUNCTION with a session of 4 rows and 40 columns, its host, a function that
+(defun call-with-fed-owner (function &key (rows 4) (columns 40))
+  "Call FUNCTION with a session of ROWS and COLUMNS, its host, a function that
 gives the owner one read and one turn at a given millisecond, and one that returns
 the rows of the screen."
   (let* ((now 0) (read-bytes nil) (read-count 0)
-         (session (lispterm::make-session nil 4 40))
+         (session (lispterm::make-session nil rows columns))
          (display (ltd::make-display :owner sb-thread:*current-thread*))
          (host (lispterm::%make-host :session session :display display :state :attached))
          (schedule (lispterm::make-owner-schedule))

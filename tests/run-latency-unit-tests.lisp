@@ -9,3 +9,4 @@
 (load (merge-pathnames "owner-saturation-tests.lisp" *load-truename*))
 (load (merge-pathnames "owner-lifecycle-tests.lisp" *load-truename*))
 (load (merge-pathnames "owner-engine-fault-tests.lisp" *load-truename*))
+(load (merge-pathnames "owner-reset-width-tests.lisp" *load-truename*))

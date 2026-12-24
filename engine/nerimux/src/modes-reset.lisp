@@ -39,8 +39,9 @@
    Clears the entire cell grid and the scrollback, homes the cursor, resets all
    SGR attributes, cursor visibility, and restores the scroll region to the full
    screen height."
-  ;; RIS supersedes any pending DECCOLM request and restores the 80-column grid.
-  (set-column-mode screen nil)
+  ;; RIS supersedes any pending DECCOLM request.  It restores the 80-column grid
+  ;; only from 132-column mode, as xterm does; a screen of any other width stays.
+  (set-column-mode screen nil :keep-size-p (not (screen-column-mode screen)))
   (setf (screen-alt-cells screen) nil)
   (clear-scrollback screen)
   (set-cursor screen 0 0)
