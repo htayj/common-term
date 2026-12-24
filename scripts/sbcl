@@ -24,4 +24,4 @@ fi
 # A Nix SBCL wrapper supplies its own registry. Do not append an inherited
 # wrapper registry, which can contain a second ASDF inherit marker.
 unset CL_SOURCE_REGISTRY ASDF_OUTPUT_TRANSLATIONS
-exec "${COMTERM_SBCL:-${LISPTERM_SBCL:-$runtime/bin/sbcl}}" "${image[@]}" --no-userinit --no-sysinit "$@"
+exec "${COMTERM_SBCL:-${LISPTERM_SBCL:-$runtime/bin/sbcl}}" "${image[@]}" --noinform --no-userinit --no-sysinit "$@"
