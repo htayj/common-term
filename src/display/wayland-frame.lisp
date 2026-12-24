@@ -58,9 +58,13 @@
 
 (defun send-window-geometry (state)
   "The window is the terminal and its title bar, without the margin."
-  (let ((inset (title-inset state)))
+  (let* ((inset (title-inset state)) (width (wayland-state-width state))
+         (height (+ inset (wayland-state-height state))) (sizes (wayland-state-own-sizes state)))
+    (unless (or (wayland-state-size-assigned-p state) (equal (list width height) (first sizes)))
+      (setf (wayland-state-own-sizes state)
+            (cons (list width height) (subseq sizes 0 (min 7 (length sizes))))))
     (wire-send (wayland-state-wire state) (wayland-state-xdg-surface state) 3
-               0 (- inset) (wayland-state-width state) (+ inset (wayland-state-height state)))))
+               0 (- inset) width height)))
 
 (defun frame-rectangles (width height inset margin)
   "The name, position and size of every piece of the frame around WIDTH by HEIGHT."

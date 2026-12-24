@@ -254,6 +254,8 @@
              (destructuring-bind (x y width height) (window-rectangle "float-frame")
                (let* ((bar (getf (ltd:display-metrics display) :title-bar-height)) (screen (screen)))
                  (flet ((physical (value) (round (* scale value))))
+                   (check (label :grid-as-asked) '(40 10)
+                          (list (ltd:display-columns display) (ltd:display-rows display)))
                    (check (label :bar-is-part-of-the-window) (+ bar (round (ltd:display-height display) scale)) height)
                    (check (label :terminal-under-the-bar) t
                           (same-picture-p screen display (physical x) (physical (+ y bar))))
@@ -290,6 +292,20 @@
            :title "float-frame" :decorations :client :renderer renderer)))
       (check (list compositor scale :frames-agree) t (equalp (first pictures) (second pictures)))))
   (set-output 1)
+  (dolist (scale '(3/2 1))
+    (set-output scale)
+    (dolist (decorations '(:auto :client))
+      (dolist (font (list nil (outline-font)))
+        (flet ((grid (display) (list (ltd:display-columns display) (ltd:display-rows display))))
+          (call-with-display
+           (lambda (first)
+             (call-with-display
+              (lambda (second)
+                (settle first)
+                (check (list compositor scale decorations font :two-windows-as-asked) '((40 10) (40 10))
+                       (list (grid first) (grid second))))
+              :title "float-second" :decorations decorations :font-path font))
+           :title "float-first" :decorations decorations :font-path font)))))
   (dolist (decorations '(:auto :none))
     (call-with-display
      (lambda (display)

@@ -24,6 +24,8 @@
   ;; repeated in the buffer. The chooser gives the density for a scale, and the
   ;; logical size that keeps the grid at it.
   (density 1) (density-chooser (constantly 1)) (size-assigned-p nil)
+  ;; Outer sizes the window chose and committed itself, latest first.
+  (own-sizes nil)
   fractional-manager fractional-scale viewporter viewport
   (decorations :auto) decoration-manager decoration-mode pending-decoration-mode
   subcompositor (title-height 0) (title-font (constantly nil))
@@ -216,23 +218,25 @@
     (incf (wayland-state-generation state)))
   (setf (wayland-state-redraw-p state) t)
   (funcall (wayland-state-resize-sink state) width height (wayland-state-scale state)))
+(defun own-size-p (state width height states)
+  "Whether the compositor only repeats a size the window chose. It may be one from
+before the scale or the title bar changed, which must not take the grid along."
+  (and (not (wayland-state-size-assigned-p state))
+       (not (wayland-state-geometry-request state))
+       (not (intersection states '(1 2 3)))
+       (member (list width height) (wayland-state-own-sizes state) :test #'equal)))
 (defun protocol-configure (state serial)
   (let* ((r (or (wayland-state-geometry-next state) (wayland-state-geometry-request state)))
          (w (wayland-state-pending-width state)) (h (wayland-state-pending-height state))
          (states (copy-list (wayland-state-pending-states state)))
-         (outer-height (+ (wayland-state-height state) (title-inset state))))
+         (echo-p (own-size-p state w h states)))
     (setf (wayland-state-configure-serial state) serial
           (wayland-state-states state) states
           (wayland-state-decoration-mode state) (wayland-state-pending-decoration-mode state)
           (wayland-state-configured-p state) t)
     (incf (wayland-state-configure-generation state))
-    (when (and h (plusp h))
-      (setf h (if (and (eql w (wayland-state-width state)) (= h outer-height)
-                       (not (wayland-state-size-assigned-p state)) (not (intersection states '(1 2 3))))
-                  ;; Our own size back. A title bar that has just come or gone changes
-                  ;; the window, not the terminal.
-                  (wayland-state-height state)
-                  (max 1 (- h (title-inset state))))))
+    (cond (echo-p (setf w (wayland-state-width state) h (wayland-state-height state)))
+          ((and h (plusp h)) (setf h (max 1 (- h (title-inset state))))))
     (cond ((not (and w (plusp w) h (plusp h))) (setf (wayland-state-size-assigned-p state) nil))
           ((or (intersection states '(1 2 3))
                (/= w (wayland-state-width state)) (/= h (wayland-state-height state)))
@@ -306,7 +310,8 @@
           (lispterm.display:geometry-result display r
                                            :refused :constrained-toplevel)
           (multiple-value-bind (w h) (geometry-logical-size state r)
-            (setf (wayland-state-geometry-request state) r
+            (setf (wayland-state-own-sizes state) nil
+                  (wayland-state-geometry-request state) r
                   (wayland-state-geometry-phase state) :await-frame)
             (let ((outer (+ h (title-inset state))))
               (protocol-geometry-hints state w outer w outer))
