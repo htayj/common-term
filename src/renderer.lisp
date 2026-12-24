@@ -48,6 +48,8 @@
                                        (list (and (lispterm.engine:cell-strikethrough-p cell) t))))
                       :fg (lispterm.engine:cell-foreground cell screen)
                       :bg (lispterm.engine:cell-background cell screen)
+                      :fg-default-p (lispterm.engine:cell-default-foreground-p cell)
+                      :bg-default-p (lispterm.engine:cell-default-background-p cell)
                       :bold (lispterm.engine:cell-bold-p cell)
                       :inverse (not (eq highlighted
                                         (and (lispterm.engine:cell-inverse-p cell) t)))
@@ -139,7 +141,9 @@ the window in the end."
                     when (in-columns-p order column from to)
                       do (setf (ltd:cell-fg cell) (or foreground own-foreground)
                                (ltd:cell-bg cell) (or background own-background)
-                               (ltd:cell-inverse cell) reverse-p)))))))
+                               (ltd:cell-inverse cell) reverse-p
+                               (ltd:cell-fg-default-p cell) nil
+                               (ltd:cell-bg-default-p cell) nil)))))))
     grid))
 
 (defun view-grid (session)

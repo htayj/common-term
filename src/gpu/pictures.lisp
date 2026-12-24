@@ -7,13 +7,16 @@
 tile; whether the picture lies below the text; and an unused word.")
 (defconstant +picture-below-text+ 1)
 
+(defun picture-channel-form (color shift)
+  `(:cast :int (:bit-and (:shift-right ,color (:uint ,shift)) (:uint 255))))
+
 (defun picture-blend-form (color shift)
   "The channel of COLOR that starts at bit SHIFT, under the same channel of :TEXEL."
   (let ((source `(:/ (:cast :int (:+ (:* (:swizzle :texel ,(ecase shift (16 :x) (8 :y) (0 :z)))
                                          (:float 510))
                                      (:float 1)))
                      2))
-        (under `(:cast :int (:bit-and (:shift-right ,color (:uint ,shift)) (:uint 255)))))
+        (under (picture-channel-form color shift)))
     `(:/ (:+ (:+ (:* ,source :alpha) (:* ,under (:- 255 :alpha))) 127) 255)))
 
 (defun picture-over-form (color below-text)
@@ -32,7 +35,10 @@ text or not as BELOW-TEXT says."
          (:let :int :red ,(picture-blend-form color 16))
          (:let :int :green ,(picture-blend-form color 8))
          (:let :int :blue ,(picture-blend-form color 0))
-         (:set ,color (:cast :uint (:+ (:+ (:* :red 65536) (:* :green 256)) :blue))))))
+         ;; What shows through is covered as if by a channel that is 0 in the picture.
+         (:let :int :clear (:/ (:+ (:* ,(picture-channel-form color 24) (:- 255 :alpha)) 127) 255))
+         (:set ,color (:+ (:cast :uint (:+ (:+ (:* :red 65536) (:* :green 256)) :blue))
+                          (:* (:cast :uint :clear) (:uint 16777216)))))))
 
 (defun picture-shader-form (stage)
   "The cell program of STAGE, extended to blend the cell's tile of a picture into it:
@@ -231,7 +237,7 @@ tile a slot.  Return the pairs of tiles in the order of POSITIONS."
     (gl-pixel-store-i #x0CF5 1)
     (when (zerop (picture-layer-capacity layer))
       ;; As many tiles to a row as the frame has cells: no larger than the frame.
-      (let* ((columns (max 1 (floor (renderer-width r) cw)))
+      (let* ((columns (max 1 (floor (renderer-area-width r) cw)))
              (rows (ceiling (min limit (* 2 count)) columns)))
         (loop for (name value) in '((#x2801 #x2600) (#x2800 #x2600) (#x813C 0) (#x813D 0))
               do (gl-tex-parameter-i #x0DE1 name value))
@@ -296,8 +302,8 @@ that a cell shows.  Return the record's offset."
          (all (loop for position being the hash-keys of cells collect position))
          (whole (remove-if clipped-p all)) (clipped (remove-if-not clipped-p all))
          (positions (append whole clipped))
-         (limit (* (max 1 (floor (renderer-width r) (renderer-cw r)))
-                   (max 1 (floor (renderer-height r) (renderer-ch r))))))
+         (limit (* (max 1 (floor (renderer-area-width r) (renderer-cw r)))
+                   (max 1 (floor (renderer-area-height r) (renderer-ch r))))))
     (multiple-value-bind (pairs count) (picture-layer-assign layer positions (renderer-cw r) limit)
       (picture-layer-upload-tiles r layer count limit)
       (setf (picture-layer-records layer) (picture-layer-encode r layer positions pairs)
@@ -353,8 +359,7 @@ all of it succeeded, and a tile until its own upload did, so a failed draw retri
                 (let ((v (gl-get-uniform-location program name)))
                   (when (< v 0) (error "Missing picture uniform ~A" name))
                   v)))
-         (gl-uniform-2i (location "u_target_size") (renderer-width r) (renderer-height r))
-         (gl-uniform-2i (location "u_cell_size") (renderer-cw r) (renderer-ch r))
+         (renderer-place-cells r #'location)
          (gl-uniform-1i (location "u_atlas_columns") (renderer-atlas-columns r))
          (gl-uniform-1i (location "u_atlas") 0)
          (gl-uniform-1i (location "u_picture_columns") (picture-layer-columns layer))
@@ -367,7 +372,7 @@ all of it succeeded, and a tile until its own upload did, so a failed draw retri
            do (if rectangle
                   (destructuring-bind (x y right bottom) rectangle
                     (gl-enable #x0C11)
-                    (gl-scissor x (- (renderer-height r) bottom) (- right x) (- bottom y)))
+                    (renderer-scissor r x y right bottom))
                   (gl-disable #x0C11))
               (dotimes (attribute 3)
                 (gl-vertex-attrib-i-pointer attribute 4 #x1405 +picture-stride+

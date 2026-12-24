@@ -61,6 +61,7 @@ a bar for the caret. Without PREEDIT, or where the cursor is out of view, both a
                          (setf cell (half-cell-blank cell)))
                        (setf (ltd:cell-fg cell) (lispterm.engine:default-foreground screen)
                              (ltd:cell-bg cell) (lispterm.engine:default-background screen)
+                             (ltd:cell-fg-default-p cell) t (ltd:cell-bg-default-p cell) t
                              (ltd:cell-underline cell) :single
                              (ltd:cell-inverse cell) (and from (<= from index) (< index to))
                              (ltd::cell-line-size cell) size

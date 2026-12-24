@@ -54,8 +54,24 @@
     (wire-send wire surface 8 (if viewport 1 (wayland-state-scale state)))
     (when viewport (wire-send wire viewport 2 width height))))
 
+(defun declare-opaque-region (state)
+  "Tell the compositor that nothing behind the terminal shows, or that something may."
+  (let ((size (when (funcall (wayland-state-opaque-test state))
+                (list (wayland-state-width state) (wayland-state-height state))))
+        (wire (wayland-state-wire state)))
+    (unless (equal size (wayland-state-opaque-size state))
+      (setf (wayland-state-opaque-size state) size)
+      (if size
+          (let ((region (wire-id wire :region (constantly nil))))
+            (wire-send wire (wayland-state-compositor state) 1 region)
+            (wire-send wire region 1 0 0 (first size) (second size))
+            (wire-send wire (wayland-state-surface state) 4 region)
+            (wire-send wire region 0))
+          (wire-send wire (wayland-state-surface state) 4 0)))))
+
 (defun size-surface (state)
   "Have the next buffer cover the whole surface."
+  (declare-opaque-region state)
   (size-buffer state (wayland-state-surface state) (wayland-state-viewport state)
                (wayland-state-width state) (wayland-state-height state))
   (send-window-geometry state))

@@ -28,6 +28,9 @@
   red-mask
   green-mask
   blue-mask
+  ;; The bits of a pixel for its alpha, 0 where the window is opaque, and whether the
+  ;; server could have given it a visual with some.
+  (alpha-mask 0) argb-server-p
   events
   keyboard held-keys stale-keymap-p
   refreshing
@@ -260,7 +263,8 @@ SEQUENCE say nothing about this display."
 
 (defun queue-mouse-event (display action button x y state)
   (queue-event display
-    (make-mouse-event :action action :button button :x x :y y
+    (make-mouse-event :action action :button button
+      :x (- x (display-origin-x display)) :y (- y (display-origin-y display))
       :modifiers (state-modifiers (x-state-keyboard (display-backend-state display)) state))))
 
 (defun dispatch-key-press (display state code description modifiers)
@@ -332,12 +336,15 @@ SEQUENCE say nothing about this display."
          (state (setf (display-backend-state d) (make-x-state :client c)))
          (info (xclhb:client-server-information c))
          (screen (elt (xclhb:setup-roots info) 0))
-         (depth (xclhb:screen-root-depth screen))
+         (translucent (translucent-visual info screen))
+         (argb (unless (= 255 (display-alpha d)) translucent))
+         (depth (if argb 32 (xclhb:screen-root-depth screen)))
          (fmt (find depth (xclhb:setup-pixmap-formats info) :key #'xclhb:format-depth))
          (visual
-          (loop for dep across (xclhb:screen-allowed-depths screen)
-                thereis (find (xclhb:screen-root-visual screen) (xclhb:depth-visuals dep) :key
-                              #'xclhb:visualtype-visual-id)))
+          (or argb
+              (loop for dep across (xclhb:screen-allowed-depths screen)
+                    thereis (find (xclhb:screen-root-visual screen) (xclhb:depth-visuals dep) :key
+                                  #'xclhb:visualtype-visual-id))))
          (win (xclhb:allocate-resource-id c))
          (gc (xclhb:allocate-resource-id c)))
     (setf (display-backend-state d) state
@@ -349,20 +356,27 @@ SEQUENCE say nothing about this display."
           (x-state-byte-order state) (xclhb:setup-image-byte-order info)
           (x-state-red-mask state) (xclhb:visualtype-red-mask visual)
           (x-state-green-mask state) (xclhb:visualtype-green-mask visual)
-          (x-state-blue-mask state) (xclhb:visualtype-blue-mask visual))
+          (x-state-blue-mask state) (xclhb:visualtype-blue-mask visual)
+          (x-state-alpha-mask state) (if argb (visual-alpha-mask argb) 0)
+          (x-state-argb-server-p state) (and translucent t))
+    (unless (or argb (= 255 (display-alpha d)))
+      (setf (display-alpha d) 255)
+      (resize-display d (display-width d) (display-height d)))
     (unless
         (and (member (x-state-bpp state) '(16 24 32)) (= 4 (xclhb:visualtype-class visual)))
       (error "X11 requires a TrueColor 16/24/32-bit visual"))
     (xclhb:set-default-error-handler c (lambda (e) (handle-x-error state e)))
     (apply #'xclhb:create-window c depth win (xclhb:screen-root screen) 0 0 (display-width d)
-           (display-height d) 0 1 (xclhb:screen-root-visual screen) (ash 1 11)
+           (display-height d) 0 1 (xclhb:visualtype-visual-id visual)
+           ;; A window of another depth than its parent needs a border and colours of its own.
+           (logior (ash 1 11) (if argb (logior (ash 1 3) (ash 1 13)) 0))
            (append (make-list 11 :initial-element 0)
                    (list (logior 1 (ash 1 xclhb:+event-mask--key-release+)
                                  (ash 1 xclhb:+event-mask--button-press+)
                                  (ash 1 xclhb:+event-mask--button-release+)
                                  (ash 1 xclhb:+event-mask--pointer-motion+)
                                  (ash 1 15) (ash 1 17) (ash 1 21) (ash 1 22)))
-                   (make-list 3 :initial-element 0)))
+                   (list 0 (if argb (create-window-colormap c screen argb) 0) 0)))
     (apply #'xclhb:create-gc c gc win 0 (make-list 23 :initial-element 0))
     (start-xkb c)
     (xclhb:set-extension-event-handler c "XKEYBOARD" 0
@@ -452,6 +466,7 @@ SEQUENCE say nothing about this display."
     (backend-set-title backend d (display-title d))
     (backend-set-icon-name backend d (display-title d))
     (set-window-identity d c win)
+    (set-size-hints d)
     (xclhb:map-window c win)
     (xclhb:flush c)))
 
@@ -531,7 +546,9 @@ SEQUENCE say nothing about this display."
                   (dotimes (x w)
                     (let* ((rgb (aref framebuffer (+ x (* (+ y dy) w))))
                            (pixel
-                            (logior (channel-pixel (ldb (byte 8 16) rgb) (x-state-red-mask s))
+                            (logior (if (zerop (x-state-alpha-mask s)) 0
+                                        (channel-pixel (ldb (byte 8 24) rgb) (x-state-alpha-mask s)))
+                                    (channel-pixel (ldb (byte 8 16) rgb) (x-state-red-mask s))
                                     (channel-pixel (ldb (byte 8 8) rgb) (x-state-green-mask s))
                                     (channel-pixel (ldb (byte 8 0) rgb)
                                      (x-state-blue-mask s))))

@@ -155,6 +155,11 @@ and whether the picture lies below the text."
   (resolve-color (nerimux/terminal:cell-bg cell) screen
                  (when screen (nerimux/terminal/types:screen-osc-default-bg screen))))
 
+(defun cell-default-foreground-p (cell)
+  (= (nerimux/terminal:cell-fg cell) nerimux/terminal/types:+default-color+))
+(defun cell-default-background-p (cell)
+  (= (nerimux/terminal:cell-bg cell) nerimux/terminal/types:+default-color+))
+
 (defun cell-bold-p (cell) (logtest nerimux/terminal/types:+attr-bold+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-inverse-p (cell) (logtest nerimux/terminal/types:+attr-reverse+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-underline-p (cell) (logtest nerimux/terminal/types:+attr-underline+ (nerimux/terminal:cell-attrs cell)))

@@ -4,6 +4,10 @@
   ((context :initarg :context :reader renderer-context)
    (width :accessor renderer-width) (height :accessor renderer-height)
    (cw :accessor renderer-cw) (ch :accessor renderer-ch)
+   ;; The part of the target that holds the cells. Cells and pictures count from its top
+   ;; left corner, and remainders, readback and copies from that of the target.
+   (left :accessor renderer-left) (top :accessor renderer-top)
+   (area-width :accessor renderer-area-width) (area-height :accessor renderer-area-height)
    (atlas :accessor renderer-atlas) (atlas-columns :accessor renderer-atlas-columns)
    (atlas-capacity :initform 0 :accessor renderer-atlas-capacity)
    (cells :initform (make-hash-table :test 'equal) :reader renderer-cells)
@@ -79,10 +83,23 @@
       (setf (cffi:mem-ref p :unsigned-int) name)
       (funcall deleter 1 p)
       (gl-check 'renderer-delete))))
-(defun renderer-color (rgb)
-  (gl-clear-color (/ (ldb (byte 8 16) rgb) 255.0)
-                  (/ (ldb (byte 8 8) rgb) 255.0)
-                  (/ (ldb (byte 8 0) rgb) 255.0) 1.0))
+(defun renderer-color (color)
+  "Clear to COLOR, which has its transparency in the highest octet."
+  (gl-clear-color (/ (ldb (byte 8 16) color) 255.0)
+                  (/ (ldb (byte 8 8) color) 255.0)
+                  (/ (ldb (byte 8 0) color) 255.0)
+                  (/ (- 255 (ldb (byte 8 24) color)) 255.0)))
+(defun renderer-scissor (r left top right bottom)
+  "Draw only inside a rectangle of the cells' part of the target."
+  (gl-scissor (+ (renderer-left r) left) (- (renderer-height r) (renderer-top r) bottom)
+              (- right left) (- bottom top)))
+(defun renderer-place-cells (r location)
+  "Tell the current program, whose uniforms LOCATION finds, where the cells are."
+  (let ((bottom (- (renderer-height r) (renderer-top r) (renderer-area-height r))))
+    (gl-viewport (renderer-left r) bottom (renderer-area-width r) (renderer-area-height r))
+    (gl-uniform-2i (funcall location "u_origin") (renderer-left r) bottom)
+    (gl-uniform-2i (funcall location "u_target_size") (renderer-area-width r) (renderer-area-height r))
+    (gl-uniform-2i (funcall location "u_cell_size") (renderer-cw r) (renderer-ch r))))
 
 (defgeneric renderer-close (renderer))
 (defmethod renderer-close :around ((r gpu-renderer))
@@ -129,8 +146,11 @@
   (export '(renderer-construction-cleanup-error construction-error-renderer
             construction-error-cause construction-error-cleanup-error)))
 
-(defgeneric renderer-resize (renderer width height cell-width cell-height))
-(defmethod renderer-resize ((r gpu-renderer) width height cell-width cell-height)
+(defgeneric renderer-resize (renderer width height cell-width cell-height
+                             &key left top area-width area-height))
+(defmethod renderer-resize ((r gpu-renderer) width height cell-width cell-height
+                            &key (left 0) (top 0) (area-width (- width left))
+                              (area-height (- height top)))
   (renderer-owner r)
   (sb-sys:without-interrupts
     (gl-check 'before-renderer-resize)
@@ -138,6 +158,10 @@
            (viewport (gl-integers #x0D3A 2)))
       (dolist (v (list width height cell-width cell-height))
         (model-positive-integer v :dimension (min limit (expt 2 24))))
+      (model-positive-integer area-width :area-width)
+      (model-positive-integer area-height :area-height)
+      (instance-unsigned left (- width area-width) :left)
+      (instance-unsigned top (- height area-height) :top)
       (unless (and (<= width (first viewport)) (<= height (second viewport))
                    (<= (* width height 4) #x7fffffff)
                    (<= (* (max 1 (floor width cell-width))
@@ -173,6 +197,8 @@
             (renderer-delete-name #'gl-delete-textures texture)
             (setf (renderer-pending-textures r) (remove texture (renderer-pending-textures r)))))
         (setf (renderer-width r) width (renderer-height r) height
+              (renderer-left r) left (renderer-top r) top
+              (renderer-area-width r) area-width (renderer-area-height r) area-height
               (renderer-cw r) cell-width (renderer-ch r) cell-height
               (renderer-atlas-columns r) columns (renderer-atlas r) atlas
               (renderer-atlas-capacity r) 0
@@ -184,8 +210,10 @@
         (renderer-count r :generations))))
   r)
 
-(defun make-renderer (&key context width height cell-width cell-height owner)
-  "Expose partial ownership through OWNER before allocating any GL objects.
+(defun make-renderer (&key context width height cell-width cell-height owner
+                        (left 0) (top 0) (area-width (- width left)) (area-height (- height top)))
+  "Expose partial ownership through OWNER before allocating any GL objects. The keywords
+of RENDERER-RESIZE say which part of the target holds the cells.
 If cleanup fails, the signaled condition also retains the renderer for explicit retry."
   (assert-context-owner context)
   (sb-sys:without-interrupts
@@ -200,7 +228,9 @@ If cleanup fails, the signaled condition also retains the renderer for explicit 
                    (renderer-texture r) (renderer-name #'gl-gen-textures)
                    (renderer-vao r) (renderer-name #'gl-gen-vertex-arrays)
                    (renderer-vbo r) (renderer-name #'gl-gen-buffers))
-             (renderer-resize r width height cell-width cell-height)
+             (renderer-resize r width height cell-width cell-height :left left :top top
+                                                                    :area-width area-width
+                                                                    :area-height area-height)
              (setf success t)
              r)
         (unless success
@@ -323,8 +353,8 @@ Return the removed position keys and the clipped (key . cell) pieces created."
                                   strike overline underline-color)
   (renderer-owner r)
   (let* ((scale (if (eq line-size :single) 1 2))
-         (columns (max 1 (floor (renderer-width r) (renderer-cw r))))
-         (rows (max 1 (floor (renderer-height r) (renderer-ch r))))
+         (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
+         (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
          (key (snapshot-glyph-key glyph-key))
          (buffer (make-instance-buffer :columns 1 :rows 1)))
     (instance-unsigned column (1- (max 1 (floor columns scale))) :column)
@@ -339,13 +369,15 @@ Return the removed position keys and the clipped (key . cell) pieces created."
     ;; Subtract new cell coverage from retained background strips. Pixels outside
     ;; the logical grid keep their previous remainder color, exactly as the CPU.
     (renderer-subtract-remainders
-     r (* column (renderer-cw r) scale) (* row (renderer-ch r))
-     (min (renderer-width r) (* (renderer-cw r) scale (max 1 (floor columns scale)))
-          (* (+ column span) (renderer-cw r) scale))
-     (* (1+ row) (renderer-ch r)))
+     r (+ (renderer-left r) (* column (renderer-cw r) scale))
+     (+ (renderer-top r) (* row (renderer-ch r)))
+     (+ (renderer-left r)
+        (min (renderer-area-width r) (* (renderer-cw r) scale (max 1 (floor columns scale)))
+             (* (+ column span) (renderer-cw r) scale)))
+     (+ (renderer-top r) (* (1+ row) (renderer-ch r))))
     (let* ((left (* column (renderer-cw r) scale))
            (top (* row (renderer-ch r)))
-           (right (min (renderer-width r)
+           (right (min (renderer-area-width r)
                        (* (renderer-cw r) scale (max 1 (floor columns scale)))
                        (* (+ column span) (renderer-cw r) scale)))
            (bottom (* (1+ row) (renderer-ch r)))
@@ -376,7 +408,7 @@ Return the removed position keys and the clipped (key . cell) pieces created."
 (defmethod renderer-write-remainder ((r gpu-renderer) x y width height background)
   (renderer-owner r)
   (dolist (v (list x y width height)) (instance-unsigned v (expt 2 24) :rectangle))
-  (instance-unsigned background #xffffff :background)
+  (instance-unsigned background #xffffffff :background)
   (unless (and (<= (+ x width) (renderer-width r)) (<= (+ y height) (renderer-height r)))
     (error "Remainder outside framebuffer"))
   (renderer-subtract-remainders r x y (+ x width) (+ y height))
@@ -417,8 +449,8 @@ the incremental pack cannot prove safe, and its oracle. Return the packed
 records and their sorted positions."
   (let* ((positions (renderer-positions r))
          (atlas (renderer-atlas r))
-         (columns (max 1 (floor (renderer-width r) (renderer-cw r))))
-         (rows (max 1 (floor (renderer-height r) (renderer-ch r))))
+         (columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
+         (rows (max 1 (floor (renderer-area-height r) (renderer-ch r))))
          (buffer (make-instance-buffer :columns columns :rows rows :slot-limit (atlas-max-capacity atlas)))
          (packed (make-array (* 32 (length positions)) :element-type '(unsigned-byte 8))))
     (atlas-begin-frame atlas (mapcar (lambda (p) (getf (gethash p (renderer-cells r)) :key)) positions))
@@ -504,8 +536,8 @@ pack too and propagate."
          (when (and (renderer-pack-valid r) (not *renderer-force-full-pack*)
                     (eql (renderer-pack-epoch r) (atlas-epoch atlas))
                     staged octets (= (length staged) (length octets)))
-           (let ((columns (max 1 (floor (renderer-width r) (renderer-cw r))))
-                 (rows (max 1 (floor (renderer-height r) (renderer-ch r)))))
+           (let ((columns (max 1 (floor (renderer-area-width r) (renderer-cw r))))
+                 (rows (max 1 (floor (renderer-area-height r) (renderer-ch r)))))
              ;; Ascending record order fills free atlas slots as the full pack would.
              (setf current
                    (loop for index in (sort (loop for index being the hash-keys of changed
@@ -611,15 +643,13 @@ acknowledge."
         (gl-vertex-attrib-i-pointer attribute 4 #x1405 32 (cffi:make-pointer (* attribute 16)))
         (gl-vertex-attrib-divisor attribute 1))
       (gl-bind-framebuffer #x8D40 (renderer-fbo r))
-      (gl-viewport 0 0 (renderer-width r) (renderer-height r))
       (dolist (cap '(#x0BD0 #x0BE2 #x0C11 #x0B71 #x0B44)) (gl-disable cap))
       ;; RGBA8 is linear, not an sRGB attachment; ES3 has no desktop sRGB enable.
       (renderer-color #x000000) (gl-clear #x4000)
       (gl-use-program (renderer-program r))
       (flet ((location (name) (let ((v (gl-get-uniform-location (renderer-program r) name)))
                                (when (< v 0) (error "Missing production uniform ~A" name)) v)))
-        (gl-uniform-2i (location "u_target_size") (renderer-width r) (renderer-height r))
-        (gl-uniform-2i (location "u_cell_size") (renderer-cw r) (renderer-ch r))
+        (renderer-place-cells r #'location)
         (gl-uniform-1i (location "u_atlas_columns") (renderer-atlas-columns r))
         (gl-uniform-1i (location "u_atlas") 0))
       (let ((count (floor (length (renderer-pack-staged r)) 32))
@@ -635,7 +665,7 @@ acknowledge."
                     do (if rectangle
                            (destructuring-bind (x y right bottom) rectangle
                              (gl-enable #x0C11)
-                             (gl-scissor x (- (renderer-height r) bottom) (- right x) (- bottom y)))
+                             (renderer-scissor r x y right bottom))
                            (gl-disable #x0C11))
                        (dotimes (attribute 2)
                          (gl-vertex-attrib-i-pointer attribute 4 #x1405 32

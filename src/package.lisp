@@ -28,6 +28,7 @@
            #:cell-combining #:cell-glyph #:cell-image #:cursor-shape
            #:change-profile #:parse-color #:set-colors #:default-foreground
            #:default-background #:cursor-color #:cursor-blink-interval
+           #:cell-default-foreground-p #:cell-default-background-p
            #:cell-foreground #:cell-background #:cell-bold-p #:cell-inverse-p
            #:cell-underline-p #:cell-blink-p
            #:cell-italic-p #:cell-faint-p #:cell-concealed-p #:cell-strikethrough-p

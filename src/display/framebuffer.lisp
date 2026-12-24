@@ -5,33 +5,55 @@
   (assert-owner d)
   ;; Prepare all Lisp allocations before changing the renderer or public geometry.
   (let* ((new-width (max 1 width)) (new-height (max 1 height))
-         (columns (max 1 (floor width (font-width (display-font d)))))
-         (rows (max 1 (floor height (font-height (display-font d)))))
+         (layout (multiple-value-list (grid-layout d new-width new-height)))
+         (columns (first layout)) (rows (second layout))
          (storage (when (and (eq (display-renderer-kind d) :cpu)
                              (or (eq (display-renderer-request d) :cpu)
                                  (display-renderer-fallback-reason d)))
-                    (make-array (* new-width new-height)
-                                :element-type '(unsigned-byte 32)
-                                :initial-element (logior #xff000000 *default-background*))))
+                    (clear-framebuffer d new-width new-height)))
+         (old-size (list (display-width d) (display-height d)))
+         (old-layout (list (display-origin-x d) (display-origin-y d)
+                           (display-inset-x d) (display-inset-y d)))
          (grid (make-array (list rows columns) :initial-element nil))
          (damage (list (list 0 0 new-width new-height)))
          (event (make-resize-event :columns columns :rows rows :width width :height height)))
     (sb-sys:without-interrupts
-      (when (eq (display-renderer-kind d) :gpu)
-        ;; A checked failure leaves display metadata and caches untouched.
-        (gpu-call "RENDERER-RESIZE" (display-renderer-state d) new-width new-height
-                  (font-width (display-font d)) (font-height (display-font d))))
-      (setf (display-width d) new-width (display-height d) new-height
-            (display-columns d) columns (display-rows d) rows
+      (flet ((place (size layout)
+               (setf (values (display-width d) (display-height d)) (values-list size)
+                     (values (display-origin-x d) (display-origin-y d)
+                             (display-inset-x d) (display-inset-y d))
+                     (values-list layout))))
+        (place (list new-width new-height) (cddr layout))
+        (when (eq (display-renderer-kind d) :gpu)
+          ;; A checked failure leaves display metadata and caches untouched.
+          (let ((done-p nil))
+            (unwind-protect
+                 (progn
+                   (apply #'gpu-call "RENDERER-RESIZE" (display-renderer-state d)
+                          new-width new-height
+                          (font-width (display-font d)) (font-height (display-font d))
+                          (grid-area-arguments d))
+                   (clear-gpu-window d)
+                   (setf done-p t))
+              (unless done-p (place old-size old-layout))))))
+      (setf (display-columns d) columns (display-rows d) rows
             (display-framebuffer-storage d) storage
             (display-grid d) grid (display-damage d) damage (display-scrollbar d) nil
-            (display-margins d) (list *default-background* new-width new-height))
+            (display-margins d) (list (backdrop-color d *default-background*)
+                                      new-width new-height))
       (when (eq (display-renderer-kind d) :gpu)
         (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t)))
     event))
 
 (defun cell-x-scale (cell)
   (if (eq (cell-line-size cell) :single) 1 2))
+
+(defun cells-right-edge (d scale)
+  "Where the last cell of a line ends whose cells are SCALE times as wide. In a grid of one
+column a wider cell runs on, but not over the padding."
+  (min (- (display-width d) (display-inset-x d))
+       (+ (display-origin-x d)
+          (* (font-width (display-font d)) scale (max 1 (floor (display-columns d) scale))))))
 
 (defun cursor-at-p (d row col)
   (and (display-cursor-visible d)
@@ -46,19 +68,32 @@ A block cursor is the inversion of its cell instead."
 (defun bar-cursor-width (cell-width) (max 1 (floor (+ cell-width 2) 5)))
 (defun underline-cursor-height (cell-height) (max 1 (floor (+ cell-height 4) 8)))
 
+(defun backdrop-cell-p (d cell)
+  "Whether the background of CELL is that of the window: the default one, which on a
+reversed screen is the default foreground. An inverse cell has colours of its own."
+  (and (not (cell-inverse cell))
+       (if (display-reverse-screen d)
+           (or (null (cell-fg cell)) (cell-fg-default-p cell))
+           (or (null (cell-bg cell)) (cell-bg-default-p cell)))))
+
 (defun cell-colors (d row col cell &key (cursor-p t))
-  "Resolve inverse, screen reverse, faintness and block cursor inversion exactly once."
-  (let ((fg (or (cell-fg cell) *default-foreground*))
-        (bg (or (cell-bg cell) *default-background*)))
+  "Resolve inverse, screen reverse, faintness and block cursor inversion exactly once. The
+third value is the background as it is drawn, translucent where it is that of the window."
+  (let* ((fg (or (cell-fg cell) *default-foreground*))
+         (bg (or (cell-bg cell) *default-background*))
+         (block-cursor-p (and cursor-p (cursor-at-p d row col)
+                              (eq (display-cursor-shape d) :block))))
     (unless (eq (not (cell-inverse cell)) (not (display-reverse-screen d)))
       (rotatef fg bg))
     (when (cell-faint cell)
       (setf fg (blend-ink fg bg *faint-ink*)))
-    (when (and cursor-p (cursor-at-p d row col) (eq (display-cursor-shape d) :block))
+    (when block-cursor-p
       (if (display-cursor-color d)
           (setf fg bg bg (display-cursor-color d))
           (rotatef fg bg)))
-    (values fg bg)))
+    (values fg bg (if (and (not block-cursor-p) (backdrop-cell-p d cell))
+                      (backdrop-color d bg)
+                      bg))))
 
 (defun underline-row (cell-height) (- cell-height 2))
 (defun strike-row (cell-height) (floor (* 17 cell-height) 32))
@@ -106,9 +141,9 @@ left end of its line. The GPU cell shader draws the same dots."
         (let* ((offset (* 4 (+ x (* y (cell-image-width image)))))
                (alpha (aref pixels (+ offset 3))))
           (loop with result = 0
-                for shift in '(16 8 0) for source from offset
+                for shift in '(16 8 0 24) for source from offset
                 do (setf (ldb (byte 8 shift) result)
-                         (floor (+ (* (aref pixels source) alpha)
+                         (floor (+ (* (if (= shift 24) 0 (aref pixels source)) alpha)
                                    (* (ldb (byte 8 shift) color) (- 255 alpha))
                                    127)
                                 255))
@@ -121,7 +156,7 @@ left end of its line. The GPU cell shader draws the same dots."
     (0 background)
     (255 foreground)
     (t (loop with result = 0
-             for shift in '(16 8 0)
+             for shift in '(24 16 8 0)
              do (setf (ldb (byte 8 shift) result)
                       (floor (+ (* (ldb (byte 8 shift) foreground) ink)
                                 (* (ldb (byte 8 shift) background) (- 255 ink))
@@ -159,13 +194,14 @@ has one: a wide cell is drawn whole, from its first column."
   "Give the GPU renderer one record for each column CELL covers: a wide cell is two
 tiles of the atlas side by side."
   (assert-owner d)
-  (multiple-value-bind (foreground background) (cell-colors d row col cell)
+  (multiple-value-bind (foreground plain background) (cell-colors d row col cell)
+    (declare (ignore plain))
     (multiple-value-bind (glyph name) (cell-bitmap (display-font d) cell)
       (let* ((font (display-font d)) (cw (font-width font)) (ch (font-height font))
              (span (max 1 (cell-width cell))) (sx (cell-x-scale cell))
-             (x (* col cw sx)) (y (* row ch))
+             (x (+ (display-origin-x d) (* col cw sx))) (y (+ (display-origin-y d) (* row ch)))
              (columns (max 1 (floor (display-columns d) sx)))
-             (right (min (display-width d) (* cw sx columns)))
+             (right (cells-right-edge d sx))
              (image (cell-drawn-image cell))
              (cursor (line-cursor d row col))
              ;; A null ends no cluster, so it tells the halves of a wide cell from
@@ -204,10 +240,9 @@ tiles of the atlas side by side."
   (let* ((f (display-font d)) (cw (font-width f)) (ch (font-height f))
          (sx (cell-x-scale cell)) (size (cell-line-size cell))
          (double-height (member size '(:double-height-top :double-height-bottom)))
-         (x (* col cw sx)) (y (* row ch))
+         (x (+ (display-origin-x d) (* col cw sx))) (y (+ (display-origin-y d) (* row ch)))
          (span (max 1 (cell-width cell))) (glyph-width (* span cw))
-         (right (min (display-width d)
-                     (* cw sx (max 1 (floor (display-columns d) sx)))))
+         (right (cells-right-edge d sx))
          (image (cell-drawn-image cell))
          (above-text (and image (not (cell-image-below-text image))))
          (cursor (line-cursor d row col))
@@ -217,7 +252,8 @@ tiles of the atlas side by side."
          (underline (and shown (cell-underline-style cell)))
          (strike (and shown (cell-strike cell) (strike-row ch)))
          (overline (and shown (cell-overline cell))))
-    (multiple-value-bind (fg bg) (cell-colors d row col cell)
+    (multiple-value-bind (fg plain bg) (cell-colors d row col cell)
+      (declare (ignore plain))
       (let ((glyph (cell-bitmap f cell)) (rule-color (or (cell-underline-color cell) fg))
             (fb (display-framebuffer d)) (stride (display-width d)))
         (dotimes (dy ch)
@@ -240,8 +276,8 @@ tiles of the atlas side by side."
                                     bg))
                          (color (blend-ink (if rule rule-color fg) under ink)))
                     (setf (aref fb (+ x dx (* (+ y dy) stride)))
-                          (logior #xff000000
-                                  (if above-text (cell-image-over image gx gy color) color)))))))))))
+                          (color-pixel
+                           (if above-text (cell-image-over image gx gy color) color)))))))))))
     (when (< x right)
       (push (list x y (min (* glyph-width sx) (- right x)) ch)
             (display-damage d)))))
@@ -256,6 +292,8 @@ tiles of the atlas side by side."
        (eq (not (cell-rtl a)) (not (cell-rtl b)))
        (eql (cell-char a) (cell-char b)) (eql (cell-width a) (cell-width b))
        (eql (cell-fg a) (cell-fg b)) (eql (cell-bg a) (cell-bg b))
+       (eq (not (cell-fg-default-p a)) (not (cell-fg-default-p b)))
+       (eq (not (cell-bg-default-p a)) (not (cell-bg-default-p b)))
        (eql (cell-bold a) (cell-bold b)) (eql (cell-inverse a) (cell-inverse b))
        (eql (cell-underline-style a) (cell-underline-style b))
        (eql (cell-underline-color a) (cell-underline-color b))
@@ -319,26 +357,23 @@ that of the text. On either half of a wide cell it covers both."
   d)
 
 (defun paint-row-remainder (d row start cell)
-  "Extend the last logical cell's background, excluding cursor inversion.
+  "Extend the last logical cell's background up to the padding, excluding cursor inversion.
 Cell inverse and screen reverse apply; blink affects no background pixels."
   (assert-owner d)
   (let* ((cw (font-width (display-font d))) (ch (font-height (display-font d)))
-         (x (* start cw)) (y (* row ch)) (width (- (display-width d) x))
+         (x (+ (display-origin-x d) (* start cw))) (y (+ (display-origin-y d) (* row ch)))
+         (right (- (display-width d) (display-inset-x d))) (width (- right x))
          (height (min ch (- (display-height d) y)))
-         (color (logior #xff000000
-                        (if (not (eql (not (null (cell-inverse cell)))
-                                      (not (null (display-reverse-screen d)))))
-                            (or (cell-fg cell) *default-foreground*)
-                            (or (cell-bg cell) *default-background*)))))
+         (color (nth-value 2 (cell-colors d row start cell :cursor-p nil))))
     (if (eq (display-renderer-kind d) :gpu)
         (progn
           (gpu-call "RENDERER-WRITE-REMAINDER" (display-renderer-state d)
-                    x y width height (logand color #xffffff))
+                    x y width height color)
           (setf (display-renderer-pending-p d) t (display-readback-pending-p d) t))
         (dotimes (dy height)
-          (fill (display-framebuffer d) color
+          (fill (display-framebuffer d) (color-pixel color)
                 :start (+ x (* (+ y dy) (display-width d)))
-                :end (* (1+ (+ y dy)) (display-width d)))))
+                :end (+ right (* (+ y dy) (display-width d))))))
     (push (list x y width height) (display-damage d))))
 
 (defun draw-frame (d grid &key cursor-row cursor-col cursor-visible

@@ -132,8 +132,8 @@ text. A negative cursor is hidden, and one of some length is a part being conver
     (5 (finish-text-input state input (bytes-u32 payload 0)))))
 
 (defun place-text-input (state x y width height)
-  "The cursor is in this rectangle of framebuffer pixels. The surface begins at the grid,
-below a title bar drawn here, so only the density changes it."
+  "The cursor is in this rectangle of framebuffer pixels. The surface begins below a title
+bar drawn here, so only the density changes it."
   (let ((input (wayland-state-text-input state)) (density (wayland-state-density state)))
     (when (and input (text-input-id input))
       (let ((left (floor x density)) (top (floor y density)))

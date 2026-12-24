@@ -141,10 +141,12 @@
   "The wait lets the window find the keyboard, which the seat gets with this program."
   (uiop:run-program '("wtype" "-s" "200" "-k" "dead_acute" "-k" "e" "-k" "x")))
 
+(defparameter *padding* '(10 6) "That of the windows with a title bar, which are translucent as well.")
+
 (defun input-method-window (method scale renderer decorations)
   "Text by an input method in one window. The value is a list of pictures."
   (let ((pictures nil))
-    (call-with-host
+    (apply #'call-with-host
      (lambda (host)
        (labels ((label (name) (list :input-method scale renderer decorations name))
                 (esc (text) (format nil "~C~A" #\Esc text))
@@ -153,7 +155,9 @@
                   "The box of cells in pixels of the output."
                   (destructuring-bind (x y width height) (window-rectangle "float-target")
                     (declare (ignore width height))
-                    (let ((left (+ x (* 8 column))) (top (+ y (host-bar host) (* 16 row))))
+                    (let ((left (+ x (* 8 column) (if (eq decorations :client) (first *padding*) 0)))
+                              (top (+ y (host-bar host) (* 16 row)
+                                      (if (eq decorations :client) (second *padding*) 0))))
                       (mapcar (lambda (value) (round (* scale value)))
                               (list left top (+ left (* 8 columns)) (+ top (* 16 rows)))))))
                 (inside-p (box outer)
@@ -213,7 +217,8 @@
            (type-dead-key)
            (check-input (label :dead-key) "éx")
            (check (label :host-errors) nil (lispterm:host-errors host)))))
-     :renderer renderer :decorations decorations)
+     :renderer renderer :decorations decorations
+     (when (eq decorations :client) (list :padding *padding* :background-opacity 0.7)))
     pictures))
 
 (defun input-method-section ()

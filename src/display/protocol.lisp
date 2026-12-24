@@ -32,6 +32,13 @@
   ;; The scale of the output, and the framebuffer pixels drawn for a logical pixel.
   ;; UNSCALED-FONT is the font asked for when FONT is another made for that scale.
   (scale 1) (density 1) (unscaled-font nil)
+  ;; The padding asked for, in logical pixels, and whether the grid is centred. Then, in
+  ;; framebuffer pixels, where the grid begins and the padding there is room for.
+  (padding-x 0) (padding-y 0) (center-grid nil)
+  (origin-x 0) (origin-y 0) (inset-x 0) (inset-y 0)
+  ;; How opaque the default background is, in 255ths, and what X11 windows are told of
+  ;; the sizes that hold whole cells.
+  (alpha 255) (resize-increments t)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
   owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
@@ -63,6 +70,18 @@
   (declare (ignore backend display))
   nil)
 
+(defgeneric backend-opacity-p (backend display)
+  (:documentation "Whether the window can let through what is behind it: T, NIL, or
+:REOPENED when only another window in its place could."))
+(defmethod backend-opacity-p (backend display)
+  (declare (ignore backend display))
+  t)
+(defgeneric backend-chrome-changed (backend display)
+  (:documentation "Take note of a new padding or opacity."))
+(defmethod backend-chrome-changed (backend display)
+  (declare (ignore backend display))
+  nil)
+
 (defgeneric backend-font-changed (backend display)
   (:documentation "Take note of a new font and density. Return the width and height the
 framebuffer has with them, in the window as it is."))
@@ -70,13 +89,57 @@ framebuffer has with them, in the window as it is."))
   (declare (ignore backend))
   (values (display-width display) (display-height display)))
 
+(defun padding-pixels (d)
+  "The padding asked for, across and down, in framebuffer pixels."
+  (values (scale-length (display-padding-x d) (display-density d))
+          (scale-length (display-padding-y d) (display-density d))))
+
+(defun grid-layout (d width height)
+  "The columns and rows in WIDTH by HEIGHT framebuffer pixels, where the grid begins and
+how wide the padding is, across and down."
+  (multiple-value-bind (padding-x padding-y) (padding-pixels d)
+    (multiple-value-bind (columns x inset-x)
+        (axis-layout width (font-width (display-font d)) padding-x (display-center-grid d))
+      (multiple-value-bind (rows y inset-y)
+          (axis-layout height (font-height (display-font d)) padding-y (display-center-grid d))
+        (values columns rows x y inset-x inset-y)))))
+
+(defun window-size-for (d columns rows)
+  "The framebuffer pixels of a window with COLUMNS by ROWS cells and the padding."
+  (multiple-value-bind (padding-x padding-y) (padding-pixels d)
+    (values (+ (* columns (font-width (display-font d))) (* 2 padding-x))
+            (+ (* rows (font-height (display-font d))) (* 2 padding-y)))))
+
+(defun grid-area-arguments (d)
+  "What the GPU renderer is told of the part of the window that holds the cells, which
+without padding is all of it."
+  (let ((left (display-origin-x d)) (top (display-origin-y d)))
+    (unless (every #'zerop (list left top (display-inset-x d) (display-inset-y d)))
+      (list :left left :top top
+            :area-width (- (display-width d) left (display-inset-x d))
+            :area-height (- (display-height d) top (display-inset-y d))))))
+
+(defun backdrop-color (d color)
+  "COLOR as the default background, which lets through some of what is behind the window."
+  (blend-ink color +clear+ (display-alpha d)))
+
+(defun clear-framebuffer (d width height)
+  (make-array (* width height) :element-type '(unsigned-byte 32)
+                               :initial-element (color-pixel (backdrop-color d *default-background*))))
+
+(defun clear-gpu-window (d)
+  "Have a new GPU target begin with a translucent background. By itself it is opaque."
+  (unless (= 255 (display-alpha d))
+    (gpu-call "RENDERER-WRITE-REMAINDER" (display-renderer-state d) 0 0
+              (display-width d) (display-height d) (backdrop-color d *default-background*))))
+
 (defun assert-owner (display)
   (unless (eq (display-owner display) sb-thread:*current-thread*)
     (error 'display-error :detail "Display must be used on its owning thread"))
   (unless (= (display-process-id display) (sb-unix:unix-getpid))
     (error 'display-error :detail "Display resources cannot be inherited across fork")))
 
-(declaim (ftype (function (t t t) t) resize-display))
+(declaim (ftype (function (t t t) t) resize-display blend-ink))
 (declaim (ftype (function (display) display) close-display))
 
 (define-condition renderer-unavailable (display-error) ())
@@ -120,15 +183,17 @@ framebuffer has with them, in the window as it is."))
         (progn
           (setf (display-renderer-context display) (gpu-call "OPEN-CONTEXT"))
           (setf (display-renderer-state display)
-                (gpu-call "MAKE-RENDERER" :context (display-renderer-context display)
-                          :width (display-width display) :height (display-height display)
-                          :cell-width (font-width (display-font display))
-                          :cell-height (font-height (display-font display))
-                          :owner (lambda (renderer)
-                                   (setf (display-renderer-state display) renderer)))
+                (apply #'gpu-call "MAKE-RENDERER" :context (display-renderer-context display)
+                       :width (display-width display) :height (display-height display)
+                       :cell-width (font-width (display-font display))
+                       :cell-height (font-height (display-font display))
+                       :owner (lambda (renderer)
+                                (setf (display-renderer-state display) renderer))
+                       (grid-area-arguments display))
                 (display-renderer-kind display) :gpu
                 (display-renderer-pending-p display) t
-                (display-readback-pending-p display) t))
+                (display-readback-pending-p display) t)
+          (clear-gpu-window display))
       (error (condition)
         ;; Failed shader/program deletion retains construction objects and context.
         ;; Only an explicit owner close may retry it; do not initialize a CPU fallback.
@@ -157,9 +222,7 @@ framebuffer has with them, in the window as it is."))
             (setf (display-renderer-kind display) :cpu
                   (display-renderer-fallback-reason display) (princ-to-string condition)
                   (display-framebuffer-storage display)
-                  (make-array (* (display-width display) (display-height display))
-                              :element-type '(unsigned-byte 32)
-                              :initial-element (logior #xff000000 *default-background*)))
+                  (clear-framebuffer display (display-width display) (display-height display)))
             (error condition)))))
   display)
 
@@ -214,8 +277,10 @@ pixels for each logical pixel."
 (defun font-suits-window-p (display font &optional (density (display-density display)))
   "Whether the window of DISPLAY holds a grid of FONT no larger than a grid may be."
   (let ((change (/ density (display-density display))))
-    (and (<= (floor (* change (display-width display)) (font-width font)) 500)
-         (<= (floor (* change (display-height display)) (font-height font)) 300))))
+    (flet ((cells (length cell padding)
+             (axis-layout (floor (* change length)) cell (scale-length padding density) nil)))
+      (and (<= (cells (display-width display) (font-width font) (display-padding-x display)) 500)
+           (<= (cells (display-height display) (font-height font) (display-padding-y display)) 300)))))
 
 (defun close-display-fonts (font shown)
   (unless (eq font shown) (close-font shown))
@@ -268,11 +333,42 @@ the window would hold too many cells of it."
           (unless event (close-font font)))
         (when event (replace-font display font))))))
 
+(defun change-chrome (display &key padding center-grid opacity (resize-increments t))
+  "Surround and underlay the grid as OPEN-DISPLAY does with these arguments from now on, in
+the window as it is. Return the event of the new grid, or NIL when nothing changes.
+Whether the window can be translucent was settled when it opened; see BACKEND-OPACITY-P."
+  (assert-owner display)
+  (multiple-value-bind (padding-x padding-y) (parse-padding padding)
+    (let ((new (list padding-x padding-y (and center-grid t)
+                     (if (eq t (backend-opacity-p (display-backend display) display))
+                         (opacity-alpha opacity) 255)
+                     (and resize-increments t))))
+      (flet ((adopt (values)
+               (setf (values (display-padding-x display) (display-padding-y display)
+                             (display-center-grid display) (display-alpha display)
+                             (display-resize-increments display))
+                     (values-list values))))
+        (let ((old (list (display-padding-x display) (display-padding-y display)
+                         (display-center-grid display) (display-alpha display)
+                         (display-resize-increments display))))
+          (unless (equal old new)
+            (adopt new)
+            (let ((done-p nil))
+              (unwind-protect
+                   (progn
+                     (unless (font-suits-window-p display (display-font display))
+                       (error 'display-error :detail "The font is too small for the window"))
+                     (prog1 (resize-display display (display-width display) (display-height display))
+                       (backend-chrome-changed (display-backend display) display)
+                       (setf done-p t)))
+                (unless done-p (adopt old))))))))))
+
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term") (decorations :auto)
                           (columns 80) (rows 24) font-path font-size font-faces
                           fallback-fonts system-fallback emoji-font shown-font-size
                           font-features (ligatures :cursor)
+                          padding center-grid opacity (resize-increments t)
                           (renderer :auto) (input-method t))
   "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
 FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
@@ -283,7 +379,12 @@ and LIGATURES is :NEVER, :ALWAYS, or :CURSOR to join characters in the ligatures
 font except under the cursor.
 DECORATIONS says who draws the title bar on Wayland: the compositor or else the
 window (:AUTO), the window (:CLIENT) or nobody (:NONE). Without INPUT-METHOD the window
-takes text from the keyboard alone."
+takes text from the keyboard alone.
+PADDING is how many logical pixels the window has around the grid, or a list of how many
+beside it and how many above and below. What the window has beyond whole cells is right of
+and below the grid, or with CENTER-GRID on both sides. OPACITY, from 0.0 to 1.0, is that of
+the default background. With RESIZE-INCREMENTS an X11 window asks to be resized by whole
+cells."
   (unless (member decorations '(:auto :client :none))
     (error 'display-error :detail "Decorations must be :auto, :client, or :none"))
   (unless (member renderer '(:cpu :gpu :auto))
@@ -299,6 +400,9 @@ takes text from the keyboard alone."
             :window-class window-class :decorations decorations
             :input-method (and input-method t)
             :columns columns :rows rows :owner sb-thread:*current-thread*
+            :padding-x (parse-padding padding) :padding-y (nth-value 1 (parse-padding padding))
+            :center-grid (and center-grid t) :alpha (opacity-alpha opacity)
+            :resize-increments (and resize-increments t)
             :configuration (list :backend backend :display-name display-name
                                  :title title :columns columns :rows rows
                                  :window-class window-class :decorations decorations
@@ -307,6 +411,8 @@ takes text from the keyboard alone."
                                  :system-fallback system-fallback :emoji-font emoji-font
                                  :font-features font-features :ligatures ligatures
                                  :input-method (and input-method t)
+                                 :padding padding :center-grid center-grid :opacity opacity
+                                 :resize-increments resize-increments
                                  :shown-font-size shown-font-size :renderer renderer))))
     (handler-case
         (progn
@@ -315,9 +421,7 @@ takes text from the keyboard alone."
                                    system-fallback emoji-font shown-font-size
                                    :font-features font-features :ligatures ligatures))
           (record-loaded-font (display-font display) title)
-          (resize-display display
-                          (* columns (font-width (display-font display)))
-                          (* rows (font-height (display-font display))))
+          (multiple-value-call #'resize-display display (window-size-for display columns rows))
           (setf (display-compose display) (open-compose))
           ;; Retain cleanup responsibility even if opening is interrupted.
           (setf (display-cleanup-pending-p display) t)
@@ -439,7 +543,8 @@ SELECTION has none."
     (let* ((font (display-font display)) (height (font-height font))
            (width (* (font-width font) (cell-x-scale cell))))
       (backend-place-input-method (display-backend display) display
-                                  (* column width) (* row height)
+                                  (+ (display-origin-x display) (* column width))
+                                  (+ (display-origin-y display) (* row height))
                                   (* width (max 1 (cell-width cell))) height))))
 
 (defun reset-input-method (display)
@@ -545,7 +650,9 @@ SELECTION has none."
          (cw (font-width font)) (ch (font-height font))
          (r (make-geometry-request
              :id request-id :epoch (display-geometry-epoch display) :display-epoch (display-epoch display)
-             :columns columns :rows rows :width (* columns cw) :height (* rows ch)
+             :columns columns :rows rows
+             :width (window-size-for display columns rows)
+             :height (nth-value 1 (window-size-for display columns rows))
              :cell-width cw :cell-height ch
               :deadline (+ (geometry-now)
                           (ceiling (* (if (configure-authoritative-p display)

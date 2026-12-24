@@ -1,0 +1,5 @@
+(load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
+(asdf:load-system "lispterm/launcher")
+(dolist (name '("platform-tests" "mouse-input-tests" "chrome-tests"))
+  (load (merge-pathnames (format nil "~A.lisp" name) *load-truename*)))
+(lispterm.chrome.tests:run-tests)

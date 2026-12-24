@@ -351,6 +351,7 @@ not fit is cut off at the start of the pattern, and a narrow window has no statu
   "Give CELL two colours that stay what they are on a reversed screen."
   (setf (ltd:cell-fg cell) (car colors) (ltd:cell-bg cell) (cdr colors)
         (ltd:cell-inverse cell) reverse-p
+        (ltd:cell-fg-default-p cell) nil (ltd:cell-bg-default-p cell) nil
         (ltd:cell-faint cell) nil (ltd:cell-image cell) nil))
 
 (defun draw-search (view screen grid)

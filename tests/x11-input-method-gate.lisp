@@ -370,9 +370,10 @@
      (check :late-server-is-found t (ready-p))
      (check :over-the-spot '(#x404 "COMPOUND_TEXT") (list (server-style *server*) (server-encoding *server*)))
      (terminal-output (esc "[5;11H"))
-     (check :spot-follows '(80 80) (progn (pause .1) (server-spot *server*)))
+     (check :spot-follows-inside-the-padding '(90 86) (progn (pause .1) (server-spot *server*)))
      (type-keys "k" "a" "n" "space" "x")
-     (check-input :compound-text "かんx")))
+     (check-input :compound-text "かんx"))
+   :padding '(10 6))
   (stop-server))
 
 (defun turned-off ()
