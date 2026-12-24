@@ -183,6 +183,16 @@
       (expect (string= "LIVE" (row-string s 0 :end 4)))
       (expect (string= "GUARD" (row-string s 1 :end 5)))
       (feed s (esc "[5;1H~C" #\Linefeed))
+      (expect (= 1 (length (nerimux/terminal:screen-scrollback s))))))
+
+  (it "RIS clears the scrollback and lets new lines be saved"
+    (with-screen (s 10 5)
+      (feed s (esc "[1;1HOLD~C[5;1H~C" #\Escape #\Linefeed))
+      (expect (= 1 (length (nerimux/terminal:screen-scrollback s))))
+      (feed s (esc "c"))
+      (expect (null (nerimux/terminal:screen-scrollback s)))
+      (expect (null (nerimux/terminal:screen-scrollback-wrapped s)))
+      (feed s (esc "[1;1HAFTER~C[5;1H~C" #\Escape #\Linefeed))
       (expect (= 1 (length (nerimux/terminal:screen-scrollback s)))))))
 
 (describe "terminal-suite/private-scroll-sequences"
