@@ -2,6 +2,7 @@
 (defpackage #:lispterm.display.wayland
   (:nicknames #:common-term.display.wayland)
   (:use #:cl)
+  (:import-from #:lispterm.display #:ensure-xkb-library #:%xkb-context-new #:%xkb-context-unref)
   (:export #:wire-connect #:wire-close #:wire-send #:wire-poll #:wire-dispatch
            #:wayland-state #:wayland-state-configured-p))
 (in-package #:lispterm.display.wayland)
