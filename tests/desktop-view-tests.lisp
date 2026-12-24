@@ -422,7 +422,8 @@
 (defun shown-notifications ()
   (let* ((directory (uiop:ensure-directory-pathname
                      (uiop:run-program '("mktemp" "-d") :output '(:string :stripped t))))
-         (path (uiop:getenv "PATH")) (log (merge-pathnames "log" directory)))
+         (path (uiop:getenv "PATH")) (log (merge-pathnames "log" directory))
+         (record (uiop:getenv "COMTERM_CALLER_ENVIRONMENT")))
     (unwind-protect
          (flet ((log-lines () (and (probe-file log) (uiop:read-file-lines log)))
                 (live () (lispterm.engine:live-notifications (screen))))
@@ -435,6 +436,7 @@
                          "echo 41"
                          (format nil "while [ ! -e \"~A$last\" ]; do sleep .02; done" (namestring directory))
                          (format nil "cat \"~A$last\"" (namestring directory)))
+           (sb-posix:unsetenv "COMTERM_CALLER_ENVIRONMENT")
            (sb-posix:setenv "PATH" (format nil "~A:~A" (string-right-trim "/" (namestring directory)) path) 1)
            (with-session ()
              (signals (osc "9;$(false) `x`"))
@@ -468,6 +470,7 @@
                                              (and (null (live))
                                                   (null (lispterm::session-processes *session*))))))))
       (sb-posix:setenv "PATH" path 1)
+      (when record (sb-posix:setenv "COMTERM_CALLER_ENVIRONMENT" record 1))
       (uiop:delete-directory-tree directory :validate t))))
 
 (defun starting-programs ()
@@ -539,6 +542,8 @@
                (check (list :unset-for-a-program seed) nil
                       (find "PATH=" (lispterm::changed-environment (lispterm::caller-environment))
                             :test #'uiop:string-prefix-p))
+               (sb-posix:setenv "COMTERM_CALLER_ENVIRONMENT" "PATH=/nowhere" 1)
+               (check (list :looks-where-programs-are-started seed) nil (lispterm::find-program "sh"))
                (check (list :the-record-goes seed) '("COMTERM_CALLER_ENVIRONMENT")
                       (assoc "COMTERM_CALLER_ENVIRONMENT" changes :test #'string=))
                (check (list :unset-graphics seed) t

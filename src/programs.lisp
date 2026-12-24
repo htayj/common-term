@@ -28,13 +28,6 @@ are added at its end. :AUTO finds a suitable program.")
            (eq :auto (getf *default-window-options* name)) value))
   (setf (getf *window-options* name) value))
 
-(defun find-program (name)
-  "Whether the program NAME is on PATH."
-  (loop for directory in (uiop:split-string (or (uiop:getenv "PATH") "") :separator ":")
-        thereis (and (string/= directory "")
-                     (probe-file (sb-ext:parse-native-namestring
-                                  (format nil "~A/~A" directory name))))))
-
 (defun native-directory (path)
   "PATH as the pathname of an existing directory, or NIL. Nothing in PATH is special."
   (and (plusp (length path)) (char= #\/ (char path 0)) (not (find #\Nul path))
@@ -90,6 +83,14 @@ terminal alone and record what their caller had."
           (remove-if (lambda (entry)
                        (assoc (subseq entry 0 (position #\= entry)) changes :test #'string=))
                      (environment-entries))))
+
+(defun find-program (name)
+  "Whether the program NAME is on the PATH of the programs the terminal starts."
+  (loop with path = (variable-value "PATH" (changed-environment (caller-environment)))
+        for directory in (uiop:split-string (or path "") :separator ":")
+        thereis (and (string/= directory "")
+                     (probe-file (sb-ext:parse-native-namestring
+                                  (format nil "~A/~A" directory name))))))
 
 (defun start-program (argv &key directory output-p)
   "Start ARGV on its own, in DIRECTORY if that is given, and return its process. With
