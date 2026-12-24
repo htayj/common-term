@@ -136,6 +136,7 @@ user closed and a child that exited record neither."
   "Run ARGV in a window until it exits or the window goes away, then close the
 host and reap the child. Return the exit code: 1 after reporting display or
 close errors on *ERROR-OUTPUT*, otherwise 0."
+  (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
   (let* ((host (apply #'open :argv argv options))
          (pty (session-pty (host-session host)))
          (close-error nil))
