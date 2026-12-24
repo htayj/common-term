@@ -90,15 +90,20 @@ something to read. Return :PTY, the descriptor, or NIL when the time passed."
         (others))))
 (defparameter *read-size* 65536
   "The most octets one PTY-READ returns. A caller that wants fewer binds it.")
+(defparameter *full-read* 4095
+  "A read of fewer octets than this, the most the kernel gives of a terminal at once, is
+taken to have emptied the descriptor.")
 (defun %read-available (fd buffer size)
   "Read what FD, which does not block, has now into BUFFER, up to SIZE octets, in as many
 reads as that takes. Return the count, or what the first read returned when it gave
 nothing."
   (let ((total (%read fd buffer size)))
-    (when (plusp total)
-      (loop while (< total size)
-            do (let ((n (%read fd (cffi:inc-pointer buffer total) (- size total))))
-                 (if (plusp n) (incf total n) (return)))))
+    ;; A short read has emptied the descriptor: what the program writes meanwhile is for
+    ;; the next call, after what there is has been used.
+    (loop with last = total
+          while (and (>= last *full-read*) (< total size))
+          do (setf last (%read fd (cffi:inc-pointer buffer total) (- size total)))
+             (when (plusp last) (incf total last)))
     total))
 (defun pty-read (pty &key (timeout 0.1))
   "The octets PTY has within TIMEOUT seconds, at most *READ-SIZE* of them, :EOF, or NIL
