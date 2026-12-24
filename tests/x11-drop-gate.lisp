@@ -1,9 +1,6 @@
 ;;;; Drops, pings and window properties on a private Xvfb. A second client is the
 ;;;; source of the drags (XDND) and stands in for the window manager; what the
 ;;;; application reads from its terminal is what is checked.
-(unless (find-package '#:lispterm)
-  (load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
-  (asdf:load-system "lispterm"))
 (defpackage #:lispterm.x11-drop.gate
   (:use #:cl) (:export #:run) (:local-nicknames (#:x11 #:lispterm.display.x11)))
 (in-package #:lispterm.x11-drop.gate)

@@ -2,9 +2,6 @@
 ;;;; Sway. A virtual pointer drives them and a second client is the source of the drags.
 ;;;; Every picture is taken by grim from the compositor. Arguments choose sections of
 ;;;; scale, frame, drop; without any all run.
-(unless (find-package '#:lispterm)
-  (load (merge-pathnames "../scripts/bootstrap.lisp" *load-truename*))
-  (asdf:load-system "lispterm"))
 (defpackage #:lispterm.wayland-platform.gate
   (:use #:cl) (:export #:run) (:local-nicknames (#:wl #:lispterm.display.wayland)))
 (in-package #:lispterm.wayland-platform.gate)
