@@ -40,7 +40,7 @@
              :hyperlink (screen-current-hyperlink screen)
              :width width
              :marks (logior +mark-occupied+ (screen-cur-protection screen)
-                            (take-zone-marks screen))))
+                            (screen-bidi-marks screen) (take-zone-marks screen))))
 
 (defun %blank-half (screen x y)
   "Blank the half of a wide character at X,Y, keeping its background."

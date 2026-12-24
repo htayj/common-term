@@ -670,6 +670,78 @@ and outline fonts, with and without bold and italic faces, with wide glyphs."
                  (lispterm.gpu:renderer-close renderer))))
     (format t "RENDITION-CORPUS ~D hardware frames, 540 of them generated~%" frames)))
 
+(defparameter *bidi-alphabets*
+  (list "abcxyz" "abcxyz"
+        (coerce (loop for code from #x5D0 to #x5EA collect (code-char code)) 'string)
+        (coerce (loop for code from #x627 to #x64A collect (code-char code)) 'string)
+        "0123456789" "   " ".,:-+/" "()[]{}<>" (coerce '(#\U+6F22 #\U+5B57) 'string)))
+
+(defun bidi-output (state columns)
+  "Paragraphs of both directions, some wrapping, with colours, wide characters,
+combining marks and changes of the paragraph direction and the bidirectional mode."
+  (flet ((pick (sequence) (elt sequence (random (length sequence) state))))
+    (with-output-to-string (out)
+      (dotimes (paragraph 4)
+        (write-string (pick (list "" "" (format nil "~c[2 k" #\Esc) (format nil "~c[ k" #\Esc)
+                                  (format nil "~c[?2501h" #\Esc) (format nil "~c[?2501l" #\Esc)
+                                  (format nil "~c[8l" #\Esc) (format nil "~c[8h" #\Esc)))
+                      out)
+        (loop with alphabet = (pick *bidi-alphabets*)
+              repeat (random (floor (* 3 columns) 2) state)
+              do (when (zerop (random 4 state)) (setf alphabet (pick *bidi-alphabets*)))
+                 (when (zerop (random 6 state))
+                   (format out "~c[~Dm" #\Esc (pick '(0 1 3 4 7 31 42 9 53))))
+                 (write-char (pick alphabet) out)
+                 (when (zerop (random 12 state)) (write-char (pick '(#\U+0301 #\U+05B4)) out)))
+        (unless (= paragraph 3) (format out "~c~c" #\Return #\Newline))))))
+
+(defun check-bidi (context)
+  "Generated screens of mixed direction, drawn in visual order with the cursor on
+its character, have the CPU's exact pixels in bitmap and outline fonts."
+  (let ((frames 0) (reordered 0))
+    (loop for (name font) in (list (list "terminus" (lispterm.display::load-font nil 16))
+                                   (list "unscii-wide"
+                                         (lispterm.display::load-font
+                                          (test-font-file "opentype/unscii-16-full.otf") 16))
+                                   (list "dejavu-16" (outline-test-font 16))
+                                   (list "dejavu-21+bitmap-fallback"
+                                         (lispterm.display::load-font
+                                          (test-font-file "truetype/DejaVuSansMono.ttf") 21 :fallbacks
+                                          (list (test-font-file "misc/unscii-16-full.pcf.gz")))))
+          for index from 0
+          do (let* ((cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
+                    (columns 14) (rows 5) (width (+ 3 (* cw columns))) (height (* ch rows))
+                    (cpu (parity-display width height font))
+                    (renderer (lispterm.gpu:make-renderer :context context :width width :height height
+                                                          :cell-width cw :cell-height ch)))
+               (unwind-protect
+                    (let ((gpu (parity-gpu-display cpu renderer)))
+                      (dotimes (iteration 80)
+                        (let* ((seed (+ iteration (* 1000 index)))
+                               (state (sb-ext:seed-random-state seed))
+                               (session (lispterm::make-session nil rows columns))
+                               (screen (lispterm::session-screen session)))
+                          (lispterm.engine:feed screen (babel:string-to-octets
+                                                        (bidi-output state columns)
+                                                        :encoding :utf-8))
+                          (when (lispterm.engine:line-orders screen (lispterm.engine:top-line screen)
+                                                             rows)
+                            (incf reordered))
+                          (let ((grid (lispterm::view-grid session))
+                                (cursor (lispterm::view-cursor-state session)))
+                            (dolist (display (list cpu gpu))
+                              (lispterm.display:draw-frame
+                               display grid :cursor-row (first cursor) :cursor-col (second cursor)
+                               :cursor-visible t :cursor-shape (elt '(:block :underline :bar)
+                                                                    (mod iteration 3))))
+                            (incf frames)
+                            (assert-parity cpu renderer
+                                           (format nil "BIDI ~A generated seed ~D" name seed))))))
+                 (lispterm.gpu:renderer-close renderer))))
+    ;; The corpus must exercise the reordering, not only lines shown as sent.
+    (assert (> reordered (floor frames 2)))
+    (format t "BIDI-CORPUS ~D hardware frames, ~D of them with reordered rows~%" frames reordered)))
+
 (defun check-font-changes (context)
   "A window whose font grows, shrinks and is replaced is drawn alike by both, in sizes
 that change its cells and in fonts that do not."
@@ -997,6 +1069,7 @@ rendition and with a picture above and below it."
            (check-cursor-color-scenes context)
            (check-renditions context)
            (check-scrollbar context)
+           (check-bidi context)
            (check-font-changes context)
            (check-emoji context)
            (check-shaping context)

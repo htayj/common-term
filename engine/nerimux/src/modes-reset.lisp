@@ -16,7 +16,9 @@
         (screen-app-cursor-keys screen) nil
         (screen-app-keypad screen) nil
         (screen-pending-wrap screen) nil
-        (screen-synchronized-output screen) nil)
+        (screen-synchronized-output screen) nil
+        (screen-bidi-marks screen) 0
+        (screen-arrow-key-swap screen) t)
   (reset-charsets screen)
   (reset-checksum-extension screen))
 

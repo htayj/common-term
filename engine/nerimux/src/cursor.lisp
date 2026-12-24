@@ -74,7 +74,8 @@
 (defun cursor-lf (screen)
   "Line feed: move cursor down, scrolling the scroll region if at the bottom."
   (%cancel-wrap screen)
-  (cursor-down/scroll screen))
+  (cursor-down/scroll screen)
+  (enter-bidi-paragraph screen))
 
 (defun cursor-nl (screen)
   "Process a C0 line-feed control (LF / VT / FF): a line feed, plus a carriage
