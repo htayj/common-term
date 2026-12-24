@@ -74,25 +74,35 @@
             do (repair-row screen row)))
     (setf (screen-dirty-p screen) t)))
 
+(defun shift-wrapped-lines (screen top bottom count)
+  "Make the wrap flags follow what %SCROLL-ROWS moved.  Rows moved in part, between
+   side margins, no longer continue one another."
+  (if (full-width-margins-p screen)
+      (%shift-line-wrapped screen top bottom count)
+      (loop for row from top to bottom do (%clear-line-wrapped screen row)))
+  (%end-line-above screen top))
+
 (defconstant +max-scrollback-lines+
-  10000
-  "Scrollback cap, in rows.")
+  (nerimux/terminal/profile:profile-setting-default :scrollback-lines)
+  "Scrollback cap, in rows, unless the profile sets another.")
 
 (defun trim-scroll-history (screen)
-  "Cap the scrollback buffer of SCREEN to +MAX-SCROLLBACK-LINES+.
+  "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
-  (let* ((cap +max-scrollback-lines+)
+  (let* ((cap (screen-setting screen :scrollback-lines))
          (len (length (screen-scrollback screen))))
-    (when (> len cap)
-      (dolist (rows (list (screen-scrollback screen)
-                          (screen-scrollback-wrapped screen)
-                          (screen-scrollback-sizes screen)))
-        (let ((tail (nthcdr (1- cap) rows)))
-          (when tail (setf (cdr tail) nil))))
-      (incf (screen-history-trimmed screen) (- len cap))
-      (setf (screen-prompt-marks screen)
-            (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
-                       (screen-prompt-marks screen))))))
+    (cond ((<= len cap))
+          ((zerop cap) (clear-scrollback screen))
+          (t
+           (dolist (rows (list (screen-scrollback screen)
+                               (screen-scrollback-wrapped screen)
+                               (screen-scrollback-sizes screen)))
+             (let ((tail (nthcdr (1- cap) rows)))
+               (when tail (setf (cdr tail) nil))))
+           (incf (screen-history-trimmed screen) (- len cap))
+           (setf (screen-prompt-marks screen)
+                 (delete-if (lambda (m) (< m (screen-history-trimmed screen)))
+                            (screen-prompt-marks screen)))))))
 
 (defun %push-row-to-scrollback (screen row)
   "Copy ROW of SCREEN into a new vector and prepend it to the scrollback list.
@@ -133,6 +143,8 @@
       (%push-row-to-scrollback screen top))
     (%scroll-rows screen top bottom 1)
     (%shift-line-wrapped-up screen top bottom)
+    (when (and (full-width-margins-p screen) (or (plusp top) (screen-alt-cells screen)))
+      (%end-line-above screen top))
     (clamp-row-cursor screen)))
 
 (defun clear-scrollback (screen)
@@ -183,7 +195,7 @@
   (let ((top    (screen-scroll-top    screen))
         (bottom (screen-scroll-bottom screen)))
     (%scroll-rows screen top bottom -1)
-    (%clear-all-line-wrapped screen)
+    (shift-wrapped-lines screen top bottom -1)
     (clamp-row-cursor screen)))
 
 (defun decstbm (screen top bottom)
@@ -196,3 +208,16 @@
       (setf (screen-scroll-top screen) clamped-top
             (screen-scroll-bottom screen) clamped-bottom)
       (home-cursor screen))))
+
+(defun change-profile (screen profile)
+  "Put PROFILE in force on SCREEN while it runs.  What the application has chosen
+   since the last reset stays, and so do the terminal SCREEN claims to be and its
+   highest level, which the application has already asked about."
+  (let* ((old (screen-profile screen))
+         (new (make-profile profile :terminal-id (profile-setting old :terminal-id)
+                                    :operating-level (profile-setting old :operating-level))))
+    (setf (screen-profile screen) new)
+    (when (= (screen-cursor-shape screen) (default-cursor-style old))
+      (setf (screen-cursor-shape screen) (default-cursor-style new)))
+    (trim-scroll-history screen)
+    (setf (screen-dirty-p screen) t)))

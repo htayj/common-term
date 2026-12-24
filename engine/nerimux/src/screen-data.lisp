@@ -33,6 +33,9 @@
   (alt-cells nil)
   (alt-cursor-x 0 :type fixnum)
   (alt-cursor-y 0 :type fixnum)
+  ;; LINE-SIZES and WRAPPED-ROWS of the primary screen while the other is in view.
+  (alt-line-sizes (make-hash-table) :type hash-table)
+  (alt-wrapped-rows nil :type (or null hash-table))
   (saved-cursor nil :type list)
   (copy-mode-p  nil  :type boolean)
   (copy-hide-position nil :type boolean)
@@ -40,6 +43,9 @@
   (scrollback   nil  :type list)
   (scrollback-wrapped nil :type list)
   (scrollback-sizes nil :type list)
+  ;; Lines of the primary screen that a resize left no room for below the cursor,
+  ;; kept until the application writes.
+  (rows-below nil :type list)
   (prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
@@ -139,11 +145,14 @@
   (copy-search-total 0 :type fixnum)
   (copy-line-selection-p nil :type boolean)
   (copy-rect-select-p nil :type boolean)
-  (base-foreground +osc-default-fg+ :type (unsigned-byte 24) :read-only t)
-  (base-background +osc-default-bg+ :type (unsigned-byte 24) :read-only t)
-  (base-palette nil :type (or null simple-vector) :read-only t)
+  (base-foreground +osc-default-fg+ :type (unsigned-byte 24))
+  (base-background +osc-default-bg+ :type (unsigned-byte 24))
+  (base-palette nil :type (or null simple-vector))
+  ;; NIL draws the cursor in the colours of the text it is on.
+  (base-cursor-color nil :type (or null (unsigned-byte 24)))
   (osc-default-fg +osc-default-fg+ :type (unsigned-byte 24))
   (osc-default-bg +osc-default-bg+ :type (unsigned-byte 24))
+  (osc-cursor-color nil :type (or null (unsigned-byte 24)))
   (current-hyperlink nil :type (or null string))
   (palette-overrides nil :type (or null simple-vector))
   (wrapped-rows nil :type (or null hash-table))

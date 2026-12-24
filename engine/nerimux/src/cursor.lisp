@@ -33,8 +33,7 @@
    Cancels a pending wrap (explicit positioning discards the last-column flag)."
   (%cancel-wrap screen)
   (setf (screen-cursor-y screen) (clamp y 0 (1- (screen-height screen)))
-        (screen-cursor-x screen) (clamp x 0 (1- (row-columns screen))))
-  (%clear-line-wrapped screen (screen-cursor-y screen)))
+        (screen-cursor-x screen) (clamp x 0 (1- (row-columns screen)))))
 
 (define-cursor-movements
  (cursor-up "Move up N rows, stopping at the top margin unless already above it."
@@ -240,8 +239,7 @@
   "Carriage return: move the cursor to the left margin, or to column 0 from left
    of it."
   (%cancel-wrap screen)
-  (setf (screen-cursor-x screen) (%carriage-return-column screen))
-  (%clear-line-wrapped screen (screen-cursor-y screen)))
+  (setf (screen-cursor-x screen) (%carriage-return-column screen)))
 
 (defun forward-index (screen)
   "DECFI, ESC 9: move the cursor right one column.  At the right margin the

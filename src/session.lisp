@@ -37,6 +37,11 @@
   (view (make-view)) last-appearance
   ;; What the window still has to do to its font, the latest first: :UP, :DOWN, :RESET.
   font-changes
+  ;; A plist of *COLOR-OPTIONS*, of which the screen has all but the selection's.
+  colors
+  ;; Whether the cursor is lit and its colour, as last drawn, and since when a
+  ;; blinking cursor has been where it is.
+  last-cursor-look (cursor-still-since 0)
   ;; The window owner alone enqueues/drains. Observers use INPUT-LOCK.
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
@@ -53,6 +58,25 @@
        (session-screen session)
        (lambda (screen) (session-begin-hold session screen)))
       session)))
+
+(defun session-set-colors (session colors)
+  "Use COLORS, a plist of *COLOR-OPTIONS*. Call under SESSION-LOCK."
+  (setf (session-colors session) colors)
+  (lispterm.engine:set-colors (session-screen session)
+                              :foreground (getf colors :foreground)
+                              :background (getf colors :background)
+                              :cursor-color (getf colors :cursor-color)
+                              :palette (getf colors :palette)))
+
+(defun session-change-profile (session profile)
+  "Put PROFILE in force while the session runs. Call under SESSION-LOCK."
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (lispterm.engine:change-profile screen profile)
+    (let ((selection (view-selection view)))
+      (when (and selection (selection-start selection)
+                 (not (line-kept-p screen (selection-start selection))))
+        (setf (view-selection view) nil)))
+    (when (zerop (view-offset view screen)) (setf (view-top view) nil))))
 
 (defun session-blink-receipt (session)
   "Blink state of the latest completed frame; call with SESSION-LOCK held."
@@ -148,11 +172,18 @@ A zero write ends this attempt immediately; a positive partial write may retry."
   (let ((screen (session-screen session)))
     (and (= rows (lispterm.engine:rows screen)) (= columns (lispterm.engine:columns screen)))))
 
+(defun session-resize-screen (session rows columns)
+  "Resize the engine's grid. A paused feed waits for a size the application chose."
+  (let* ((screen (session-screen session))
+         (move (lispterm.engine:resize screen rows columns
+                                       :window-p (not (session-geometry-paused-p session)))))
+    (when move (move-view (session-view session) screen move))))
+
 (defun session-restore-x11-grid (session)
   "Adopt the last grid published by a successful configure. Call under SESSION-LOCK."
   (let ((grid (session-x11-grid session)))
     (when (and grid (not (session-screen-size-p session (car grid) (cdr grid))))
-      (lispterm.engine:resize (session-screen session) (car grid) (cdr grid))
+      (session-resize-screen session (car grid) (cdr grid))
       (setf (session-force-frame session) t))))
 (defun winsize-pixels (cells cell-pixels)
   ;; Zero means unknown, including an axis not representable by struct winsize.
@@ -260,7 +291,7 @@ window size already updated."
            (session-restore-x11-grid session))
           ((not (session-x11-grid session))
            (session-update-winsize session rows columns)
-           (lispterm.engine:resize (session-screen session) rows columns)))
+           (session-resize-screen session rows columns)))
     (session-report-size session)
     (setf (session-force-frame session) t)))
 

@@ -77,6 +77,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      t session-change-font-size :down)
     (:font-size-reset "Draw the text in the size the window opened with."
      nil session-change-font-size :reset)
+    (:reload-configuration "Read custom.lisp and init.lisp again."
+     nil session-request-reload)
     (:scroll-line-up "Scroll back by a line."
      t session-scroll :line 1)
     (:scroll-line-down "Scroll forward by a line."
@@ -109,7 +111,8 @@ character, by the one it has in the first layout, and by the one Shift gives it.
                "C-S-Space" :selection-mode
                "C-S-+" :font-size-up "C-S-=" :font-size-up "C-S-Kp-Add" :font-size-up
                "C-S--" :font-size-down "C-S-Kp-Minus" :font-size-down
-               "C-S-Backspace" :font-size-reset))
+               "C-S-Backspace" :font-size-reset
+               "C-S-F5" :reload-configuration))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as

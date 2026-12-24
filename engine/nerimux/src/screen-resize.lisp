@@ -12,7 +12,8 @@
 (defun screen-resize (screen new-width new-height)
   "Resize SCREEN to NEW-WIDTH x NEW-HEIGHT in place, preserving the
    overlapping top-left rectangle of content.  Resets the scroll region to
-   the full new height and clamps the cursor into bounds.
+   the full new height and clamps the cursor into bounds.  This is what a page
+   size chosen by the application does; for the window see RESIZE-SCREEN-WINDOW.
 
    Saved alternate cells use the same stride and are resized with the active grid.
 
@@ -41,11 +42,12 @@
                              (min old-width new-width) (min old-height new-height))
     ;; Keep the physical overlap, including hidden cells on doubled rows.
     ;; Row designations outside the new height have no surviving content.
-    (maphash (lambda (row size)
-               (declare (ignore size))
-               (when (>= row new-height)
-                 (remhash row (screen-line-sizes screen))))
-             (screen-line-sizes screen))
+    (dolist (sizes (list (screen-line-sizes screen) (screen-alt-line-sizes screen)))
+      (maphash (lambda (row size)
+                 (declare (ignore size))
+                 (when (>= row new-height)
+                   (remhash row sizes)))
+               sizes))
     (reset-left-right-margins screen)
     (setf (screen-scroll-top    screen) 0
           (screen-scroll-bottom screen) (1- new-height)
@@ -57,6 +59,8 @@
           (screen-pending-wrap screen) nil
           (screen-dirty-p       screen) t)
     (%clear-all-line-wrapped screen)
+    (setf (screen-alt-wrapped-rows screen) nil
+          (screen-rows-below screen) nil)
     screen))
 
 (defun %screen-size-parameters (screen)

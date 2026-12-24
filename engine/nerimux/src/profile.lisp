@@ -60,6 +60,8 @@
    #:profile-disallowed-window-ops
    #:profile-decscusr-default-report
    #:profile-cursor-blink
+   #:profile-cursor-shape
+   #:profile-cursor-blink-interval
    #:profile-decrqss-valid-flag
    #:profile-advertise-color
    #:profile-soft-reset-autowrap
@@ -87,7 +89,9 @@
    #:profile-scrollback-keys
    #:profile-scroll-on-key
    #:profile-default-keys
-   #:profile-scroll-on-output))
+   #:profile-scroll-on-output
+   #:profile-reflow-on-resize
+   #:profile-scrollback-lines))
 
 (in-package #:nerimux/terminal/profile)
 
@@ -262,10 +266,17 @@
    "XTWINOPS numbers refused while ALLOW-WINDOW-OPS is true (xterm
     disallowedWindowOps).  20 and 21 are the icon-label and title reports.")
   (decscusr-default-report (:integer 0 1) 1
-   "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 as DEC
-    documents (0 selects style 1), or 0 as sent.")
+   "What DECRQSS reports for the cursor style after DECSCUSR 0: 1 for the style
+    it stands for, which DEC documents as style 1, or 0 for the 0 that was sent.")
+  (cursor-shape (:member :block :underline :bar) :block
+   "The shape of the default cursor style: the one at start, after a hard reset
+    and after DECSCUSR 0.")
   (cursor-blink :boolean t
-   "Whether the default cursor style blinks.")
+   "Whether the default cursor style is a blinking one.  Nothing blinks while
+    CURSOR-BLINK-INTERVAL is 0.")
+  (cursor-blink-interval (:integer 0 60000) 0
+   "How many milliseconds a cursor of a blinking style stays on, and then off.  0
+    draws every style steady.")
   (decrqss-valid-flag (:integer 0 1) 1
    "The digit a DECRQSS reply carries for a valid request; the other digit marks
     an invalid one.  DEC terminals and current xterm send 1, the VT510 manual
@@ -350,7 +361,14 @@
     (xterm scrollKey, which xterm itself leaves off).")
   (scroll-on-output :boolean t
    "Whether output returns a scrolled window to the bottom (xterm scrollTtyOutput).
-    False keeps the lines in view where they are."))
+    False keeps the lines in view where they are.")
+  (reflow-on-resize :boolean t
+   "Whether a new window size wraps the lines of the screen and the scrollback again,
+    as in kitty, foot and alacritty.  False cuts the lines or leaves them short, as
+    xterm does and DEC terminals do.  A page size the application asks for always does.")
+  (scrollback-lines (:integer 0 100000) 10000
+   "How many lines that scrolled off the top are kept (xterm saveLines).  0 keeps
+    none."))
 
 (defvar *terminal-profiles* '()
   "Named profiles as (KEYWORD DOCUMENTATION . OVERRIDE-PLIST), in definition order.")
@@ -483,7 +501,7 @@
   :british-set-needs-national-mode t
   :legacy-text-chords :xterm :kitty-graphics nil
   :sixel-graphics nil :inline-images nil
-  :scroll-on-key nil)
+  :scroll-on-key nil :reflow-on-resize nil)
 (define-terminal-profile :kitty
   "kitty keyboard protocol and grapheme-cluster widths"
   :keyboard-encoding :kitty :width-policy :grapheme :scrollback-keys nil)
@@ -491,25 +509,25 @@
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -517,7 +535,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -525,7 +543,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -533,7 +551,7 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil)
+  :sixel-graphics nil :inline-images nil :reflow-on-resize nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

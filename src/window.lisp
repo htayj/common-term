@@ -2,7 +2,7 @@
 (in-package #:lispterm)
 
 (defstruct (host (:constructor %make-host))
-  id session configuration thread display effective-backend
+  id session configuration settings thread display effective-backend
   geometry-sent-generation
   (lock (sb-thread:make-mutex :name "lispterm host"))
   (control-lock (sb-thread:make-mutex :name "lispterm lifecycle"))
@@ -374,6 +374,7 @@ Other commands are rejected; the PTY session and renderer are never touched."
   (when (host-stop-p host) (return-from owner-iteration nil))
   (run-host-commands host)
   (when (host-stop-p host) (return-from owner-iteration nil))
+  (follow-configuration host)
   (let ((session (host-session host)) (output-p nil) (input-status :empty))
     (labels ((display-failure (condition)
                (host-record-error host :display condition)

@@ -35,6 +35,7 @@
    #:scroll-down-one
    #:scroll-screen-to-history
    #:trim-scroll-history
+   #:change-profile
    #:clear-scrollback
    #:trim-below-cursor
    #:+max-scrollback-lines+
@@ -146,6 +147,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:set-cursor-shape
    #:set-bell-pending
    #:set-ansi-mode
@@ -165,6 +167,7 @@
    #:pop-title-stack
    #:reset-osc-default-fg
    #:reset-osc-default-bg
+   #:reset-osc-cursor-color
    #:set-screen-cwd))
 
 (defpackage #:nerimux/terminal/sgr
@@ -323,6 +326,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:screen-copy-mode-p
    #:screen-copy-hide-position
    #:screen-copy-offset

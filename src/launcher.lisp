@@ -9,7 +9,8 @@ and under :SETTINGS a plist of terminal profile settings.")
                   &key font font-size bold-font italic-font bold-italic-font
                     fallback-fonts system-fallback
                     rows columns backend renderer title window-class
-                    profile settings keys term)
+                    profile settings keys term theme foreground background cursor-color
+                    selection-foreground selection-background palette)
   "Set what a window opens with unless the command line says otherwise. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FONT,
 ITALIC-FONT and BOLD-ITALIC-FONT are those faces, which a family has by itself.
@@ -18,16 +19,24 @@ SYSTEM-FALLBACK those fontconfig knows come after them. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
-as \"common-term\". Later calls add to earlier ones."
+as \"common-term\". THEME names a theme, and FOREGROUND, BACKGROUND, CURSOR-COLOR,
+SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of up
+to 256, that replace the theme's. Later calls add to earlier ones, but one with a
+THEME forgets the colours of those."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   fallback-fonts system-fallback rows columns backend renderer title window-class profile term))
+                   fallback-fonts system-fallback rows columns backend renderer title window-class profile term
+                   theme foreground background cursor-color selection-foreground
+                   selection-background palette))
+  (when (member :theme options)
+    (dolist (name *color-options*) (remf *configuration* name)))
   (loop for (name value) on options by #'cddr
         do (case name
              (:settings
               (loop for (setting setting-value) on settings by #'cddr
                     do (setf (getf (getf *configuration* :settings) setting) setting-value)))
              (:keys (loop for (chord action) on keys by #'cddr do (bind-key chord action)))
-             (t (setf (getf *configuration* name) value))))
+             (t (setf (getf *configuration* name)
+                      (if (member name *color-options*) (parse-color-option name value) value)))))
   *configuration*)
 
 (defun configuration-directory ()
@@ -39,21 +48,27 @@ as \"common-term\". Later calls add to earlier ones."
            (and base (merge-pathnames "common-term/" (uiop:ensure-directory-pathname base))))
          (merge-pathnames ".config/common-term/" (user-homedir-pathname))))))
 
+(defun configuration-file (name)
+  (merge-pathnames (make-pathname :name name :type "lisp") (configuration-directory)))
+
 (defun load-configuration ()
   "Load custom.lisp, which holds settings saved by programs, and then init.lisp,
 which the user writes and so has the last word, from the configuration
-directory. An error in a file is reported and the rest of that file skipped."
-  (setf *configuration* '() *key-bindings* '())
+directory. An error in a file is reported and the rest of that file skipped. Return
+whether there was none."
+  (setf *configuration* '() *key-bindings* '() *user-themes* '())
   (unless (find-package '#:common-term-user)
     (make-package '#:common-term-user :use '(#:cl)))
-  (dolist (name '("custom" "init"))
-    (let ((file (merge-pathnames (make-pathname :name name :type "lisp")
-                                 (configuration-directory))))
-      (when (probe-file file)
-        (handler-case (let ((*package* (find-package '#:common-term-user)))
-                        (load file))
-          (error (condition)
-            (format *error-output* "common-term: error in ~A: ~A~%" file condition)))))))
+  (loop with sound-p = t
+        for name in '("custom" "init")
+        for file = (configuration-file name)
+        when (probe-file file)
+          do (handler-case (let ((*package* (find-package '#:common-term-user)))
+                             (load file))
+               (error (condition)
+                 (setf sound-p nil)
+                 (format *error-output* "common-term: error in ~A: ~A~%" file condition)))
+        finally (return sound-p)))
 
 (defun configured-profile-p (profile-name profile-overrides)
   (or profile-name profile-overrides
@@ -65,8 +80,10 @@ directory. An error in a file is reported and the rest of that file skipped."
         (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '())
         (fallback-fonts '()))
     (loop for (name value) on *configuration* by #'cddr
-          unless (member name '(:profile :settings :term))
+          unless (member name (list* :profile :settings :term :theme *color-options*))
             do (setf (getf options name) value))
+    (let ((colors (configured-colors *configuration*)))
+      (when colors (setf (getf options :colors) colors)))
     (labels ((value (name)
                (or (pop arguments) (error "Missing value after ~A" name)))
              (positive (name)
@@ -143,16 +160,17 @@ directory. An error in a file is reported and the rest of that file skipped."
 
 (defvar *command-line* '() "The arguments this program was started with.")
 
-(defvar *settings-hooks* '()
-  "Functions of a host and the settings, called on the owner of its window after
-the init files were read again.")
-
 (defun follow-font-configuration (host settings)
-  "Draw the window of HOST with the font configured now, or with that of the command
-line, which still has the last word."
+  "A function of *SETTINGS-HOOKS*: draw the window of HOST with the font configured
+now, or with that of the command line, which still has the last word."
   (declare (ignore settings))
-  (let ((options (launcher-options *command-line*)))
-    (when (listp options) (window-change-font host options))))
+  ;; What is wrong with the other options was reported when the files were read.
+  (let ((options (let ((*error-output* (make-broadcast-stream)))
+                   (launcher-options *command-line*))))
+    (handler-bind ((error (lambda (condition)
+                            (format *error-output* "common-term: the font stays as it was: ~A~%"
+                                    condition))))
+      (window-change-font host options))))
 
 (pushnew 'follow-font-configuration *settings-hooks*)
 
@@ -167,6 +185,27 @@ entry is also looked for among those built or installed with common-term."
                          (format nil "~A:~@[~A~]" directory (uiop:getenv "TERMINFO_DIRS")) 1))))
   (sb-posix:setenv "TERM" (lispterm.engine:terminal-name) 1)
   (sb-posix:setenv "COLORTERM" "truecolor" 1))
+
+(defun configuration-reader (arguments)
+  "A *RELOAD-FUNCTION* for a program started with the command line ARGUMENTS, which
+still have the last word. An error in a file leaves everything as it was."
+  (lambda ()
+    (multiple-value-bind (configuration bindings themes settings)
+        (let ((*configuration* '()) (*key-bindings* '()) (*user-themes* '()))
+          (when (load-configuration)
+            (let ((options (launcher-options arguments)))
+              (values *configuration* *key-bindings* *user-themes*
+                      (list :profile (getf options :profile :default)
+                            :colors (getf options :colors))))))
+      (when settings
+        (setf *configuration* configuration *key-bindings* bindings *user-themes* themes)
+        settings))))
+
+(defun reload-on-signal ()
+  (sb-sys:enable-interrupt sb-unix:sigusr1
+                           (lambda (signal info context)
+                             (declare (ignore signal info context))
+                             (reload-configuration))))
 
 (defun rebuild-terminal-streams ()
   "Use fresh UTF-8 fd streams after the disposable process's dup2."
@@ -271,10 +310,12 @@ close errors on *ERROR-OUTPUT*, otherwise 0."
 (defun main (&optional (arguments (uiop:command-line-arguments)))
   "Start a graphical shell, or Autolith in the current SBCL image.
 The shell ends this process with status 1 after a display or close error."
+  (reload-on-signal)
   (unless (or (member "--no-init" (subseq arguments 0 (position "--" arguments :test #'string=))
                       :test #'string=)
               (plusp (length (uiop:getenv "COMTERM_NO_INIT"))))
-    (load-configuration))
+    (load-configuration)
+    (setf *reload-function* (configuration-reader arguments)))
   (setf *command-line* arguments)
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
     (unless (eq argv :help)
