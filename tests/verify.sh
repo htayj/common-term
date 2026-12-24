@@ -36,6 +36,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
+  scripts/sbcl --script tests/run-configuration-tests.lisp
   scripts/sbcl --script tests/run-vt100-rendition-tests.lisp
   scripts/sbcl --script tests/run-cell-picture-tests.lisp
   scripts/sbcl --script tests/run-graphics-placement-tests.lisp
@@ -50,6 +51,7 @@ case $gate in
   scripts/sbcl --script tests/run-xkb-tests.lisp
   exec scripts/sbcl --script tests/run-x11-close-tests.lisp ;;
  host) exec scripts/sbcl --script tests/run-host-tests.lisp ;;
+ configuration) exec scripts/sbcl --script tests/run-configuration-tests.lisp ;;
  modern-modes) exec tests/modern-mode-gate.sh "$@" ;;
  geometry) exec scripts/sbcl --script tests/run-vt100-geometry-tests.lisp ;;
  native-geometry) exec tests/vt100-native-geometry.sh "$@" ;;
