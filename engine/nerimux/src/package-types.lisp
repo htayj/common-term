@@ -112,6 +112,7 @@
    #:screen-cells
    #:screen-grid
    #:screen-ascii-pen
+   #:screen-row-blank
    #:screen-ascii-cells
    #:screen-row-base
    #:row-start

@@ -109,7 +109,8 @@
     (when flags
       (let ((end (min (1+ bottom) (length flags))))
         (when (< -1 top end)
-          (replace flags flags :start1 top :start2 (1+ top) :end2 end)
+          (loop for row of-type fixnum from top below (1- end)
+                do (setf (svref flags row) (svref flags (1+ row))))
           (setf (svref flags (1- end)) nil))))))
 
 (defun screen-palette-color (screen index)

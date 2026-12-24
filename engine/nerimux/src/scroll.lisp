@@ -2,9 +2,10 @@
 
 (defun row-columns (screen &optional (row (screen-cursor-y screen)))
   "Number of addressable character positions in ROW, independent of pixel size."
-  (if (gethash row (screen-line-sizes screen))
-      (max 1 (floor (screen-width screen) 2))
-      (screen-width screen)))
+  (let ((sizes (screen-line-sizes screen)))
+    (if (and (plusp (hash-table-count sizes)) (gethash row sizes))
+        (max 1 (floor (screen-width screen) 2))
+        (screen-width screen))))
 
 (defun clamp-row-cursor (screen)
   (setf (screen-cursor-x screen)
@@ -44,12 +45,24 @@
    the background carries over; foreground and attributes reset to default."
   (make-cell :bg (screen-cur-bg screen) :marks (screen-bidi-marks screen)))
 
+(defun %row-blank (screen)
+  "A cell as %ERASE-CELL makes it, for filling rows with.  It is shared between
+   positions, so it must not be changed."
+  (let ((blank (screen-row-blank screen)))
+    (if (and blank
+             (= (cell-bg blank) (screen-cur-bg screen))
+             (= (cell-marks blank) (screen-bidi-marks screen)))
+        blank
+        (setf (screen-row-blank screen) (%erase-cell screen)))))
+
 (defun %clear-row (screen row &optional (left 0) (right (1- (screen-width screen))))
   "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
    (BCE).  A whole row becomes single width."
   (let ((start (row-start screen row)))
-    (fill (screen-grid screen) (%erase-cell screen) :start (+ start left) :end (+ start right 1)))
-  (when (%whole-row-p screen left right)
+    (declare (type fixnum start left right))
+    (fill (screen-grid screen) (%row-blank screen) :start (+ start left) :end (+ start right 1)))
+  (when (and (%whole-row-p screen left right)
+             (plusp (hash-table-count (screen-line-sizes screen))))
     (remhash row (screen-line-sizes screen))))
 
 (defun %move-line-sizes (screen top bottom count)
@@ -116,7 +129,7 @@
 (defun trim-scroll-history (screen)
   "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
-  (let* ((cap (screen-setting screen :scrollback-lines))
+  (let* ((cap (nerimux/terminal/profile::profile-scrollback-lines (screen-profile screen)))
          (history (screen-history screen))
          (len (history-count history)))
     (cond ((<= len cap))
@@ -137,11 +150,13 @@
          (spare (screen-spare-line screen))
          (saved (cond ((and spare (= (length spare) width))
                        (setf (screen-spare-line screen) nil)
-                       (replace spare grid :start2 start))
+                       (replace (the simple-vector spare) grid :start2 start :end2 (+ start width)))
                       (t (subseq grid start (+ start width))))))
     (declare (type fixnum start width) (type simple-vector grid))
     (history-push (screen-history screen) saved
-                  (gethash row (screen-line-sizes screen)) (%line-wrapped-p screen row))
+                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                       (gethash row (screen-line-sizes screen)))
+                  (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
 
 (defun scroll-screen-to-history (screen)

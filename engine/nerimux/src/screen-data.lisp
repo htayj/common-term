@@ -118,6 +118,8 @@
   (cluster (make-cluster) :type cluster :read-only t)
   ;; ASCII-PEN is a cell in the pen that the cells of ASCII-CELLS were made with, one
   ;; for each printable ASCII character that was written in it.
+  ;; The blank that rows cleared now are filled with.
+  (row-blank nil :type (or null cell))
   (ascii-pen nil :type (or null cell))
   (ascii-cells (make-array 95 :initial-element nil) :type simple-vector :read-only t)
   (focus-events nil :type boolean)
