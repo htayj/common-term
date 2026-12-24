@@ -5,10 +5,9 @@
 (defun row-columns (screen &optional (row (screen-cursor-y screen)))
   "Number of addressable character positions in ROW, independent of pixel size."
   (declare (type screen screen))
-  (let ((sizes (screen-line-sizes screen)))
-    (if (and (plusp (hash-table-count sizes)) (gethash row sizes))
-        (max 1 (floor (screen-width screen) 2))
-        (screen-width screen))))
+  (if (and (not (plain-lines-p screen)) (gethash row (screen-line-sizes screen)))
+      (max 1 (floor (screen-width screen) 2))
+      (screen-width screen)))
 
 (defun clamp-row-cursor (screen)
   (declare (type screen screen))

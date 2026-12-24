@@ -15,6 +15,8 @@
   (declare (type (unsigned-byte 8) byte))
   (<= #x20 byte #x7E))
 
+(declaim (inline %run-ready-p))
+
 (defun %run-ready-p (screen)
   "Whether a character written now is put where the cursor is in a cell of the pen,
    with nothing else to do but to see whether it joins the cluster before it."
@@ -25,7 +27,7 @@
        (not (screen-insert-mode screen))
        (not (screen-text-blocks-near screen))
        (not (logtest +mark-zone-start+ (screen-zone-marks screen)))
-       (zerop (hash-table-count (screen-line-sizes screen)))))
+       (plain-lines-p screen)))
 
 (defconstant +joining-flags+
   (logior lispterm.engine.unicode:+virama+ lispterm.engine.unicode:+emoji-modifier+
@@ -148,6 +150,8 @@
                             1
                             marks)))
     (setf (svref sets 0) cells)))
+
+(declaim (inline %ascii-cells))
 
 (defun %ascii-cells (screen)
   "The vector of SCREEN-ASCII-CELLS for the pen of SCREEN."
@@ -318,7 +322,8 @@
                        (not (and wide-p (< width 2)))
                        (or last-row
                            (if (< code #x80)
-                               (not (ascii-joins-p (screen-cluster screen) graphemes-p))
+                               (not (and graphemes-p
+                                         (ascii-joins-p (screen-cluster screen) graphemes-p)))
                                (not (and (%open-cluster-p screen)
                                          (joined-width (screen-cluster screen) (code-char code)
                                                        (cell-width
@@ -371,7 +376,18 @@
                               index next)
                         (cond ((< x limit)
                                (incf x)
-                               (setf clean-x x))
+                               ;; The printable ASCII that follows, up to the column
+                               ;; before the limit, needs nothing looked at.
+                               (loop while (and (< x limit) (< index end))
+                                     do (let ((byte (aref bytes index)))
+                                          (unless (%printable-ascii-p byte)
+                                            (return))
+                                          (setf (svref row x) (%ascii-cell cells byte))
+                                          (incf x)
+                                          (incf index)))
+                               (setf clean-x x
+                                     last-x (1- x)
+                                     end-x (1- x)))
                               (t
                                (%clear-line-wrapped screen y)
                                (setf clean-x -1)

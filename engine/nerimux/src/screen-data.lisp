@@ -235,6 +235,15 @@
     (remf slots :cells)
     (apply #'%allocate-screen :rows (%split-cells cells width height) slots)))
 
+(declaim (inline plain-lines-p))
+
+(defun plain-lines-p (screen)
+  "Whether no line of SCREEN has a size of its own.  This is asked at every line
+   feed and every run of text, so it reads the count of SCREEN-LINE-SIZES where it
+   is kept, without a call."
+  (declare (type screen screen))
+  (zerop (the fixnum (sb-impl::hash-table-%count (screen-line-sizes screen)))))
+
 (declaim (inline screen-dirty-p (setf screen-dirty-p) screen-mark-rows-dirty))
 
 (defun screen-dirty-p (screen) (screen-%dirty-p screen))

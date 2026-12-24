@@ -53,7 +53,7 @@
   (declare (type screen screen) (type fixnum row left right))
   (fill (screen-row screen row) (%row-blank screen) :start left :end (1+ right))
   (when (and (%whole-row-p screen left right)
-             (plusp (hash-table-count (screen-line-sizes screen))))
+             (not (plain-lines-p screen)))
     (remhash row (screen-line-sizes screen))))
 
 (defun %move-line-sizes (screen top bottom count)
@@ -61,7 +61,7 @@
    down by a negative COUNT."
   (declare (type screen screen) (type fixnum top bottom count))
   (let ((sizes (screen-line-sizes screen)))
-    (unless (zerop (hash-table-count sizes))
+    (unless (plain-lines-p screen)
       (flet ((move (dst-row src-row)
                (let ((size (gethash src-row sizes)))
                  (if size (setf (gethash dst-row sizes) size) (remhash dst-row sizes)))))
@@ -159,7 +159,7 @@
   (declare (type screen screen) (type fixnum row))
   (let ((saved (copy-seq (screen-row screen row))))
     (history-push (screen-history screen) saved
-                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                  (and (not (plain-lines-p screen))
                        (gethash row (screen-line-sizes screen)))
                   (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
@@ -172,7 +172,7 @@
   (let ((cells (screen-row screen row))
         (width (screen-width screen)))
     (history-push (screen-history screen) cells
-                  (and (plusp (hash-table-count (screen-line-sizes screen)))
+                  (and (not (plain-lines-p screen))
                        (gethash row (screen-line-sizes screen)))
                   (%line-wrapped-p screen row))
     (trim-scroll-history screen)
@@ -230,7 +230,7 @@
     (when (and (zerop top) (= bottom (1- (screen-height screen)))
                (full-width-margins-p screen)
                (not (screen-text-blocks-near screen))
-               (zerop (hash-table-count (screen-line-sizes screen))))
+               (plain-lines-p screen))
       (return-from scroll-up-one (%scroll-screen-up-one screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))
                (full-width-margins-p screen))

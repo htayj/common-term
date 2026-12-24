@@ -117,6 +117,7 @@
    #:screen-row-blank
    #:screen-ascii-cells
    #:screen-run-row
+   #:plain-lines-p
    #:screen-text-cells
    #:screen-text-cells-lost
    #:screen-protection-written
