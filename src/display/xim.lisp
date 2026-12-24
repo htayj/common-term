@@ -438,17 +438,21 @@ without a list of styles is not asked for them."
       (when (plusp (length attributes))
         (send-xim xim (xim-set-values-message (xim-im xim) (xim-ic xim) attributes))))))
 
+(defun display-xim (display)
+  "The input method client of DISPLAY, or NIL if it has none or no connection."
+  (let ((state (display-backend-state display))) (and state (x-state-xim state))))
+
 (defmethod backend-place-input-method ((backend (eql :x11)) display x y width height)
   "The spot is where text would stand on its base line, so windows open below the cell."
   (declare (ignore width))
-  (let ((xim (x-state-xim (display-backend-state display))))
+  (let ((xim (display-xim display)))
     (when xim
       (setf (xim-spot xim) (list x (+ y height)))
       (handler-case (send-spot xim)
         (stream-error (condition) (error 'display-connection-lost :detail condition))))))
 
 (defmethod backend-reset-input-method ((backend (eql :x11)) display)
-  (let ((xim (x-state-xim (display-backend-state display))))
+  (let ((xim (display-xim display)))
     (when xim
       (handler-case (reset-xim xim)
         (stream-error (condition) (error 'display-connection-lost :detail condition))))))
