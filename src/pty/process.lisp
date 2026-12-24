@@ -69,6 +69,8 @@ a list of (NAME . VALUE), made to it; a VALUE of NIL unsets NAME."
                (%spawn-check (%actions-open actions 0 (pty-slave-name pty) sb-posix:o-rdwr 0) :actions-open)
                (%spawn-check (%actions-dup actions 0 1) :actions-dup)
                (%spawn-check (%actions-dup actions 0 2) :actions-dup)
+               ;; Libraries and callers leave descriptors without close-on-exec.
+               (%spawn-check (%actions-close-from actions 3) :actions-close-from)
                (when directory (%spawn-check (%actions-chdir actions directory) :actions-chdir))
                (%spawn-check (%sigempty sigset) :sigempty)
                (%spawn-check (%attributes-mask attr sigset) :signal-mask)

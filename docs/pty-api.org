@@ -23,7 +23,8 @@ dependencies SB-POSIX and CFFI where needed.
 - spawn-on-pty pty argv &key environment changes directory returns process. CHANGES is
   a list of (NAME . VALUE) to set, or with NIL unset, in the inherited environment.
   argv includes executable as its first element. Use posix_spawnp + setsid;
-  child opens the slave path and acquires its controlling terminal. The parent
+  child opens the slave path, acquires its controlling terminal and closes every
+  descriptor from 3 on, close-on-exec or not. The parent
   must not fork Lisp threads into child execution or alter its own stdio.
 - process-pid, process-status, process-exit-code; process-poll process;
   process-wait process &key timeout; process-signal process signal.

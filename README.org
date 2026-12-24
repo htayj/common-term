@@ -523,6 +523,7 @@ tests/verify.sh x11
 tests/verify.sh x11-drop
 tests/verify.sh chrome
 tests/verify.sh chrome-window
+tests/verify.sh descriptors
 tests/verify.sh wayland
 tests/verify.sh wayland-platform
 tests/verify.sh modern-modes x11
