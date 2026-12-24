@@ -12,6 +12,14 @@
                      (lispterm.engine.bidi:mirrored-character (ltd:cell-char cell)))))
     (when mirror (setf (ltd:cell-char cell) mirror))))
 
+;;; The display joins the letters of adjacent cells that are marked as reading right
+;;; to left. The mark is a slot of the display cell that the shaping work adds; until
+;;; this file is built with it there is nothing to set, and Arabic is not joined.
+(defparameter *mark-rtl*
+  (let ((accessor (find-symbol "CELL-RTL" '#:lispterm.display)))
+    (and accessor (fboundp `(setf ,accessor)) (fdefinition `(setf ,accessor))))
+  "A function of T and a display cell that marks the cell as read right to left, or NIL.")
+
 (defun reorder-row (grid row order)
   "Put the cells of ROW where they are drawn. The shaper, if there is one, then
 sees the row as it is drawn, with the embedding level of each cell."
@@ -21,7 +29,9 @@ sees the row as it is drawn, with the embedding level of each cell."
     (dotimes (visual count)
       (let* ((column (aref to-logical visual)) (cell (aref grid row column))
              (level (aref (lispterm.engine:line-order-levels order) column)))
-        (when (oddp level) (mirror-cell cell))
+        (when (oddp level)
+          (mirror-cell cell)
+          (when *mark-rtl* (funcall *mark-rtl* t cell)))
         (setf (aref cells visual) cell (aref levels visual) level)))
     (when lispterm.engine.bidi:*shaper*
       (funcall lispterm.engine.bidi:*shaper* cells levels))
