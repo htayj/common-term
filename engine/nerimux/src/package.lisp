@@ -10,6 +10,7 @@
     decides what that does to the grid.")
   (:export
    #:write-sized-text
+   #:write-ascii-run
    #:cursor-up
    #:cursor-down
    #:cursor-right

@@ -51,10 +51,11 @@
                    for slice = (cell-image cell)
                    when slice
                      do (setf (gethash (image-slice-placement slice) found) t))))
-      (visit (screen-cells screen))
+      (loop for row across (screen-rows screen) do (visit row))
       (when (screen-alt-cells screen)
         (visit (screen-alt-cells screen)))
-      (mapc #'visit (screen-scrollback screen)))
+      (do-history (cells (screen-history screen))
+        (visit cells)))
     found))
 
 (defun prune-graphics (screen)

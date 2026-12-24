@@ -11,6 +11,7 @@
    moving the cursor discards the VT100 last-column flag, so a subsequent write
    does not spuriously wrap.  See the screen-pending-wrap slot docstring.
    The cluster being written ends too: text after a movement starts a new one."
+  (declare (type screen screen))
   (end-cluster (screen-cluster screen))
   (setf (screen-pending-wrap screen) nil))
 
@@ -64,6 +65,7 @@
   "Move cursor down one line.  At the bottom margin the scroll region scrolls
    instead, unless the cursor is outside the left and right margins.
    This is the internal helper used by write-char-at-cursor and the LF handler."
+  (declare (type screen screen))
   (cond ((= (screen-cursor-y screen) (screen-scroll-bottom screen))
          (when (column-in-margins-p screen)
            (scroll-up-one screen)))
@@ -73,6 +75,7 @@
 
 (defun cursor-lf (screen)
   "Line feed: move cursor down, scrolling the scroll region if at the bottom."
+  (declare (type screen screen))
   (%cancel-wrap screen)
   (cursor-down/scroll screen)
   (enter-bidi-paragraph screen))
@@ -81,6 +84,7 @@
   "Process a C0 line-feed control (LF / VT / FF): a line feed, plus a carriage
    return when LNM (newline mode, CSI 20 h) is on.  IND (ESC D) calls cursor-lf
    directly and is therefore never affected by LNM."
+  (declare (type screen screen))
   (cursor-lf screen)
   (when (screen-newline-mode screen)
     (setf (screen-cursor-x screen) (%carriage-return-column screen))))
@@ -232,6 +236,7 @@
 (defun %carriage-return-column (screen)
   "The left margin, or column 0 from left of it unless origin mode holds the
    cursor inside the margins."
+  (declare (type screen screen))
   (if (screen-origin-mode screen)
       (screen-left-margin screen)
       (leftmost-column screen)))
@@ -239,6 +244,7 @@
 (defun cursor-cr (screen)
   "Carriage return: move the cursor to the left margin, or to column 0 from left
    of it."
+  (declare (type screen screen))
   (%cancel-wrap screen)
   (setf (screen-cursor-x screen) (%carriage-return-column screen)))
 

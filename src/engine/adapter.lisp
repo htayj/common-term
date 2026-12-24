@@ -206,7 +206,8 @@ and whether the picture lies below the text."
   "The lines from number FIRST on, oldest first. Quicker than TEXT-LINE for each."
   (nerimux/terminal:screen-text-lines screen first))
 (defun text-line-cells (line)
-  "The cells of LINE. The vector is the same as long as a line of the scrollback is."
+  "The cells of LINE. The vector is the same as long as a line of the scrollback is.
+Once the scrollback drops the line, the vector may come to hold a later line."
   (nerimux/terminal:text-line-cells line))
 (defun text-line-size (line) (size-name (nerimux/terminal:text-line-size line)))
 (defun text-line-cell (line column) (nerimux/terminal:text-line-cell line column))

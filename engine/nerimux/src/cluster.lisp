@@ -11,7 +11,7 @@
     the wcwidth specification decides both.")
   (:export
    #:cluster #:make-cluster #:begin-cluster #:end-cluster
-   #:joined-width #:join-cluster
+   #:joined-width #:join-cluster #:ascii-joins-p
    #:cluster-cell #:cluster-column #:cluster-row
    #:cluster-end-column #:cluster-end-pending-wrap))
 (in-package #:nerimux/terminal/cluster)
@@ -133,3 +133,11 @@
     (if graphemes-p
         (%grapheme-width cluster code word width)
         (%wcwidth-width cluster code word width))))
+
+(defun ascii-joins-p (cluster graphemes-p)
+  "Whether JOINED-WIDTH can give a width for a printable ASCII character.  Such a
+   character joins nothing but a prepended mark, and that only under UAX 29."
+  (and graphemes-p
+       (cluster-cell cluster)
+       (class-case (word-break-class (cluster-word cluster)) +break-classes+
+         (("Prepend") t))))

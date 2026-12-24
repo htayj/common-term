@@ -54,7 +54,7 @@
 (defun %history-line (screen row)
   "The cells of the scrollback line -ROW lines above the grid, or NIL."
   (unless (screen-alt-cells screen)
-    (nth (- -1 row) (screen-scrollback screen))))
+    (history-line (screen-history screen) (- -1 row))))
 
 (defun repair-text-blocks (screen)
   "Blank what is left of every text block of SCREEN that is no longer whole.  A
@@ -78,5 +78,5 @@
               (repair-block-cells #'cell-at #'blank
                                   (if (screen-alt-cells screen)
                                       0
-                                      (- (min 6 (length (screen-scrollback screen)))))
+                                      (- (min 6 (history-count (screen-history screen)))))
                                   height width))))))

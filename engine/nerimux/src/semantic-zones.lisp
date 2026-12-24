@@ -10,11 +10,10 @@
    that holds its cells, and where they start and end there."
   (let ((width (screen-width screen)) (top (screen-top-line screen)))
     (loop for row from (1- (screen-height screen)) downto 0
-          do (funcall function (+ top row) (screen-cells screen) (* row width) (* (1+ row) width)))
+          do (funcall function (+ top row) (screen-row screen row) 0 width))
     (unless (screen-alt-cells screen)
-      (loop for cells in (screen-scrollback screen)
-            for number downfrom (1- top)
-            do (funcall function number cells 0 (length cells))))))
+      (do-history (cells (screen-history screen) :age age)
+        (funcall function (- top age 1) cells 0 (length cells))))))
 
 (defun %zone-kind (cell) (logand +mark-output+ (cell-marks cell)))
 (defun %zone-start-p (cell) (logtest +mark-zone-start+ (cell-marks cell)))

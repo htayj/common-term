@@ -292,35 +292,32 @@
   (let* ((alternate-p (screen-alt-cells screen))
          (cells (or alternate-p (screen-cells screen)))
          (sizes (if alternate-p (screen-alt-line-sizes screen) (screen-line-sizes screen)))
-         (wrapped (if alternate-p (screen-alt-wrapped-rows screen) (screen-wrapped-rows screen)))
+         (wrapped (if alternate-p (screen-alt-wrap-flags screen) (screen-wrap-flags screen)))
          (width (screen-width screen)))
     (loop for row below (screen-height screen)
           collect (%make-text-line (subseq cells (* row width) (* (1+ row) width))
                                    (gethash row sizes)
-                                   (and wrapped (gethash row wrapped) t)))))
+                                   (and wrapped (< row (length wrapped)) (plusp (sbit wrapped row)))))))
 
 (defun %primary-lines (screen)
   "Every line of the primary screen, from the oldest in the scrollback to the last
    one hidden below the grid."
   (concatenate 'simple-vector
-               (nreverse (mapcar #'%make-text-line
-                                 (screen-scrollback screen)
-                                 (screen-scrollback-sizes screen)
-                                 (screen-scrollback-wrapped screen)))
+               (let ((lines '()))
+                 (do-history (cells (screen-history screen) :size size :wrapped-p wrapped-p)
+                   (push (%make-text-line cells size wrapped-p) lines))
+                 lines)
                (%primary-grid-lines screen)
                (screen-rows-below screen)))
 
 (defun %install-scrollback (screen lines end)
   "Make the first END of LINES the scrollback."
-  (let (cells sizes wrapped)
+  (let ((history (screen-history screen)))
+    (history-clear history)
     (loop for index below end
           for line = (aref lines index)
-          do (push (text-line-cells line) cells)
-             (push (text-line-size line) sizes)
-             (push (text-line-wrapped-p line) wrapped))
-    (setf (screen-scrollback screen) cells
-          (screen-scrollback-sizes screen) sizes
-          (screen-scrollback-wrapped screen) wrapped)))
+          do (history-push history (text-line-cells line) (text-line-size line)
+                           (text-line-wrapped-p line)))))
 
 (defun %install-primary-grid (screen lines top)
   "Show LINES from TOP on in the primary grid and keep those that do not fit."
@@ -328,7 +325,7 @@
          (height (screen-height screen))
          (cells (%make-blank-cells (* width height)))
          (sizes (make-hash-table))
-         (wrapped (make-hash-table)))
+         (wrapped (make-wrap-flags height)))
     (loop for row below height
           for index from top below (length lines)
           for line = (aref lines index)
@@ -336,17 +333,17 @@
              (when (text-line-size line)
                (setf (gethash row sizes) (text-line-size line)))
              (when (text-line-wrapped-p line)
-               (setf (gethash row wrapped) t)))
+               (setf (sbit wrapped row) 1)))
     (setf (screen-rows-below screen)
           (when (< (+ top height) (length lines))
             (coerce (subseq lines (+ top height)) 'list)))
     (if (screen-alt-cells screen)
         (setf (screen-alt-cells screen) cells
               (screen-alt-line-sizes screen) sizes
-              (screen-alt-wrapped-rows screen) wrapped)
+              (screen-alt-wrap-flags screen) wrapped)
         (setf (screen-cells screen) cells
               (screen-line-sizes screen) sizes
-              (screen-wrapped-rows screen) wrapped))))
+              (screen-wrap-flags screen) wrapped))))
 
 (defun %content-end (screen lines cursor-line)
   "The index after the last of LINES that holds anything or the cursor."
@@ -400,7 +397,7 @@
   (let* ((alternate-p (and (screen-alt-cells screen) t))
          (lines (%primary-lines screen))
          (first-number (screen-history-trimmed screen))
-         (old-top (length (screen-scrollback screen)))
+         (old-top (history-count (screen-history screen)))
          (old-height (screen-height screen))
          (cursor-x (if alternate-p (screen-alt-cursor-x screen) (screen-cursor-x screen)))
          (cursor-y (if alternate-p (screen-alt-cursor-y screen) (screen-cursor-y screen)))

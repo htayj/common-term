@@ -76,6 +76,7 @@ case $gate in
   scripts/sbcl --script tests/run-bidi-conformance-tests.lisp
   exec scripts/sbcl --script tests/run-bidi-tests.lisp ;;
  host) exec scripts/sbcl --script tests/run-host-tests.lisp ;;
+ engine-differential) exec tests/engine-differential-gate.sh "$@" ;;
  configuration) exec scripts/sbcl --script tests/run-configuration-tests.lisp ;;
  configuration-window) exec tests/configuration-gate.sh "$@" ;;
  descriptors) exec tests/descriptors-gate.sh "$@" ;;
