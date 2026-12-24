@@ -290,7 +290,9 @@
 (defmacro with-chords-for-application (&body body)
   "Run BODY with the chords unbound that the window keeps and ttest types."
   `(let ((lispterm::*key-bindings* '()))
-     (dolist (chord '("C-S-c" "C-S-v" "C-S-Space" "C-S-F5")) (common-term:bind-key chord nil))
+     (dolist (chord '("C-S-c" "C-S-v" "C-S-Space" "C-S-F5" "C-S-=" "C-S-+" "C-S-Kp-Add"
+                      "C-S--" "C-S-Kp-Minus" "C-S-Backspace"))
+       (common-term:bind-key chord nil))
      ,@body))
 
 (defun legacy-byte-checks ()

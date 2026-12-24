@@ -147,14 +147,17 @@ as in \"C-S-c\", \"M-Up\" or \"S-PageUp\"."
 (defun key-action (event scrollback-keys-p &optional (default-keys :all))
   "The action EVENT is bound to, or NIL. DEFAULT-KEYS says which of the default
 bindings count, and those that scroll count only with SCROLLBACK-KEYS-P. The
-user's own bindings always count."
-  (loop for chord in (event-chords event)
-        for own = (assoc chord *key-bindings* :test #'equal)
-        for default = (assoc chord *default-key-bindings* :test #'equal)
-        when own return (cdr own)
-        when (and default
-                  (default-binding-allowed-p (cdr default) scrollback-keys-p default-keys))
-          return (cdr default)))
+user's own bindings always count, and hide the default ones however the key is
+written: one for \"C-+\" also hides that of \"C-S-=\" where Shift with = gives +."
+  (let* ((chords (event-chords event))
+         (own (loop for chord in chords
+                    thereis (assoc chord *key-bindings* :test #'equal))))
+    (if own
+        (cdr own)
+        (loop for chord in chords
+              for default = (cdr (assoc chord *default-key-bindings* :test #'equal))
+              when (and default (default-binding-allowed-p default scrollback-keys-p default-keys))
+                return default))))
 
 (defparameter *selection-mode-keys*
   (flet ((move (motion) (list t 'session-move-keyboard-cursor motion))
