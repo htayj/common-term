@@ -24,7 +24,7 @@
   (:export #:make-profile #:profile #:profile-names #:profile-setting #:profile-setting-names
            #:parse-profile-setting #:describe-profile-settings #:terminal-name
            #:make-screen #:feed #:reply-octets #:resize #:rows #:columns #:cursor-row
-           #:cursor-column #:cell-at #:cell-character #:cell-width
+           #:cursor-column #:cell-at #:cell-character #:cell-width #:cell-text-block
            #:cell-combining #:cell-glyph #:cell-image #:cursor-shape
            #:change-profile #:parse-color #:set-colors #:default-foreground
            #:default-background #:cursor-color #:cursor-blink-interval

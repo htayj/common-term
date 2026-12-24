@@ -10,7 +10,9 @@ are defined in lispterm.asd; common-term.asd provides the canonical entry aliase
 Engine package COMMON-TERM.ENGINE (legacy name LISPTERM.ENGINE), independent of display and PTY:
 make-screen &key columns rows; feed screen octets; resize screen rows columns;
 rows, columns, cursor-row, cursor-column, cursor-shape; cell-at screen row column;
-cell-character, cell-combining, cell-glyph, cell-width, cell-foreground, cell-background, cell-bold-p,
+cell-character, cell-combining, cell-glyph, cell-width, cell-text-block (the sized text of
+OSC 66 that the cell is one cell of: its clusters, scale, columns, fraction, alignment and
+the cell's column and row in it, or NIL), cell-foreground, cell-background, cell-bold-p,
 cell-inverse-p, cell-underline-p, cell-italic-p, cell-faint-p, cell-concealed-p,
 cell-strikethrough-p, cell-overline-p, cell-underline-style (NIL, :single, :double,
 :curly, :dotted or :dashed) and cell-underline-color. Colours are NIL defaults or RGB integers.

@@ -30,12 +30,20 @@ Backends own transport, window handles and input translation.
 
 * Cell and event values
 make-cell &key char width fg bg bold inverse underline combining glyph italic faint
-strike overline conceal underline-color. Underline is NIL, :single (or T), :double,
+strike overline conceal underline-color block. Underline is NIL, :single (or T), :double,
 :curly, :dotted or :dashed, in underline-color or else the colour of the text. Combining
 lists the characters that joined char in one cluster. They are struck over it as
 far as the font has them. Glyph is a bit array of rows and columns, the dots of a
 whole cell, drawn scaled in place of char. Width is 2 on a wide
-leading cell, 0 on its continuation, otherwise 1. Colours are NIL (default) or
+leading cell, 0 on its continuation, otherwise 1. Block makes the cell one cell of
+sized text (OSC 66), drawn in place of char: a list of the text as clusters, each
+(string . width in scaled cells); the scale, which is the rows of the block; its
+columns; the numerator and denominator of the fraction of the size to draw at;
+the vertical and horizontal place of such text (0 near, 1 far, 2 between); the
+column and row of this cell in the block; and whether the text is struck through.
+Every cell of a block has width 1 and draws its own piece, so a block may be
+shown in part. The text is drawn once into the coverage of the whole block
+(src/display/sizing.lisp) and both renderers compose the pieces. Colours are NIL (default) or
 24-bit RGB integers. palette-color index returns RGB; char-cell-width character.
 The default foreground is light gray (#xAAAAAA) on black (#x000000), with the
 sixteen CGA colors in ANSI index order at palette indices 0 through 15.

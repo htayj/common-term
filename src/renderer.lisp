@@ -25,27 +25,35 @@
             (selected-columns screen (+ top row) highlight-start highlight-end
                               highlight-block-p)
           (dotimes (column (array-dimension grid 1))
-            (let ((cell (if line (lispterm.engine:text-line-cell line column)
-                            (lispterm.engine:cell-at screen row column)))
-                  (highlighted (and (<= from column) (< column to))))
+            (let* ((cell (if line (lispterm.engine:text-line-cell line column)
+                             (lispterm.engine:cell-at screen row column)))
+                   (highlighted (and (<= from column) (< column to)))
+                   ;; Sized text has its lines once: over its first row, under its
+                   ;; last, and the one through it drawn with the text.
+                   (block (lispterm.engine:cell-text-block cell))
+                   (first-row-p (or (null block) (zerop (ninth block))))
+                   (last-row-p (or (null block) (= (ninth block) (1- (second block))))))
               (setf (aref grid row column)
                     (ltd:make-cell :char (lispterm.engine:cell-character cell)
                       :combining (lispterm.engine:cell-combining cell)
                       :glyph (lispterm.engine:cell-glyph cell)
                       ;; A picture would hide the inversion, so highlighted cells show none.
                       :image (unless highlighted (screen-cell-image cell))
-                      :width (lispterm.engine:cell-width cell)
+                      :width (if block 1 (lispterm.engine:cell-width cell))
+                      :block (when block
+                               (append block
+                                       (list (and (lispterm.engine:cell-strikethrough-p cell) t))))
                       :fg (lispterm.engine:cell-foreground cell screen)
                       :bg (lispterm.engine:cell-background cell screen)
                       :bold (lispterm.engine:cell-bold-p cell)
                       :inverse (not (eq highlighted
                                         (and (lispterm.engine:cell-inverse-p cell) t)))
-                      :underline (lispterm.engine:cell-underline-style cell)
+                      :underline (and last-row-p (lispterm.engine:cell-underline-style cell))
                       :underline-color (lispterm.engine:cell-underline-color cell screen)
                       :italic (lispterm.engine:cell-italic-p cell)
                       :faint (lispterm.engine:cell-faint-p cell)
-                      :strike (lispterm.engine:cell-strikethrough-p cell)
-                      :overline (lispterm.engine:cell-overline-p cell)
+                      :strike (and (null block) (lispterm.engine:cell-strikethrough-p cell))
+                      :overline (and first-row-p (lispterm.engine:cell-overline-p cell))
                       :conceal (lispterm.engine:cell-concealed-p cell)
                       :blink (lispterm.engine:cell-blink-p cell)
                       :line-size line-size)))))))

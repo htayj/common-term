@@ -241,6 +241,8 @@ when it is not slanted."
 (defun cell-bitmap (font cell)
   "The dots of CELL in FONT, as many font cells of them as CELL is wide, in its
 weight and slant, and a string that names them among cells of that width and style."
+  (when (cell-block cell)
+    (return-from cell-bitmap (block-cell-bitmap font cell)))
   (let* ((glyph (cell-glyph cell)) (char (cell-char cell)) (combining (cell-combining cell))
          (span (max 1 (cell-width cell)))
          (bold (and (cell-bold cell) t)) (italic (and (cell-italic cell) t))

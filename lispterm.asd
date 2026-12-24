@@ -94,7 +94,7 @@
 (defsystem "lispterm/display" :depends-on ("lispterm/base" "babel" "cffi" "lispterm/gpu")
  :serial t :components ((:file "src/display/package") (:file "src/display/cells")
                        (:file "src/display/font-otb") (:file "src/display/font-freetype")
-                       (:file "src/display/font")
+                       (:file "src/display/font") (:file "src/display/sizing")
                        (:file "src/display/keysyms") (:file "src/display/keys")
                        (:file "src/display/protocol")
                        (:file "src/display/framebuffer") (:file "src/display/paint")))
