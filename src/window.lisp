@@ -73,6 +73,14 @@
           (:write (ltd:set-selection display selection argument))
           (:read (ltd:request-selection display selection argument)))))))
 
+(defun window-serve-attention (session display)
+  "Have the window ask for attention, or stop asking once it has the focus."
+  (let ((attention (sb-thread:with-mutex ((session-lock session))
+                     (case (session-attention session)
+                       (:wanted (setf (session-attention session) :shown) :wanted)
+                       (:withdrawn (setf (session-attention session) nil) :withdrawn)))))
+    (when attention (ltd:set-urgent display (eq attention :wanted)))))
+
 (defun session-forget-selections (session)
   "Closing the window gives up its selections. Call under SESSION-LOCK."
   (let ((screen (session-screen session)))
@@ -90,6 +98,7 @@
     (let ((session (host-session host)))
       (sb-thread:with-mutex ((session-lock session))
         (session-forget-selections session)
+        (setf (session-attention session) nil (session-focused-p session) nil)
         (setf (session-cell-width session) nil (session-cell-height session) nil)
         (lispterm.engine:set-cell-pixels (session-screen session) nil nil)
         (lispterm.engine:set-window-state (session-screen session) nil)))
@@ -162,6 +171,7 @@ them finds the real ones. Call under SESSION-LOCK."
               (lispterm.trace:trace-event :display-step)
               (window-geometry-intent host display)
               (window-serve-selections host display)
+              (window-serve-attention session display)
               (let ((events (ltd:poll-events display :timeout 0)))
                 ;; Poll already applied native geometry. Read metrics before
                 ;; publishing a grid so all four fields change together.
@@ -352,6 +362,8 @@ Other commands are rejected; the PTY session and renderer are never touched."
                       ((and (vectorp result) (plusp (length result)))
                        (setf output-p t))))
             (error (condition) (input-failure condition)))))
+      (session-serve-programs session (lambda (condition)
+                                        (host-record-error host :start-program condition)))
       (let ((now (funcall *owner-clock*)))
         (when (>= now (owner-schedule-next-frame schedule))
           (let ((frames (session-frames session)))

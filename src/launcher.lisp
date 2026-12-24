@@ -7,21 +7,29 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size rows columns backend renderer title window-class
-                    profile settings keys term)
+                    profile settings keys term link-command link-schemes
+                    notification-command bell-command new-window-command)
   "Set what a window opens with unless the command line says otherwise. FONT is
 the path of a font file and FONT-SIZE its height in pixels. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
-as \"common-term\". Later calls add to earlier ones."
-  (declare (ignore font font-size rows columns backend renderer title window-class profile term))
+as \"common-term\". LINK-COMMAND, NOTIFICATION-COMMAND, BELL-COMMAND and
+NEW-WINDOW-COMMAND are programs with their arguments, as (\"xdg-open\"), or NIL, and
+LINK-SCHEMES is a list of what kinds of links may be opened; see
+*DEFAULT-WINDOW-OPTIONS*. Later calls add to earlier ones."
+  (declare (ignore font font-size rows columns backend renderer title window-class profile term
+                   link-command link-schemes notification-command bell-command
+                   new-window-command))
   (loop for (name value) on options by #'cddr
         do (case name
              (:settings
               (loop for (setting setting-value) on settings by #'cddr
                     do (setf (getf (getf *configuration* :settings) setting) setting-value)))
              (:keys (loop for (chord action) on keys by #'cddr do (bind-key chord action)))
-             (t (setf (getf *configuration* name) value))))
+             (t (if (window-option-p name)
+                    (set-window-option name value)
+                    (setf (getf *configuration* name) value)))))
   *configuration*)
 
 (defun configuration-directory ()
@@ -37,7 +45,7 @@ as \"common-term\". Later calls add to earlier ones."
   "Load custom.lisp, which holds settings saved by programs, and then init.lisp,
 which the user writes and so has the last word, from the configuration
 directory. An error in a file is reported and the rest of that file skipped."
-  (setf *configuration* '() *key-bindings* '())
+  (setf *configuration* '() *key-bindings* '() *window-options* '())
   (unless (find-package '#:common-term-user)
     (make-package '#:common-term-user :use '(#:cl)))
   (dolist (name '("custom" "init"))
@@ -245,6 +253,9 @@ The shell ends this process with status 1 after a display or close error."
               (plusp (length (uiop:getenv "COMTERM_NO_INIT"))))
     (load-configuration))
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
+    (setf *launch-options*
+          (remove "--autolith" (subseq arguments 0 (position "--" arguments :test #'string=))
+                  :test #'string=))
     (unless (eq argv :help)
       (if autolith-p
           (launch-autolith options argv)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+export COMTERM_PROGRAM=$root/bin/common-term
 export LISPTERM_TERMINFO=${COMTERM_TERMINFO:-$root/.build/terminfo}
 autolith=0
 for argument in "$@"; do

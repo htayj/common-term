@@ -180,6 +180,7 @@
 (:file "soft-charset-tests")
 (:file "graphics-tests")
 (:file "graphics-placement-tests")
+(:file "desktop-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

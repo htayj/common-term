@@ -86,7 +86,17 @@ character, by the one it has in the first layout, and by the one Shift gives it.
     (:scroll-to-top "Scroll to the oldest line kept."
      nil session-scroll :all 1)
     (:scroll-to-bottom "Scroll to the newest line."
-     nil session-scroll :all -1))
+     nil session-scroll :all -1)
+    (:previous-prompt "Scroll back to the prompt before the first line shown."
+     t session-scroll-to-prompt 1)
+    (:next-prompt "Scroll forward to the next prompt, or to the bottom."
+     t session-scroll-to-prompt -1)
+    (:select-last-output "Select what the last command wrote."
+     nil session-select-last-output)
+    (:open-link "Open the link under the pointer, or at the cursor of selection mode."
+     nil session-open-link)
+    (:new-window "Open another window in the shell's directory."
+     nil session-open-window))
   "What keys can be bound to: (NAME DOCUMENTATION . COMMAND).")
 
 (defun action-command (action) (cddr (assoc action *key-actions*)))
@@ -100,7 +110,9 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode))
+               "C-S-Space" :selection-mode
+               "C-S-z" :previous-prompt "C-S-x" :next-prompt
+               "C-S-n" :new-window))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as
