@@ -58,7 +58,9 @@ case $gate in
   scripts/sbcl --script tests/run-cell-picture-tests.lisp
   scripts/sbcl --script tests/run-graphics-placement-tests.lisp
   scripts/sbcl --script tests/run-vt100-geometry-tests.lisp
+  scripts/sbcl --script tests/run-flood-tests.lisp
   exec scripts/sbcl --script tests/run-host-input-tests.lisp ;;
+ flood) exec scripts/sbcl --script tests/run-flood-tests.lisp ;;
  pty)
   scripts/sbcl --script tests/run-pty-tests.lisp
   exec scripts/sbcl --script tests/run-pty-close-tests.lisp ;;
