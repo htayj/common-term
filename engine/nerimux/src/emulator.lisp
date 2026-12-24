@@ -9,7 +9,11 @@
       (setf (screen-rows-below screen) nil)
       (note-text-blocks screen)
       (repair-text-blocks screen))
-    (if (typep bytes '(simple-array (unsigned-byte 8) (*)))
+    ;; What reads the octets directly trusts START and END; indices that are not in
+    ;; BYTES go the way that checks each one.
+    (if (and (typep bytes '(simple-array (unsigned-byte 8) (*)))
+             (typep start 'fixnum) (typep end 'fixnum)
+             (<= 0 start) (<= end (length bytes)))
         (flet ((parse (i)
                  (nerimux/terminal/actions:settle-run screen)
                  (setf (screen-parser screen)
