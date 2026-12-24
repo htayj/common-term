@@ -277,11 +277,12 @@ window size already updated."
 (defparameter *read-slice* 1/125
   "Seconds of a turn of the window owner that go to feeding output before it sees to
 input and the window again.")
-(defparameter *feed-piece* 4096
-  "Octets fed between two looks at the clock.")
+(defparameter *feed-piece* 512
+  "Octets fed between two looks at the clock. A slice ends at most one piece late, and
+some output takes the engine tens of milliseconds for each thousand octets.")
 (defparameter *most-read* 65536
   "The most octets asked of the PTY at once.")
-(defparameter *least-read* 4096
+(defparameter *least-read* 1024
   "The fewest octets asked of the PTY at once. A read that brings as many as were asked
 for is followed by another in the same slice: the program writes faster than it is read.")
 (defparameter *read-clock* #'get-internal-real-time)
