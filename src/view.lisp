@@ -34,7 +34,9 @@ them: START is its top left corner, and END its bottom line and the column after
   scrollbar-p scrollbar-grip
   ;; Keys whose press the window used, so that their release is not reported, each
   ;; with the function to call when it repeats, or NIL.
-  claimed-keys)
+  claimed-keys
+  ;; The PREEDIT-EVENT of the text an input method is composing, or NIL.
+  preedit)
 
 (defparameter *multi-click-time* 1/4
   "Seconds within which another click at the same place selects a larger unit.")
@@ -322,7 +324,8 @@ NIL. Where no text is selected it is the cell the keyboard is at."
   (setf (view-dragging-p view) nil (view-claimed-keys view) nil
         (view-search view) nil (view-scrollbar-grip view) nil
         (view-keyboard-cursor view) nil
-        (view-pointer view) nil (view-pointing-p view) nil (view-pressed-link view) nil))
+        (view-pointer view) nil (view-pointing-p view) nil (view-pressed-link view) nil
+        (view-preedit view) nil))
 
 ;;; Links
 

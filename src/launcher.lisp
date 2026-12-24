@@ -8,7 +8,7 @@ and under :SETTINGS a plist of terminal profile settings.")
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
                     fallback-fonts system-fallback emoji-font font-features ligatures
-                    rows columns backend renderer title window-class decorations
+                    rows columns backend renderer title window-class decorations input-method
                     padding center-grid background-opacity resize-increments
                     profile settings keys term theme foreground background cursor-color
                     selection-foreground selection-background palette
@@ -31,7 +31,8 @@ SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of
 to 256, that replace the theme's. Later calls add to earlier ones, but one with a
 THEME forgets the colours of those. DECORATIONS says who draws the title bar on
 Wayland: the compositor or else the window (:auto), the window (:client) or nobody
-(:none). PADDING is how many pixels the window has around the grid, or a list of how many
+(:none). INPUT-METHOD, true unless set to NIL, has text composed with the input method
+of the desktop. PADDING is how many pixels the window has around the grid, or a list of how many
 beside it and how many above and below; what is left over beyond whole cells goes right of
 and below the grid, or with CENTER-GRID on both sides. BACKGROUND-OPACITY, from 0.0 to 1.0,
 is that of the default background, all else staying opaque. With RESIZE-INCREMENTS, the
@@ -42,7 +43,7 @@ arguments, as (\"xdg-open\"), or NIL, and LINK-SCHEMES is a list of what kinds o
 links may be opened; see *DEFAULT-WINDOW-OPTIONS*."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
                    fallback-fonts system-fallback emoji-font font-features ligatures
-                   rows columns backend renderer title window-class decorations profile term
+                   rows columns backend renderer title window-class decorations input-method profile term
                    padding center-grid background-opacity resize-increments
                    theme foreground background cursor-color selection-foreground
                    selection-background palette scrollbar search-regexp
@@ -164,6 +165,12 @@ whether there was none."
                          ((string= name "client") :client)
                          ((string= name "none") :none)
                          (t (error "Unknown decorations ~S" name))))))
+          ((string= argument "--input-method")
+           (let ((name (value argument)))
+             (setf (getf options :input-method)
+                   (cond ((string= name "on") t)
+                         ((string= name "off") nil)
+                         (t (error "Unknown input method setting ~S; use on or off" name))))))
           ((string= argument "--padding")
            (setf (getf options :padding) (parse-padding-option (value argument))))
           ((string= argument "--center-grid")
@@ -210,7 +217,7 @@ whether there was none."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--decorations auto|client|none]~%                [--padding N|HxV] [--center-grid yes|no]~%                [--background-opacity 0.0-1.0] [--resize-increments yes|no]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--font-feature FEATURE]... [--ligatures never|cursor|always]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --font-feature turns an~%OpenType feature of the fonts on or off, as ss01 or -liga, and may be repeated.~%--ligatures says when the ligatures of a font are drawn: always, never, or always but~%under the cursor, which is the default. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--class is the window class on X11 and the app-id on Wayland. --decorations says~%who draws the title bar on Wayland: the compositor or else common-term, common-term,~%or nobody.~%~%--padding is how many pixels the window has around the grid, or how many beside it~%and how many above and below, as 8x4. What is left over beyond whole cells goes right~%of and below the grid, or with --center-grid yes on both sides. --background-opacity~%is that of the default background; text, other backgrounds and pictures stay opaque.~%--resize-increments no lets a window manager on X11 choose sizes between whole cells.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--decorations auto|client|none] [--input-method on|off]~%                [--padding N|HxV] [--center-grid yes|no]~%                [--background-opacity 0.0-1.0] [--resize-increments yes|no]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--font-feature FEATURE]... [--ligatures never|cursor|always]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --font-feature turns an~%OpenType feature of the fonts on or off, as ss01 or -liga, and may be repeated.~%--ligatures says when the ligatures of a font are drawn: always, never, or always but~%under the cursor, which is the default. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--class is the window class on X11 and the app-id on Wayland. --decorations says~%who draws the title bar on Wayland: the compositor or else common-term, common-term,~%or nobody. --input-method off takes text from the keyboard alone and not from the~%input method of the desktop, such as fcitx or ibus.~%~%--padding is how many pixels the window has around the grid, or how many beside it~%and how many above and below, as 8x4. What is left over beyond whole cells goes right~%of and below the grid, or with --center-grid yes on both sides. --background-opacity~%is that of the default background; text, other backgrounds and pictures stay opaque.~%--resize-increments no lets a window manager on X11 choose sizes between whole cells.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))

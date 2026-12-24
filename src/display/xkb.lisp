@@ -1,17 +1,4 @@
 (in-package #:lispterm.display.wayland)
-(cffi:define-foreign-library xkbcommon (:unix "libxkbcommon.so.0"))
-(defvar *xkb-library* nil)
-(defun ensure-xkb-library ()
-  (or *xkb-library*
-      (let ((path (or (let ((public (uiop:getenv "COMTERM_XKBCOMMON_LIBRARY")))
-                        (and public (plusp (length public)) public))
-                      (uiop:getenv "LISPTERM_XKBCOMMON_LIBRARY"))))
-        (setf *xkb-library*
-              (if (and path (plusp (length path)))
-                  (cffi:load-foreign-library path)
-                  (cffi:use-foreign-library xkbcommon))))))
-(cffi:defcfun ("xkb_context_new" %xkb-context-new) :pointer (flags :int))
-(cffi:defcfun ("xkb_context_unref" %xkb-context-unref) :void (context :pointer))
 (cffi:defcfun ("xkb_keymap_new_from_buffer" %xkb-keymap-new) :pointer
   (context :pointer) (buffer :pointer) (length :unsigned-long) (format :int) (flags :int))
 (cffi:defcfun ("xkb_keymap_unref" %xkb-keymap-unref) :void (keymap :pointer))
@@ -133,9 +120,24 @@
          (:typed (xkb-keysym xkb code group
                    (logandc2 mask (lispterm.display::chord-mask names))))
          (:base (xkb-keysym xkb code 0 0)))))))
+(defun xkb-composed-key (xkb compose keycode repeat-p)
+  "As XKB-NORMALIZED-KEY, after the dead keys and Compose sequences typed before."
+  (let ((mask (xkb-real-modifiers (xkb-state xkb)))
+        (chords (lispterm.display::chord-mask (xkb-modifier-names xkb))))
+    (lispterm.display::compose-press
+     compose keycode
+     (xkb-keysym xkb (+ keycode 8)
+                 (%xkb-serialize-layout (xkb-state xkb) +xkb-effective-layout+)
+                 (logandc2 mask chords))
+     (xkb-normalized-key xkb keycode)
+     :chord-p (logtest mask chords) :repeat-p repeat-p)))
 (defun key-pressed (state keycode)
   "Send a press, or a repeat for a key that is already down."
-  (let* ((xkb (wayland-state-xkb state)) (description (and xkb (xkb-normalized-key xkb keycode))))
+  (let* ((xkb (wayland-state-xkb state))
+         (description (and xkb (xkb-composed-key
+                                xkb (wayland-state-compose state) keycode
+                                (find keycode (wayland-state-held-keys state)
+                                      :key #'lispterm.display::held-key-code)))))
     (when description
       (lispterm.trace:trace-event :key-emit)
       (multiple-value-bind (action modifiers held)
@@ -145,6 +147,7 @@
         (apply #'protocol-emit state :key :action action :modifiers modifiers description)))))
 (defun key-released (state keycode)
   (let ((xkb (wayland-state-xkb state)))
+    (lispterm.display::compose-release (wayland-state-compose state) keycode)
     (when xkb
       (multiple-value-bind (entry modifiers held)
           (lispterm.display::release-key (wayland-state-held-keys state) keycode (xkb-modifiers xkb))
@@ -157,7 +160,8 @@
   (when (member opcode '(1 3))
     (setf (wayland-state-input-serial state) (bytes-u32 payload 0)))
   (when (member opcode '(1 2))
-    (setf (wayland-state-focused-p state) (= opcode 1)))
+    (setf (wayland-state-focused-p state) (= opcode 1))
+    (lispterm.display::reset-compose (wayland-state-compose state)))
   (case opcode
     ;; Keep ancillary ownership in the wire queue until the payload is valid.
     (0 (unless (= (length payload) 8) (wire-error "invalid keymap payload" nil))

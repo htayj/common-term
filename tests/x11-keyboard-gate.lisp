@@ -423,6 +423,10 @@ key of the keypad with no kitty flags in force."
   (install-keymap "second-group" :group 1)
   (second-group-checks)
   (check :dead-key nil (events-of #\`))
+  (check :dead-key-composes "â" (fourth (main-event #\a)))
+  (check :and-is-over "a" (fourth (main-event #\a)))
+  (events-of #\`)
+  (check-bytes :composed-bytes "â" #\a)
   (install-keymap "us")
   (with-chords-for-application
     (modify-other-keys-checks)

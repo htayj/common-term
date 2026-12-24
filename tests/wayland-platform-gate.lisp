@@ -1,7 +1,7 @@
 ;;;; Output scale, window decorations and drops in real windows on a private headless
 ;;;; Sway. A virtual pointer drives them and a second client is the source of the drags.
 ;;;; Every picture is taken by grim from the compositor. Arguments choose sections of
-;;;; scale, frame, font, drop; without any all run.
+;;;; scale, frame, font, drop, input-method; without any all run.
 (defpackage #:lispterm.wayland-platform.gate
   (:use #:cl) (:export #:run) (:local-nicknames (#:wl #:lispterm.display.wayland)))
 (in-package #:lispterm.wayland-platform.gate)
@@ -458,6 +458,7 @@
                                 (when (chosen "scale") (scale-section compositor))
                                 (when (chosen "frame") (frame-section compositor))
                                 (when (chosen "font") (font-change compositor))))))
-    (when (chosen "drop") (call-with-compositor "pixman" #'drop-section)))
+    (when (chosen "drop") (call-with-compositor "pixman" #'drop-section))
+    (when (chosen "input-method") (call-with-compositor "pixman" 'input-method-section)))
   (format t "~&WAYLAND PLATFORM GATE ~:[FAIL ~D of ~D~;PASS ~*~D~]~%" (zerop *failures*) *failures* *checks*)
   (zerop *failures*))

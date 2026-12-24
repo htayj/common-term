@@ -11,6 +11,7 @@
     mutation lives in nerimux/terminal/actions.")
   (:export
    #:screen-geometry-generation
+   #:screen-reset-generation
    #:screen-geometry-columns
    #:screen-geometry-rows
    #:screen-column-mode

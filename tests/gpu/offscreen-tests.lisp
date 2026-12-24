@@ -1143,6 +1143,7 @@ rendition and with a picture above and below it."
            (check-font-changes context)
            (check-emoji context)
            (check-shaping context)
+           (check-preedit context)
            (check-sized-text context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)

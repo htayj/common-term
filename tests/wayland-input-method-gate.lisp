@@ -1,0 +1,246 @@
+;;;; Input methods in the whole program on the headless Sway of the platform gate. The
+;;;; input method is a client of zwp_input_method_v2 here, with a small window of its own
+;;;; that Sway puts at the cursor the terminal reports.
+(in-package #:lispterm.wayland-platform.gate)
+
+(defconstant +popup-color+ #xff00ff)
+(defvar *read* 0 "How much of the input of the application was checked.")
+
+;; ACTIVE-P and PURPOSE are as of the last DONE, of which SERIAL counts them.
+(defstruct (input-method (:conc-name method-) (:constructor make-input-method))
+  state object (serial 0) active-p pending-active-p purpose log)
+
+(defun method-send (method opcode &rest arguments)
+  (apply #'wl:wire-send (wl::wayland-state-wire (method-state method)) (method-object method) opcode arguments))
+(defun method-serve (method) (wl::protocol-roundtrip (method-state method)))
+(defun method-done (method)
+  "Apply what was sent. The compositor ignores it with an old serial."
+  (method-send method 3 (method-serial method))
+  (method-serve method))
+
+(defun method-event (method opcode payload)
+  (case opcode
+    (0 (setf (method-pending-active-p method) t))
+    (1 (setf (method-pending-active-p method) nil))
+    (4 (setf (method-purpose method) (wl::bytes-u32 payload 4)))
+    (5 (incf (method-serial method))
+       (setf (method-active-p method) (method-pending-active-p method))
+       (push (if (method-active-p method) :active :inactive) (method-log method)))
+    (6 (error "Sway has another input method"))))
+
+(defun open-method ()
+  "An input method with a popup of 10 by 10 logical pixels."
+  (let* ((state (wl::make-wayland-state :wire (wl:wire-connect))) (wire (wl::wayland-state-wire state))
+         (names nil) (method (make-input-method :state state)))
+    (setf (gethash 1 (wl::wire-handlers wire))
+          (lambda (id opcode payload)
+            (declare (ignore id))
+            (when (= opcode 0) (error "Sway refused the input method: ~A" (wl::payload-string payload 8))))
+          (wl::wayland-state-registry state)
+          (wl::wire-id wire :registry
+                       (lambda (id opcode payload)
+                         (declare (ignore id))
+                         (when (= opcode 0)
+                           (push (cons (wl::payload-string payload 4) (wl::bytes-u32 payload 0)) names)))))
+    (wl:wire-send wire 1 1 (wl::wayland-state-registry state))
+    (wl::protocol-roundtrip state)
+    ;; Objects have to be numbered in the order of the requests that make them.
+    (labels ((bind (interface version)
+               (wl::registry-bind state (or (cdr (assoc interface names :test #'string=))
+                                            (error "Sway has no ~A" interface))
+                                  interface version (constantly nil)))
+             (make (object opcode &rest arguments)
+               "Send a request that makes an object whose number stands at :NEW."
+               (let ((id (wl::wire-id wire :object (constantly nil))))
+                 (apply #'wl:wire-send wire object opcode (substitute id :new arguments))
+                 id)))
+      (let* ((manager (bind "zwp_input_method_manager_v2" 1)) (seat (bind "wl_seat" 1))
+             (compositor (bind "wl_compositor" 4)) (buffers (bind "wp_single_pixel_buffer_manager_v1" 1))
+             (viewporter (bind "wp_viewporter" 1))
+             (object (make manager 0 seat :new)) (surface (make compositor 0 :new)))
+        (setf (method-object method) object
+              (gethash object (wl::wire-handlers wire))
+              (lambda (id opcode payload)
+                (declare (ignore id))
+                (method-event method opcode payload)))
+        (make object 4 :new surface)
+        (let ((buffer (make buffers 1 :new #xffffffff 0 #xffffffff #xffffffff))
+              (viewport (make viewporter 1 :new surface)))
+          (wl:wire-send wire viewport 2 10 10)
+          (wl:wire-send wire surface 1 buffer 0 0)
+          (wl:wire-send wire surface 2 0 0 10 10)
+          (wl:wire-send wire surface 6))
+        (method-serve method)
+        method))))
+
+(defun close-method (method) (wl:wire-close (wl::wayland-state-wire (method-state method))))
+
+(defun wait-for-method (method active-p)
+  (wait-until (lambda () (method-serve method) (eq active-p (method-active-p method)))))
+
+(defun compose (method text &optional (begin 0) (end begin))
+  (method-serve method)
+  (method-send method 1 (wl::wl-string text) begin end)
+  (method-done method)
+  (sleep .25))
+(defun commit (method text)
+  (method-serve method)
+  (method-send method 0 (wl::wl-string text))
+  (method-done method)
+  (sleep .25))
+
+(defun popup-corner (screen)
+  "The left top pixel of the popup of the input method, or NIL."
+  (let ((index (position +popup-color+ (third screen))))
+    (and index (reverse (multiple-value-list (floor index (first screen)))))))
+
+(defun changed-box (before after)
+  "The left, top, right and bottom of the pixels that differ, but for the popup."
+  (let ((width (first before)) (columns nil) (rows nil))
+    (loop for old across (third before) for new across (third after) for index from 0
+          unless (or (= old new) (= old +popup-color+) (= new +popup-color+))
+            do (multiple-value-bind (y x) (floor index width) (push x columns) (push y rows)))
+    (and columns (list (reduce #'min columns) (reduce #'min rows)
+                       (1+ (reduce #'max columns)) (1+ (reduce #'max rows))))))
+
+(defun terminal-output (text)
+  "Write TEXT to the terminal as its application does."
+  (with-open-file (out (string-trim '(#\Newline) (uiop:read-file-string (path "tty")))
+                       :direction :output :if-exists :append :external-format :utf-8)
+    (write-string text out))
+  (sleep .25))
+
+(defun call-with-host (function &rest options)
+  (uiop:delete-file-if-exists (path "input"))
+  (setf *read* 0)
+  (let ((host (apply #'lispterm:open :backend :wayland :title "float-target" :rows 8 :columns 40
+                     :argv (list "/bin/sh" "-c" "stty raw -echo; tty > \"$1\"; exec cat > \"$2\"" "child"
+                                 (path "tty") (path "input"))
+                     options)))
+    (unwind-protect
+         (progn (wait-until (lambda () (probe-file (path "input"))))
+                ;; Sway forgets a move that comes before the window is shown.
+                (wait-until (lambda ()
+                              (swaymsg "[title=\"float-target\"] move position 200 100")
+                              (sleep .1)
+                              (equal '(200 100) (butlast (window-rectangle "float-target") 2))))
+                (sleep .3)
+                (funcall function host))
+      (handler-case (lispterm:close host) (lispterm:host-error () nil)))))
+
+(defun check-input (label expected)
+  (flet ((read-input () (subseq (uiop:read-file-string (path "input") :external-format :utf-8) *read*)))
+    (wait-until (lambda () (string= expected (read-input))) 2)
+    (let ((input (read-input)))
+      (incf *read* (length input))
+      (check label expected input))))
+
+(defun host-bar (host) (getf (getf (lispterm:status host) :geometry) :title-bar-height 0))
+
+(defun type-dead-key ()
+  "The wait lets the window find the keyboard, which the seat gets with this program."
+  (uiop:run-program '("wtype" "-s" "200" "-k" "dead_acute" "-k" "e" "-k" "x")))
+
+(defparameter *padding* '(10 6) "That of the windows with a title bar, which are translucent as well.")
+
+(defun input-method-window (method scale renderer decorations)
+  "Text by an input method in one window. The value is a list of pictures."
+  (let ((pictures nil))
+    (apply #'call-with-host
+     (lambda (host)
+       (labels ((label (name) (list :input-method scale renderer decorations name))
+                (esc (text) (format nil "~C~A" #\Esc text))
+                (picture () (first (push (screen) pictures)))
+                (cell (row column rows columns)
+                  "The box of cells in pixels of the output."
+                  (destructuring-bind (x y width height) (window-rectangle "float-target")
+                    (declare (ignore width height))
+                    (let ((left (+ x (* 8 column) (if (eq decorations :client) (first *padding*) 0)))
+                              (top (+ y (host-bar host) (* 16 row)
+                                      (if (eq decorations :client) (second *padding*) 0))))
+                      (mapcar (lambda (value) (round (* scale value)))
+                              (list left top (+ left (* 8 columns)) (+ top (* 16 rows)))))))
+                (inside-p (box outer)
+                  (and box (<= (first outer) (first box)) (<= (second outer) (second box))
+                       (>= (third outer) (third box)) (>= (fourth outer) (fourth box)))))
+         (check (label :title-bar) (eq decorations :client) (plusp (host-bar host)))
+         (check (label :activated) t (wait-for-method method t))
+         (check (label :purpose-is-a-terminal) 13 (method-purpose method))
+         (terminal-output (format nil "~A~A" (esc "[2J") (esc "[3;6Hold text")))
+         (terminal-output (esc "[3;6H"))
+         (method-serve method)
+         (sleep .1)
+         (let ((before (picture)))
+           (check (label :popup-is-below-the-cursor) (list (first (cell 2 5 1 1)) (fourth (cell 2 5 1 1)))
+                  (popup-corner before))
+           (compose method "かな" 6)
+           (let ((composing (picture)))
+             (check (label :drawn-at-the-cursor) t
+                    (inside-p (changed-box before composing) (cell 2 5 1 5))))
+           (check-input (label :composing-sends-nothing) "")
+           (compose method "")
+           (check (label :nothing-is-left) nil (changed-box before (picture)))
+           (compose method "x" 1)
+           (commit method "仮名 é")
+           (check-input (label :committed) "仮名 é")
+           (check (label :commit-ends-the-preedit) nil (changed-box before (picture)))
+           (compose method "y" 1)
+           (terminal-output (format nil "~A~A" (esc "[=24;1u") (esc "[6;11H")))
+           (commit method "é漢")
+           (check-input (label :kitty-text) (esc "[0;;233:28450u"))
+           (method-serve method)
+           (sleep .1)
+           (check (label :popup-follows) (list (first (cell 5 10 1 1)) (fourth (cell 5 10 1 1)))
+                  (popup-corner (picture)))
+           (terminal-output (format nil "~A~A" (esc "[=0;1u") (esc "[3;6H")))
+           (compose method "lost" 4)
+           (let ((log (length (method-log method))))
+             (call-with-display
+              (lambda (other)
+                (settle other)
+                (check (label :focus-goes-elsewhere) t
+                       (progn (method-serve method) (> (length (method-log method)) log))))
+              :title "float-other" :renderer :cpu :window-class "other"))
+           (sleep .3)
+           (check (label :active-again) t (wait-for-method method t))
+           (check (label :focus-loss-drops-the-preedit) nil (changed-box before (picture)))
+           (check-input (label :and-sends-nothing) "")
+           (compose method "lost" 4)
+           (terminal-output (esc "c"))
+           (method-serve method)
+           (let ((after-reset (picture)))
+             (compose method "")
+             (check (label :reset-drops-the-preedit) nil (changed-box after-reset (picture))))
+           (check (label :active-after-reset) t (wait-for-method method t))
+           (commit method "ok")
+           (check-input (label :text-after-reset) "ok")
+           (type-dead-key)
+           (check-input (label :dead-key) "éx")
+           (check (label :host-errors) nil (lispterm:host-errors host)))))
+     :renderer renderer :decorations decorations
+     (when (eq decorations :client) (list :padding *padding* :background-opacity 0.7)))
+    pictures))
+
+(defun input-method-section ()
+  (let ((method (open-method)))
+    (unwind-protect
+         (progn
+           (dolist (scale '(1 3/2))
+             (set-output scale)
+             (dolist (decorations '(:none :client))
+               (let ((cpu (input-method-window method scale :cpu decorations))
+                     (gpu (input-method-window method scale :gpu decorations)))
+                 (check (list :input-method scale decorations :renderers-agree)
+                        (mapcar (constantly nil) cpu) (mapcar #'changed-box cpu gpu)))))
+           (set-output 1)
+           (check :inactive-without-a-window t (wait-for-method method nil))
+           (setf (method-log method) nil)
+           (call-with-host
+            (lambda (host)
+              (declare (ignore host))
+              (method-serve method)
+              (check :turned-off-never-asks nil (method-log method))
+              (type-dead-key)
+              (check-input :dead-keys-work-without-one "éx"))
+            :renderer :cpu :input-method nil))
+      (close-method method))))

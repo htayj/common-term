@@ -33,7 +33,9 @@
   ;; Whether every pixel of the terminal is opaque, and the size declared to be.
   (opaque-test (constantly t)) opaque-size
   frame-pieces frame-buffers frame-drawn pointer-piece pointer-region pointer-serial pointer-pressed
-  committed-scale)
+  committed-scale
+  ;; The COMPOSE of the keyboard, or NIL, and the TEXT-INPUT of an input method.
+  compose (input-method-p nil) text-input)
 (defun protocol-pump (state &optional (timeout 0))
   (let ((wire (wayland-state-wire state)))
     (wire-poll wire timeout) (wire-dispatch wire)))
@@ -126,14 +128,16 @@
                            (app-id "common-term") (decorations :auto) (title-height 0)
                            (title-font (constantly nil)) (density-chooser (constantly 1))
                            (opaque-test (constantly t))
-                           (event-sink (constantly nil)) (resize-sink (constantly nil)))
+                           (event-sink (constantly nil)) (resize-sink (constantly nil))
+                           compose input-method)
   (let* ((wire (wire-connect name))
          (state (make-wayland-state :wire wire :width width :height height
                                    :title title :event-sink event-sink :resize-sink resize-sink
                                    :app-id app-id :decorations decorations
                                    :title-height title-height :title-font title-font
                                    :opaque-test opaque-test
-                                   :density-chooser density-chooser)))
+                                   :density-chooser density-chooser
+                                   :compose compose :input-method-p input-method)))
     (handler-case
         (progn
           (setf (gethash 1 (wire-handlers wire))

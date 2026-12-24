@@ -129,6 +129,7 @@
    #:enqueue-user-defined-key-status-reply
    #:enqueue-keyboard-language-reply
    #:encode-key-event
+   #:encode-text
    #:enter-alt-screen
    #:exit-alt-screen
    #:reset-terminal-modes
@@ -457,4 +458,5 @@
    #:screen-format-other-keys
    #:screen-backarrow-sends-backspace
    #:user-defined-key-string
-   #:encode-key-event))
+   #:encode-key-event
+   #:encode-text))

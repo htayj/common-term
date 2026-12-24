@@ -46,7 +46,9 @@
   margins
   ;; The rectangle the scrollbar was last drawn in, or NIL.
   scrollbar
-  (reverse-screen nil) (blink-phase t))
+  (reverse-screen nil) (blink-phase t)
+  ;; Whether to use an input method, and the COMPOSE of the keyboard, or NIL.
+  (input-method t) compose)
 
 (defgeneric backend-open (backend display))
 (defgeneric backend-close (backend display))
@@ -367,7 +369,7 @@ Whether the window can be translucent was settled when it opened; see BACKEND-OP
                           fallback-fonts system-fallback emoji-font shown-font-size
                           font-features (ligatures :cursor)
                           padding center-grid opacity (resize-increments t)
-                          (renderer :auto))
+                          (renderer :auto) (input-method t))
   "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
 FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
 those of the system come last. EMOJI-FONT is the font of coloured emoji. A font is a file or a family. With SHOWN-FONT-SIZE
@@ -376,7 +378,8 @@ FONT-FEATURES are strings that turn OpenType features on or off, as \"ss01\" or 
 and LIGATURES is :NEVER, :ALWAYS, or :CURSOR to join characters in the ligatures of the
 font except under the cursor.
 DECORATIONS says who draws the title bar on Wayland: the compositor or else the
-window (:AUTO), the window (:CLIENT) or nobody (:NONE).
+window (:AUTO), the window (:CLIENT) or nobody (:NONE). Without INPUT-METHOD the window
+takes text from the keyboard alone.
 PADDING is how many logical pixels the window has around the grid, or a list of how many
 beside it and how many above and below. What the window has beyond whole cells is right of
 and below the grid, or with CENTER-GRID on both sides. OPACITY, from 0.0 to 1.0, is that of
@@ -395,6 +398,7 @@ cells."
            (make-display
             :backend backend :name display-name :title title :renderer-request renderer
             :window-class window-class :decorations decorations
+            :input-method (and input-method t)
             :columns columns :rows rows :owner sb-thread:*current-thread*
             :padding-x (parse-padding padding) :padding-y (nth-value 1 (parse-padding padding))
             :center-grid (and center-grid t) :alpha (opacity-alpha opacity)
@@ -406,6 +410,7 @@ cells."
                                  :font-faces font-faces :fallback-fonts fallback-fonts
                                  :system-fallback system-fallback :emoji-font emoji-font
                                  :font-features font-features :ligatures ligatures
+                                 :input-method (and input-method t)
                                  :padding padding :center-grid center-grid :opacity opacity
                                  :resize-increments resize-increments
                                  :shown-font-size shown-font-size :renderer renderer))))
@@ -417,6 +422,7 @@ cells."
                                    :font-features font-features :ligatures ligatures))
           (record-loaded-font (display-font display) title)
           (multiple-value-call #'resize-display display (window-size-for display columns rows))
+          (setf (display-compose display) (open-compose))
           ;; Retain cleanup responsibility even if opening is interrupted.
           (setf (display-cleanup-pending-p display) t)
           ;; Broken local transports must not hold the caller indefinitely.
@@ -448,6 +454,7 @@ Backend cleanup must be retryable and retain unfinished resource ownership."
     ;; Disconnect compositor references and release export targets before context.
     (backend-close (display-backend display) display)
     (close-display-renderer display)
+    (close-compose (shiftf (display-compose display) nil))
     (setf (display-cleanup-pending-p display) nil))
   display)
 
@@ -517,6 +524,33 @@ SELECTION has none."
     (error 'display-error :detail "Display cleanup is pending"))
   (setf (display-title display) title)
   (backend-set-title (display-backend display) display title))
+
+(defgeneric backend-place-input-method (backend display x y width height)
+  (:documentation "Tell the input method that the cursor is in this rectangle of the framebuffer."))
+(defmethod backend-place-input-method (backend display x y width height)
+  (declare (ignore backend display x y width height))
+  nil)
+(defgeneric backend-reset-input-method (backend display)
+  (:documentation "Have the input method drop the text it is composing."))
+(defmethod backend-reset-input-method (backend display)
+  (declare (ignore backend display))
+  nil)
+
+(defun place-input-method (display row column cell)
+  "Have the input method show its windows at CELL, the one at ROW and COLUMN."
+  (assert-owner display)
+  (when (and (display-open-p display) (display-input-method display))
+    (let* ((font (display-font display)) (height (font-height font))
+           (width (* (font-width font) (cell-x-scale cell))))
+      (backend-place-input-method (display-backend display) display
+                                  (+ (display-origin-x display) (* column width))
+                                  (+ (display-origin-y display) (* row height))
+                                  (* width (max 1 (cell-width cell))) height))))
+
+(defun reset-input-method (display)
+  (assert-owner display)
+  (when (and (display-open-p display) (display-input-method display))
+    (backend-reset-input-method (display-backend display) display)))
 
 (defun set-icon-name (display name)
   (assert-owner display)

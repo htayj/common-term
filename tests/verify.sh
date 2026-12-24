@@ -47,6 +47,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
+  scripts/sbcl --script tests/run-input-method-tests.lisp
   scripts/sbcl --script tests/run-chrome-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
   scripts/sbcl --script tests/run-search-tests.lisp
@@ -66,6 +67,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-xkb-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
+  scripts/sbcl --script tests/run-input-method-tests.lisp
   exec scripts/sbcl --script tests/run-x11-close-tests.lisp ;;
  fonts) exec scripts/sbcl --script tests/run-font-tests.lisp ;;
  bidi)
@@ -88,6 +90,7 @@ case $gate in
  chrome) exec scripts/sbcl --script tests/run-chrome-tests.lisp ;;
  chrome-window) exec scripts/sbcl --script tests/run-chrome-gate.lisp "$@" ;;
  x11-drop) exec scripts/sbcl --script tests/run-x11-drop-gate.lisp ;;
+ x11-input-method) exec scripts/sbcl --script tests/run-x11-input-method-gate.lisp ;;
  x11-selection) exec scripts/sbcl --script tests/x11-selection-gate.lisp ;;
  x11-keyboard) exec tests/x11-keyboard-gate.sh ;;
  x11-admission) exec tests/x11-admission-gate.sh "$@" ;;

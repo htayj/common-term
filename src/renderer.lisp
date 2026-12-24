@@ -224,6 +224,18 @@ drawn, so that every one is seen."
   "TEXT cut so that its UTF-8 form fits the 4096 octets of a Wayland message."
   (subseq text 0 (min 1000 (length text))))
 
+(defun session-place-input-method (session display)
+  "Have the input method show its windows at the cursor of the frame drawn last."
+  (let ((frame (session-last-frame session)))
+    (when frame
+      (destructuring-bind (row column &rest look) (frame-cursor frame)
+        (declare (ignore look))
+        (let ((grid (frame-grid frame)))
+          (when (and (< -1 row (array-dimension grid 0)) (< -1 column (array-dimension grid 1)))
+            (when (and (plusp column) (zerop (ltd:cell-width (aref grid row column))))
+              (decf column))
+            (ltd:place-input-method display row column (aref grid row column))))))))
+
 (defun render-session (session display &key
                        (now (/ (get-internal-real-time) internal-time-units-per-second)))
   "Coalesce damage into one frame per scheduler tick; NOW permits deterministic replay."
@@ -238,7 +250,12 @@ drawn, so that every one is seen."
            ;; from the live screen even during a synchronized update.
            (holding (and (session-holding-p session now)
                          (not (session-force-frame session)) (not geometry-ready)))
-           (held (and holding (session-held-frame session)))
+           ;; The text being composed changes without the application, so it is drawn
+           ;; over the last frame when the live screen may not be shown.
+           (preedit (view-preedit view))
+           (preedit-changed (not (eq preedit (session-last-preedit session))))
+           (held (and holding (or (session-held-frame session)
+                                  (and preedit-changed (session-last-frame session)))))
            (cursor (cond (held (frame-cursor held))
                          (holding (session-last-cursor session))
                          (t (view-cursor-state session))))
@@ -270,6 +287,8 @@ drawn, so that every one is seen."
         (setf phase (not phase) next-blink (+ now 1/2) dirty t toggled t))
       (when (and (not (eq flashing (session-flash-shown-p session))) (or held (not holding)))
         (setf dirty t))
+      (when (or preedit-changed (and preedit cursor-changed))
+        (setf dirty (or held (not holding))))
       (when (and title (not (equal title (session-last-title session))))
         (ltd:set-title display (window-name title))
         (setf (session-last-title session) (copy-seq title)))
@@ -279,34 +298,43 @@ drawn, so that every one is seen."
       (when (or dirty cursor-changed)
         (lispterm.trace:trace-event :render-start :dirty (and dirty t))
         (if dirty
-            (let ((grid (if held (frame-grid held) (view-grid session)))
-                  (reverse-p (not (eq flashing
-                                      (and (if held (frame-reverse-screen held)
-                                               (lispterm.engine:reverse-screen-p screen))
-                                           t)))))
-              ;; The hook sees the very grid that is drawn, under this lock hold.
-              (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
-              (unless held (ltd:paint-margins display (margin-color screen reverse-p)))
-              (ltd:draw-frame display grid
-                :cursor-row (first cursor) :cursor-col (second cursor)
-                :cursor-visible (and (third cursor) (first look)) :cursor-shape (fourth cursor)
-                :cursor-color (second look)
-                :reverse-screen reverse-p
-                :scrollbar (cond (held (frame-scrollbar held))
-                                 ((view-scrollbar-p view) (view-scrollbar view screen)))
-                :blink-phase phase))
+            (let* ((frame (or held
+                              (make-frame :grid (view-grid session) :cursor cursor
+                                          :reverse-screen (lispterm.engine:reverse-screen-p screen)
+                                          :blink visible :appearance appearance
+                                          :scrollbar (and (view-scrollbar-p view)
+                                                          (view-scrollbar view screen)))))
+                   (reverse-p (not (eq flashing (and (frame-reverse-screen frame) t)))))
+              (multiple-value-bind (grid cursor)
+                  (draw-preedit screen (frame-grid frame) cursor preedit)
+                ;; The hook sees the very grid that is drawn, under this lock hold.
+                (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
+                (unless held (ltd:paint-margins display (margin-color screen reverse-p)))
+                (ltd:draw-frame display grid
+                  :cursor-row (first cursor) :cursor-col (second cursor)
+                  :cursor-visible (and (third cursor) (or preedit (first look)) t)
+                  :cursor-shape (fourth cursor)
+                  :cursor-color (second look)
+                  :reverse-screen reverse-p
+                  :scrollbar (frame-scrollbar frame)
+                  :blink-phase phase))
+              (setf (session-last-frame session) frame))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)
               (ltd:set-cursor display (first cursor) (second cursor)
                               :visible (and (third cursor) (first look))
-                              :shape (fourth cursor) :color (second look))))
+                              :shape (fourth cursor) :color (second look))
+              (when (session-last-frame session)
+                (setf (frame-cursor (session-last-frame session)) cursor))))
         (lispterm.trace:trace-event :draw-end)
         (ltd:present display)
+        (session-place-input-method session display)
         (lispterm.trace:trace-event :present-return)
         (incf (session-frames session))
         ;; Publish the phase with its completed frame, never ahead of a failed draw.
         (setf (session-last-cursor session) cursor (session-last-cursor-look session) look
               (session-last-appearance session) appearance
+              (session-last-preedit session) preedit
               (session-force-frame session) nil
               (session-held-frame session) nil
               (session-flash-shown-p session) (if dirty flashing (session-flash-shown-p session))

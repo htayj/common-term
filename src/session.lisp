@@ -34,6 +34,10 @@
   ;; The last complete frame, captured when a synchronized update began before
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
+  ;; The last frame drawn, without the text being composed, and that text in it.
+  last-frame last-preedit
+  ;; The resets of the screen seen, and whether the input method is to start afresh.
+  (reset-generation 0) (input-method-reset-p nil)
   (view (make-view)) last-appearance
   (focused-p nil)
   ;; Whether the window is to ask for attention: NIL, :WANTED, :SHOWN or :WITHDRAWN.
@@ -260,6 +264,14 @@ window size already updated."
               (session-geometry-intent session) (list generation rows columns)
               (session-force-frame session) t)))))
 
+(defun session-observe-reset (session)
+  "A reset of the terminal also drops the text being composed. Call under SESSION-LOCK."
+  (let ((generation (lispterm.engine:reset-generation (session-screen session))))
+    (unless (= generation (session-reset-generation session))
+      (setf (session-reset-generation session) generation)
+      (when (shiftf (view-preedit (session-view session)) nil)
+        (setf (session-input-method-reset-p session) t)))))
+
 (defun session-read-output (session)
   "Drain input and feed at most one PTY read or its saved suffix."
   (session-flush-input session)
@@ -294,6 +306,7 @@ window size already updated."
                  (lispterm.trace:trace-event :feed-done :bytes (- next start)
                    :screen (session-screen session))))
              (session-observe-geometry session)
+             (session-observe-reset session)
              (session-take-signals session)
              (setf (nerimux/terminal:screen-passthrough-queue (session-screen session)) nil
                    (nerimux/terminal:screen-clipboard-queue (session-screen session)) nil
@@ -671,11 +684,34 @@ repeats and the release of a key go where its press went."
                  (run)))
              t)))))))
 
+(defun session-return-to-bottom (session)
+  "Follow the bottom again after something was typed, where the profile says so."
+  (when (session-setting session :scroll-on-key)
+    (setf (view-top (session-view session)) nil)))
+
+(defun session-type-text (session text)
+  "Send TEXT, which no key stands for, as typed. It goes where keys go: to the prompt of
+a search, and nowhere while the keyboard selects. Call under SESSION-LOCK."
+  (setf (view-preedit (session-view session)) nil)
+  (unless (or (session-search-takes-text session text)
+              (view-keyboard-cursor (session-view session)))
+    (let ((bytes (lispterm.engine:encode-text (session-screen session) text)))
+      (when bytes
+        (session-write session bytes)
+        (session-return-to-bottom session)))))
+
+(defun session-compose-text (session event)
+  "Show the text of the PREEDIT-EVENT EVENT as being composed. Call under SESSION-LOCK."
+  (let ((composing-p (string/= "" (ltd:preedit-event-text event))))
+    (setf (view-preedit (session-view session)) (and composing-p event))
+    (when (and composing-p (not (view-search (session-view session)))
+               (not (view-keyboard-cursor (session-view session))))
+      (session-return-to-bottom session))))
+
 (defun session-key-event (session event)
   "Act on a key the window keeps, or send the application what the key gives. Call
 under SESSION-LOCK."
-  (let ((screen (session-screen session)) (view (session-view session))
-        (key (ltd:key-event-key event)) (action (ltd:key-event-action event)))
+  (let ((screen (session-screen session)) (key (ltd:key-event-key event)) (action (ltd:key-event-action event)))
     (unless (session-claim-key session event)
       (let ((bytes (lispterm.engine:encode-key-event screen key
                      :modifiers (ltd:key-event-modifiers event)
@@ -685,10 +721,8 @@ under SESSION-LOCK."
                      :action action)))
         (when bytes
           (session-write session bytes)
-          (when (and (not (eq action :release)) (not (ltd:key-modifier key))
-                     (lispterm.engine:profile-setting (lispterm.engine:profile screen)
-                                                      :scroll-on-key))
-            (setf (view-top view) nil)))))))
+          (when (and (not (eq action :release)) (not (ltd:key-modifier key)))
+            (session-return-to-bottom session)))))))
 
 (defun session-event (session event)
   (typecase event
@@ -701,8 +735,9 @@ under SESSION-LOCK."
     (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event
      (sb-thread:with-mutex ((session-lock session))
-       (unless (session-search-takes-text session (ltd:text-event-text event))
-         (session-write session (utf8 (ltd:text-event-text event))))))
+       (session-type-text session (ltd:text-event-text event))))
+    (ltd:preedit-event
+     (sb-thread:with-mutex ((session-lock session)) (session-compose-text session event)))
     (ltd:paste-event
      (sb-thread:with-mutex ((session-lock session))
        (session-paste session (ltd:paste-event-text event))))
@@ -712,6 +747,7 @@ under SESSION-LOCK."
        (setf (view-claimed-keys (session-view session)) nil
              (view-pointing-p (session-view session)) nil
              (session-focused-p session) (and (ltd:focus-event-focused-p event) t))
+       (unless (session-focused-p session) (setf (view-preedit (session-view session)) nil))
        (when (session-focused-p session)
          (setf (session-attention session)
                (and (eq :shown (session-attention session)) :withdrawn)))

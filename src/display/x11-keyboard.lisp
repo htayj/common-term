@@ -142,6 +142,14 @@ and a release before every repeated press."
 (defun state-modifiers (keyboard state)
   (ltd::mask-modifiers (ldb (byte 8 0) state) (keyboard-modifiers keyboard)))
 
+(defun state-chord-p (keyboard state)
+  (logtest (ldb (byte 8 0) state) (ltd::chord-mask (keyboard-modifiers keyboard))))
+
+(defun typed-keysym (keyboard code state)
+  "The keysym key CODE types under STATE, whatever chord it is part of."
+  (key-keysym keyboard code (ldb (byte 2 13) state)
+              (logandc2 (ldb (byte 8 0) state) (ltd::chord-mask (keyboard-modifiers keyboard)))))
+
 (defun translate-key (keyboard code state)
   "Describe key CODE under the STATE field of a core event, as key-event initargs."
   (let* ((names (keyboard-modifiers keyboard))
