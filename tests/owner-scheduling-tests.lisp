@@ -45,6 +45,8 @@
               (declare (ignore pty timeout))
               (push :write log) (push (copy-seq bytes) written) (length bytes)))
       (cons 'lispterm::window-geometry-intent (lambda (&rest x) (declare (ignore x))))
+      (cons 'lispterm::window-set-cell-metrics (lambda (&rest x) (declare (ignore x))))
+      (cons 'lispterm::window-publish-state (lambda (&rest x) (declare (ignore x))))
       (cons 'ltd:poll-events
             (lambda (&rest x)
               (declare (ignore x)) (push :poll log)

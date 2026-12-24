@@ -27,6 +27,8 @@
     (cons 'ltd:poll-events (lambda (d &key timeout) (ltd::backend-poll :wayland d timeout)))
     (cons 'lispterm::session-read-output (lambda (&rest x) (declare (ignore x)) nil))
     (cons 'lispterm::window-geometry-intent (lambda (&rest x) (declare (ignore x))))
+    (cons 'lispterm::window-set-cell-metrics (lambda (&rest x) (declare (ignore x))))
+    (cons 'lispterm::window-publish-state (lambda (&rest x) (declare (ignore x))))
     (cons 'ltd:geometry-tick (lambda (&rest x) (declare (ignore x))))
     (cons 'ltd:geometry-status (lambda (&rest x) (declare (ignore x))))
     (cons 'ltd:display-metrics (lambda (&rest x) (declare (ignore x)))))

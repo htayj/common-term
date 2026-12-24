@@ -32,6 +32,7 @@
                 (3 (push '(:close) (lispterm.display.wayland::wayland-window-events window))))))
       (cons 'lispterm.display.wayland::keyboard-repeat (lambda (&rest x) (declare (ignore x))))
       (cons 'lispterm.display.wayland::protocol-collect-buffers (lambda (&rest x) (declare (ignore x))))
+      (cons 'lispterm.pty:pty-resize (lambda (&rest x) (declare (ignore x))))
       (cons 'lispterm.pty:pty-write
             (lambda (pty bytes &key timeout)
               (declare (ignore pty timeout))
@@ -41,6 +42,8 @@
       (cons 'ltd:close-display
             (lambda (d) (incf closed) (setf (ltd::display-open-p d) nil)))
       (cons 'lispterm::window-geometry-intent (lambda (&rest x) (declare (ignore x))))
+      (cons 'lispterm::window-set-cell-metrics (lambda (&rest x) (declare (ignore x))))
+      (cons 'lispterm::window-publish-state (lambda (&rest x) (declare (ignore x))))
       (cons 'ltd:geometry-tick (lambda (&rest x) (declare (ignore x))))
       (cons 'ltd:geometry-status (lambda (&rest x) (declare (ignore x))))
       (cons 'ltd:display-metrics (lambda (&rest x) (declare (ignore x))))

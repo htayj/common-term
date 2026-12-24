@@ -20,6 +20,7 @@
                       (sleep .001))))
     (with-functions
      (list
+      (cons 'lispterm.pty:pty-resize (lambda (&rest x) (declare (ignore x))))
       (cons 'lispterm.pty:pty-write
             (lambda (pty chunk &key timeout)
               (declare (ignore pty timeout))
