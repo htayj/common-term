@@ -7,17 +7,20 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size bold-font italic-font bold-italic-font
+                    fallback-fonts system-fallback
                     rows columns backend renderer title window-class
                     profile settings keys term)
   "Set what a window opens with unless the command line says otherwise. FONT is
-the path of a font file and FONT-SIZE its height in pixels. BOLD-FONT,
-ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces. PROFILE names a
+a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FONT,
+ITALIC-FONT and BOLD-ITALIC-FONT are those faces, which a family has by itself.
+FALLBACK-FONTS lists the fonts to try in order for a character FONT lacks, and with
+SYSTEM-FALLBACK those fontconfig knows come after them. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
 (:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
 them, as (\"C-S-c\" :copy). TERM is the terminfo entry programs are told to use,
 as \"common-term\". Later calls add to earlier ones."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   rows columns backend renderer title window-class profile term))
+                   fallback-fonts system-fallback rows columns backend renderer title window-class profile term))
   (loop for (name value) on options by #'cddr
         do (case name
              (:settings
@@ -59,7 +62,8 @@ directory. An error in a file is reported and the rest of that file skipped."
 (defun launcher-options (arguments)
   (let ((options (list :backend :auto :renderer :auto :rows 30 :columns 100
                        :window-class "common-term"))
-        (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '()))
+        (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '())
+        (fallback-fonts '()))
     (loop for (name value) on *configuration* by #'cddr
           unless (member name '(:profile :settings :term))
             do (setf (getf options name) value))
@@ -104,6 +108,8 @@ directory. An error in a file is reported and the rest of that file skipped."
            (setf (getf options :italic-font) (value argument)))
           ((string= argument "--bold-italic-font")
            (setf (getf options :bold-italic-font) (value argument)))
+          ((string= argument "--fallback-font") (push (value argument) fallback-fonts))
+          ((string= argument "--system-fallback") (setf (getf options :system-fallback) t))
           ((string= argument "--font-size")
            (setf (getf options :font-size) (positive argument)))
           ((string= argument "--no-init"))
@@ -118,10 +124,11 @@ directory. An error in a file is reported and the rest of that file skipped."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--bold-font FILE] [--italic-font FILE] [--bold-italic-font FILE]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --bold-font, --italic-font and --bold-italic-font~%name the files of those faces; without one the regular face is struck twice or~%slanted. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))
+    (when fallback-fonts (setf (getf options :fallback-fonts) (reverse fallback-fonts)))
     (when (configured-profile-p profile-name profile-overrides)
       (let ((settings (copy-list (getf *configuration* :settings))))
         (loop for (name text) in (reverse profile-overrides)
@@ -133,6 +140,21 @@ directory. An error in a file is reported and the rest of that file skipped."
                      (or profile-name (getf *configuration* :profile) :default)
                      settings))))
     (values options autolith-p argv)))
+
+(defvar *command-line* '() "The arguments this program was started with.")
+
+(defvar *settings-hooks* '()
+  "Functions of a host and the settings, called on the owner of its window after
+the init files were read again.")
+
+(defun follow-font-configuration (host settings)
+  "Draw the window of HOST with the font configured now, or with that of the command
+line, which still has the last word."
+  (declare (ignore settings))
+  (let ((options (launcher-options *command-line*)))
+    (when (listp options) (window-change-font host options))))
+
+(pushnew 'follow-font-configuration *settings-hooks*)
 
 (defun export-terminal-name ()
   "Name the configured terminfo entry, or the default one, in TERM. A configured
@@ -253,6 +275,7 @@ The shell ends this process with status 1 after a display or close error."
                       :test #'string=)
               (plusp (length (uiop:getenv "COMTERM_NO_INIT"))))
     (load-configuration))
+  (setf *command-line* arguments)
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
     (unless (eq argv :help)
       (if autolith-p

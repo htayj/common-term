@@ -35,6 +35,8 @@
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
   (view (make-view)) last-appearance
+  ;; What the window still has to do to its font, the latest first: :UP, :DOWN, :RESET.
+  font-changes
   ;; The window owner alone enqueues/drains. Observers use INPUT-LOCK.
   (input-lock (sb-thread:make-mutex :name "lispterm input"))
   input-head input-tail (input-offset 0) (input-pending 0))
@@ -337,6 +339,10 @@ use it here. A drag that began here stays here until its button goes up."
   "Scroll by UNIT, back when DIRECTION is 1 and forward when it is -1."
   (let ((view (session-view session)) (screen (session-screen session)))
     (scroll-view-and-cursor view screen (* direction (scroll-distance screen unit)))))
+
+(defun session-change-font-size (session direction)
+  "Have the window draw its font larger, smaller or as at first."
+  (push direction (session-font-changes session)))
 
 (defun session-toggle-selection-mode (session)
   (let ((view (session-view session)))

@@ -71,6 +71,12 @@ character, by the one it has in the first layout, and by the one Shift gives it.
      nil session-paste-selection :primary)
     (:selection-mode "Start selecting with the keyboard, or stop."
      nil session-toggle-selection-mode)
+    (:font-size-up "Draw the text larger."
+     t session-change-font-size :up)
+    (:font-size-down "Draw the text smaller."
+     t session-change-font-size :down)
+    (:font-size-reset "Draw the text in the size the window opened with."
+     nil session-change-font-size :reset)
     (:scroll-line-up "Scroll back by a line."
      t session-scroll :line 1)
     (:scroll-line-down "Scroll forward by a line."
@@ -100,7 +106,10 @@ character, by the one it has in the first layout, and by the one Shift gives it.
   (chord-table "S-Prior" :scroll-half-page-up "S-Next" :scroll-half-page-down
                "S-Insert" :paste-primary
                "C-S-c" :copy "C-S-v" :paste
-               "C-S-Space" :selection-mode))
+               "C-S-Space" :selection-mode
+               "C-S-+" :font-size-up "C-S-=" :font-size-up "C-S-Kp-Add" :font-size-up
+               "C-S--" :font-size-down "C-S-Kp-Minus" :font-size-down
+               "C-S-Backspace" :font-size-reset))
 
 (defvar *key-bindings* '()
   "The user's bindings, from chord to action, which hide the default ones. NIL as

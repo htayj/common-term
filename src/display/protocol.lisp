@@ -167,11 +167,65 @@
     (assert-owner display))
   (setf (display-framebuffer-storage display) pixels))
 
+(defun load-display-font (display path size faces fallbacks system-fallback shown-size)
+  (let ((font (apply #'load-font path size
+                     :fallbacks fallbacks :system-fallback system-fallback
+                     :on-open (lambda (font) (record-loaded-font font (display-title display)))
+                     faces)))
+    (if (or (null shown-size) (eql shown-size (font-size font)))
+        font
+        (unwind-protect (resized-font font shown-size) (close-font font)))))
+
+(defun font-suits-window-p (display font)
+  "Whether the window of DISPLAY holds a grid of FONT no larger than a grid may be."
+  (and (<= (floor (display-width display) (font-width font)) 500)
+       (<= (floor (display-height display) (font-height font)) 300)))
+
+(defun replace-font (display font)
+  "Draw with FONT from now on, in the window as it is, and free the font before it.
+Return the event of the new grid. On an error the old font stays."
+  (let ((old (display-font display)) (done-p nil))
+    (unwind-protect
+         (progn
+           (unless (font-suits-window-p display font)
+             (error 'display-error :detail "The font is too small for the window"))
+           (setf (display-font display) font)
+           (prog1 (resize-display display (display-width display) (display-height display))
+             (setf done-p t)))
+      (cond (done-p (close-font old))
+            (t (setf (display-font display) old)
+               (close-font font))))))
+
+(defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback)
+  "Draw with another font, named as OPEN-DISPLAY takes it, as REPLACE-FONT does."
+  (assert-owner display)
+  (let ((font (load-display-font display font-path font-size font-faces fallback-fonts
+                                 system-fallback nil)))
+    (record-loaded-font font (display-title display))
+    (replace-font display font)))
+
+(defun change-font-size (display direction)
+  "Draw the font a size larger with :UP, a size smaller with :DOWN, or as it was opened
+with :RESET. Return the event of the new grid, or NIL when there is no such size or
+the window would hold too many cells of it."
+  (assert-owner display)
+  (let* ((old (display-font display)) (size (next-font-size old direction)))
+    (when size
+      (let ((font (resized-font old size)))
+        (cond ((font-suits-window-p display font)
+               (record-loaded-font font (display-title display))
+               (replace-font display font))
+              (t (close-font font) nil))))))
+
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term")
                           (columns 80) (rows 24) font-path font-size font-faces
+                          fallback-fonts system-fallback shown-font-size
                           (renderer :auto))
-  "FONT-FACES is a plist of the font files for :BOLD, :ITALIC and :BOLD-ITALIC text."
+  "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
+FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
+those of the system come last. A font is a file or a family. With SHOWN-FONT-SIZE
+the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to."
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
   (check-type columns (integer 1 10000))
@@ -188,10 +242,14 @@
                                  :title title :columns columns :rows rows
                                  :window-class window-class
                                  :font-path font-path :font-size font-size
-                                 :font-faces font-faces :renderer renderer))))
+                                 :font-faces font-faces :fallback-fonts fallback-fonts
+                                 :system-fallback system-fallback
+                                 :shown-font-size shown-font-size :renderer renderer))))
     (handler-case
         (progn
-          (setf (display-font display) (apply #'load-font font-path font-size font-faces))
+          (setf (display-font display)
+                (load-display-font display font-path font-size font-faces fallback-fonts
+                                   system-fallback shown-font-size))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))

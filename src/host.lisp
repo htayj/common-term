@@ -53,13 +53,18 @@ when the owner is supervising a display retained by failed startup."
       (error 'host-error :operation :join :host host :detail "Native display cleanup is pending"))
     (sb-thread:with-mutex ((host-lock host)) (setf (host-thread host) nil))))
 
-(defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
+(defun open (&rest options &key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
                   (window-class "common-term") (rows 24) (columns 80) profile
-                  font font-size bold-font italic-font bold-italic-font)
+                  font font-size bold-font italic-font bold-italic-font
+                  fallback-fonts system-fallback)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
-the path of a font file and FONT-SIZE its height in pixels; NIL is the default.
-BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
+a font file or the name of a family and FONT-SIZE its height in pixels; NIL is the
+default. BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are those faces, and the list
+FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those of
+the system come after them."
+  (declare (ignore font font-size bold-font italic-font bold-italic-font
+                   fallback-fonts system-fallback))
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
@@ -79,14 +84,7 @@ BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
                           :configuration `(:backend ,backend :renderer ,renderer
                                                :display-name ,display-name :title ,title
                                                :window-class ,window-class
-                                               ,@(when font (list :font-path font))
-                                               ,@(when font-size (list :font-size font-size))
-                                               ,@(when (or bold-font italic-font bold-italic-font)
-                                                   `(:font-faces
-                                                     (,@(when bold-font (list :bold bold-font))
-                                                      ,@(when italic-font (list :italic italic-font))
-                                                      ,@(when bold-italic-font
-                                                          (list :bold-italic bold-italic-font))))))))
+                                               ,@(font-configuration options))))
          (startup (make-host-command
                    :operation :startup
                    :argument (when created-p
