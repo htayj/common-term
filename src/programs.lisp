@@ -42,10 +42,60 @@ are added at its end. :AUTO finds a suitable program.")
                                                         :as-directory t)))
          (and (ignore-errors (uiop:directory-exists-p directory)) directory))))
 
+;; SB-EXT:POSIX-ENVIRON signals an error where a value is not UTF-8.
+(defun environment-entries ()
+  "The NAME=VALUE strings of the environment, with ? for what is not UTF-8."
+  (loop with environ = (sb-alien:extern-alien "environ" (* sb-sys:system-area-pointer))
+        for index from 0
+        for entry = (sb-alien:deref environ index)
+        until (zerop (sb-sys:sap-int entry))
+        collect (sb-ext:octets-to-string
+                 (coerce (loop for offset from 0
+                               for octet = (sb-sys:sap-ref-8 entry offset)
+                               until (zerop octet) collect octet)
+                         '(vector (unsigned-byte 8)))
+                 :external-format '(:utf-8 :replacement #\?))))
+
+(defun variable-value (name entries)
+  (loop for entry in entries
+        for equals = (position #\= entry)
+        when (and equals (string= name (subseq entry 0 equals))) return (subseq entry (1+ equals))))
+
+(defun recorded-value (text)
+  "TEXT with \\\\ and \\n read as scripts/caller-environment writes them."
+  (with-output-to-string (out)
+    (loop with escaped-p = nil
+          for char across text
+          do (cond (escaped-p (write-char (if (char= char #\n) #\Newline char) out)
+                              (setf escaped-p nil))
+                   ((char= char #\\) (setf escaped-p t))
+                   (t (write-char char out))))))
+
+(defun caller-environment ()
+  "What to change in the environment for a program the terminal starts, as a list of
+(NAME . VALUE) with NIL for a variable to unset. The start scripts change some for the
+terminal alone and record what their caller had."
+  (let ((record (variable-value "COMTERM_CALLER_ENVIRONMENT" (environment-entries))))
+    (when record
+      (cons (list "COMTERM_CALLER_ENVIRONMENT")
+            (loop for line in (remove-duplicates (uiop:split-string record :separator '(#\Newline))
+                                                 :test #'string=)
+                  for equals = (position #\= line)
+                  unless (string= line "")
+                    collect (cons (subseq line 0 equals)
+                                  (and equals (recorded-value (subseq line (1+ equals))))))))))
+
+(defun changed-environment (changes)
+  (append (loop for (name . value) in changes when value collect (format nil "~A=~A" name value))
+          (remove-if (lambda (entry)
+                       (assoc (subseq entry 0 (position #\= entry)) changes :test #'string=))
+                     (environment-entries))))
+
 (defun start-program (argv &key directory output-p)
   "Start ARGV on its own, in DIRECTORY if that is given, and return its process. With
 OUTPUT-P what it prints can be read from there."
   (apply #'sb-ext:run-program (first argv) (rest argv)
+         :environment (changed-environment (caller-environment))
          :search t :wait nil :input nil :output (if output-p :stream nil) :error nil
          (when directory (list :directory directory))))
 

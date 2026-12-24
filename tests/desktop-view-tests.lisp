@@ -510,6 +510,42 @@
                (lispterm::view-appearance (view) (screen)))
       (check (list :still-usable seed) t (and (grid) t)))))
 
+(defun caller-environments ()
+  "What scripts/caller-environment records of any values is read back as they were."
+  (dotimes (seed 40)
+    (let* ((*random-state* (sb-ext:seed-random-state seed))
+           (names '("LD_LIBRARY_PATH" "LIBGL_DRIVERS_PATH" "DRI_PRIME" "LISPTERM_ANYTHING"))
+           (values (loop for name in names
+                         collect (and (plusp (random 4))
+                                      (coerce (loop repeat (random 12)
+                                                    collect (pick #\\ #\n #\Newline #\= #\& #\Space #\' #\" #\$ #\é #\a))
+                                              'string))))
+           (record (uiop:run-program
+                    `("env" "-u" "COMTERM_CALLER_ENVIRONMENT"
+                      ,@(loop for name in names append (list "-u" name))
+                      ,@(loop for name in names for value in values
+                              when value collect (format nil "~A=~A" name value))
+                      "bash" "-c" "set -euo pipefail; source \"$0\"; printf %s \"$COMTERM_CALLER_ENVIRONMENT\""
+                      ,(namestring (asdf:system-relative-pathname "lispterm" "scripts/caller-environment")))
+                    :output :string))
+           (before (sb-posix:getenv "COMTERM_CALLER_ENVIRONMENT")))
+      (unwind-protect
+           (progn
+             (sb-posix:setenv "COMTERM_CALLER_ENVIRONMENT" record 1)
+             (let ((changes (lispterm::caller-environment)))
+               (check (list :caller-values seed) values
+                      (loop for name in names collect (cdr (assoc name changes :test #'string=))))
+               (sb-posix:setenv "COMTERM_CALLER_ENVIRONMENT" "PATH" 1)
+               (check (list :unset-for-a-program seed) nil
+                      (find "PATH=" (lispterm::changed-environment (lispterm::caller-environment))
+                            :test #'uiop:string-prefix-p))
+               (check (list :the-record-goes seed) '("COMTERM_CALLER_ENVIRONMENT")
+                      (assoc "COMTERM_CALLER_ENVIRONMENT" changes :test #'string=))
+               (check (list :unset-graphics seed) t
+                      (and (member '("GALLIUM_DRIVER") changes :test #'equal) t))))
+        (if before (sb-posix:setenv "COMTERM_CALLER_ENVIRONMENT" before 1)
+            (sb-posix:unsetenv "COMTERM_CALLER_ENVIRONMENT"))))))
+
 (defun run-desktop-tests ()
   (setf *checks* 0 *failures* 0)
   (links)
@@ -526,6 +562,7 @@
   (notification-rules)
   (shown-notifications)
   (starting-programs)
+  (caller-environments)
   (random-signals)
   (unless (zerop *failures*) (error "~D of ~D desktop checks failed" *failures* *checks*))
   (format t "~&(:desktop-checks ~D :passed T)~%" *checks*))

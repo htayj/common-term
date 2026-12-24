@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Install into a private prefix, which builds the image, and compare what the
 # image does with what a source load of the same files does.
-# Usage: tests/image-gate.sh [SECTION...], from: options selection x11 wayland
+# Usage: tests/image-gate.sh [SECTION...], from: options selection environment x11 wayland
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 seed=${COMTERM_IMAGE_SEED:-$RANDOM}
-sections=("$@"); ((${#sections[@]})) || sections=(options selection x11 wayland)
+sections=("$@"); ((${#sections[@]})) || sections=(options selection environment x11 wayland)
 export PATH="$root/.build/test-tools/bin:$PATH"
 unset COMTERM_FONT COMTERM_FONT_SIZE COMTERM_NO_INIT COMTERM_SBCL LISPTERM_SBCL DISPLAY WAYLAND_DISPLAY
 runtime=$(realpath .build/deps)
@@ -173,12 +173,67 @@ backend_checks() {
   test -f "$(cut -d: -f1 "$work/$backend-auto-image/terminfo-dirs")/c/common-term"
 }
 
-x11() {
+# What the shell, the bell command and the notification command find in their
+# environment is what the caller had, but for what the terminal means to tell them.
+own_variables='TERM|COLORTERM|TERMINFO_DIRS|COMTERM_PROGRAM'
+variables() { tr '\n\0' '\001\n' <"$1" | LC_ALL=C grep -avE "^($own_variables|_|SHLVL|PWD|OLDPWD)=" | LC_ALL=C sort; }
+children() {
+ local name=$1 locale=$2 program=$3 out kind; shift 3
+ out=$work/environment-$name; mkdir "$out"
+ cat >"$out/record" <<'RECORD'
+#!/usr/bin/env bash
+env -0 >"$1.new" && mv "$1.new" "$1"
+RECORD
+ chmod +x "$out/record"
+ printf '(common-term:configure :term "common-term" :bell-command (list "%s" "%s") :notification-command (list "%s" "%s"))\n' \
+  "$out/record" "$out/bell" "$out/record" "$out/notification" >"$COMTERM_CONFIG_DIR/init.lisp"
+ (
+  unset "${!LISPTERM_@}" COMTERM_RUNTIME COMTERM_CALLER_ENVIRONMENT GBM_BACKENDS_PATH
+  export LC_ALL=$locale LD_LIBRARY_PATH='/caller/a b:/caller/\n&\\é' LIBGL_DRIVERS_PATH=$'/caller\nsecond\n' \
+   DRI_PRIME= __EGL_VENDOR_LIBRARY_FILENAMES=/caller/vendor.json CL_SOURCE_REGISTRY=/caller/lisp// \
+   LISPTERM_FC_MATCH=/caller/fc-match COMTERM_TEST_BYTES=$'\377\001=' "$@"
+  env -0 >"$out/caller.new" && mv "$out/caller.new" "$out/caller"
+  exec "$program" --backend x11 --renderer cpu -- bash -c '
+   "$1/record" "$1/shell"; printf "\a\033]9;text\a"
+   for ((i = 0; i < 400; i++)); do [[ ! -e $1/finish ]] || exit 0; sleep .05; done' - "$out"
+ ) >"$out/log" 2>&1 &
+ fixtures+=("$!")
+ wait_until test -s "$out/caller" || fail "environment $name: not started"
+ variables "$out/caller" >"$out/expected"
+ for kind in shell bell notification; do
+  wait_until test -s "$out/$kind" || { cat "$out/log" >&2; fail "environment $name: no $kind"; }
+  variables "$out/$kind" >"$out/$kind.variables"
+  # Lisp starts the others, and replaces what is not UTF-8.
+  [[ $kind == shell ]] || sed -i 's/^COMTERM_TEST_BYTES=?/COMTERM_TEST_BYTES=\xff/' "$out/$kind.variables"
+  LC_ALL=C sort -o "$out/$kind.variables" "$out/$kind.variables"
+  diff -a "$out/expected" "$out/$kind.variables" >&2 || fail "environment $name: the $kind has another environment"
+  pass "environment $name: the $kind has the caller's"
+  for value in TERM=common-term COLORTERM=truecolor COMTERM_PROGRAM=/.*/bin/common-term 'TERMINFO_DIRS=/.*/terminfo:.*'; do
+   tr '\0' '\n' <"$out/$kind" | grep -aqx "$value" || fail "environment $name: the $kind lacks $value"
+  done
+ done
+ pass "environment $name: the terminal's own variables are there"
+ touch "$out/finish"
+ rm "$COMTERM_CONFIG_DIR/init.lisp"
+}
+environment() {
+ start_xvfb
+ children image C.UTF-8 "$prefix/bin/common-term"
+ children image-in-c C "$prefix/bin/common-term"
+ with_source children source C.UTF-8 "$prefix/bin/common-term"
+ children checkout C.UTF-8 "$root/bin/common-term" COMTERM_RUNTIME="$runtime"
+ unset DISPLAY
+}
+
+start_xvfb() {
  local n
  for n in $(seq 200 299); do [[ -e /tmp/.X11-unix/X$n || -e /tmp/.X$n-lock ]] || break; done
  Xvfb ":$n" -screen 0 1000x600x24 >"$work/xvfb.log" 2>&1 & fixtures+=("$!")
  wait_until test -S "/tmp/.X11-unix/X$n" || fail 'x11: no server'
  export DISPLAY=:$n
+}
+x11() {
+ start_xvfb
  backend_checks x11
  unset DISPLAY
 }
@@ -193,7 +248,7 @@ expect 'install: compiled terminfo entry' test -f "$prefix/share/terminfo/c/comm
 expect 'install: desktop entry' grep -qxF "Exec=\"$prefix/bin/common-term\"" "$prefix/share/applications/common-term.desktop"
 for section in "${sections[@]}"; do
  case $section in
-  options|selection|x11|wayland) "$section" ;;
+  options|selection|environment|x11|wayland) "$section" ;;
   *) echo "Unknown image gate section $section" >&2; exit 2 ;;
  esac
 done

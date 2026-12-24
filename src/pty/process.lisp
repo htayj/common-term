@@ -15,9 +15,35 @@
              (setf (cffi:mem-aref array :pointer (length pointers)) (cffi:null-pointer))
              (funcall function array)))
       (dolist (p pointers) (cffi:foreign-string-free p)))))
-(defun spawn-on-pty (pty argv &key (environment nil environment-p) directory)
+(defun %environ-name-p (pointer name)
+  "Whether the entry of environ at POINTER sets the variable NAME, which is ASCII."
+  (loop for index from 0 below (length name)
+        always (= (char-code (char name index)) (cffi:mem-aref pointer :unsigned-char index))
+        finally (return (= (char-code #\=) (cffi:mem-aref pointer :unsigned-char index)))))
+(defun %call-with-changed-environment (changes function)
+  "Call FUNCTION with a copy of environ in which each (NAME . VALUE) of CHANGES holds,
+a VALUE of NIL being none. The bytes of the other variables stay what they are."
+  (let ((made '()))
+    (unwind-protect
+         (progn
+           ;; Encoded as POSIX-GETENV decodes, so that a value read there comes back.
+           (loop for (name . value) in changes
+                 when value do (push (sb-alien:make-alien-string (format nil "~A=~A" name value)) made))
+           (let ((kept (loop for index from 0
+                             for pointer = (cffi:mem-aref %environ :pointer index)
+                             until (cffi:null-pointer-p pointer)
+                             unless (loop for (name) in changes thereis (%environ-name-p pointer name))
+                               collect pointer)))
+             (cffi:with-foreign-object (array :pointer (+ 1 (length kept) (length made)))
+               (loop for pointer in (append kept (mapcar #'sb-alien:alien-sap made)) for index from 0
+                     do (setf (cffi:mem-aref array :pointer index) pointer))
+               (setf (cffi:mem-aref array :pointer (+ (length kept) (length made))) (cffi:null-pointer))
+               (funcall function array))))
+      (mapc #'sb-alien:free-alien made))))
+(defun spawn-on-pty (pty argv &key (environment nil environment-p) changes directory)
   "Start external ARGV as session leader. ENVIRONMENT, when supplied, is a
-list of NAME=VALUE strings (NIL means empty). Otherwise inherit environ."
+list of NAME=VALUE strings (NIL means empty). Otherwise inherit environ, with CHANGES,
+a list of (NAME . VALUE), made to it; a VALUE of NIL unsets NAME."
   (unless (and (listp argv) argv (every #'stringp argv) (plusp (length (first argv))))
     (error 'type-error :datum argv :expected-type 'cons))
   (mapc #'%c-string argv)
@@ -53,7 +79,9 @@ list of NAME=VALUE strings (NIL means empty). Otherwise inherit environ."
                  (lambda (args)
                    (flet ((spawn (env)
                             (%spawn-check (%spawnp pid (first argv) actions attr args env) :spawn)))
-                     (if environment-p (%call-with-strings environment #'spawn) (spawn %environ)))))
+                     (if environment-p
+                         (%call-with-strings environment #'spawn)
+                         (%call-with-changed-environment changes #'spawn)))))
                (setf (pty-process pty) (%make-process :pid (cffi:mem-ref pid :int))))
           (when attr-live (%attributes-destroy attr))
           (when actions-live (%actions-destroy actions)))))))

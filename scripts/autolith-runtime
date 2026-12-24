@@ -2,6 +2,7 @@
 # Installed Autolith 0.67.0 dependency closure, never an inherited Quicklisp tree.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+source "$root/scripts/caller-environment"
 al=/nix/store/ycpg6dripw0zi0gvkkiw2484raad0q7m-sbcl-autolith-0.67.0
 runtime=/nix/store/m4594yh4fzx4lhfw0qfmgq7hzsmm8iaq-sbcl-with-packages/bin/sbcl
 [[ -x $runtime && -f $al/autolith.asd ]] || {
