@@ -203,6 +203,37 @@ programs see the same window size. Drag it with the left button, or press beside
 to go there; an application that tracks the mouse gets those clicks instead, unless
 Shift is held.
 
+* Right-to-left text
+Hebrew, Arabic and the other right-to-left scripts are shown in reading order, by
+the Terminal Working Group's [[https://terminal-wg.pages.freedesktop.org/bidi/recommendation/][BiDi recommendation]], as VTE does. The screen keeps
+every character where the program put it; only the drawing changes. A paragraph, a
+line with the lines it wraps onto, goes through the Unicode Bidirectional Algorithm
+(UAX #9, written in Lisp, with the tables of the Unicode version the widths come
+from), brackets that read right to left are mirrored, and wide and combining
+characters stay whole. A line without right-to-left text is drawn as before.
+
+| Sequence | Meaning |
+|-
+| =CSI 8 h=, =CSI 8 l= | BDSM. Set, the default, is implicit: the terminal orders the text. Reset is explicit: the program has ordered it, and the terminal only reverses right-to-left paragraphs. |
+| =CSI 1 SP k=, =CSI 2 SP k=, =CSI 0 SP k= | SCP: paragraphs run left to right, right to left, or the default, left to right. |
+| =CSI ? 2501 h=, =l= | The direction of a paragraph is that of its first strong character, and SCP's when it has none. Off by default. |
+| =CSI ? 1243 h=, =l= | The Left and Right keys change places while the cursor is in a right-to-left paragraph. On by default. |
+
+These are properties of paragraphs. A sequence changes the paragraph the cursor is
+at the very beginning of, and those begun afterwards; =DECRQM= reports all three
+modes. The mouse selects and reports the character under the pointer, the cursor is
+drawn on its character, and search marks matches where they are drawn. A rectangle
+(Control and drag) is a rectangle of the window. In selection mode the arrows move
+along the window.
+
+Arabic letters are shown in their isolated forms, not joined: there is no shaper
+yet. =lispterm.engine.bidi:*shaper*= is the hook for one. A paragraph of more than
+500 lines is shown as it was sent. A picture in a line that is reordered is cut up
+with it.
+
+Set =bidi= to =nil= in =:settings=, or =--set bidi=false=, to show every line as it
+was sent and ignore these sequences, as xterm does; the =xterm= and =vt= profiles do so.
+
 * Searching
 Ctrl+Shift+F opens a prompt over the bottom row and finds what you type in the
 scrollback and on the screen, the newest match above the bottom of the view first.
@@ -335,6 +366,7 @@ shell runtimes participate in Autolith's registered tool lifecycle. See
 scripts/bootstrap-deps --tests
 tests/verify.sh deps
 tests/verify.sh unit
+tests/verify.sh bidi
 tests/verify.sh x11
 tests/verify.sh wayland
 tests/verify.sh modern-modes x11
