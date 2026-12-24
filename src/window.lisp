@@ -185,13 +185,14 @@ them finds the real ones. Call under SESSION-LOCK."
         (error (condition) (host-record-error host :font condition))))))
 
 (defparameter *font-options*
-  '(:font :font-size :bold-font :italic-font :bold-italic-font :fallback-fonts :system-fallback)
+  '(:font :font-size :bold-font :italic-font :bold-italic-font :fallback-fonts :system-fallback
+    :emoji-font)
   "The options of OPEN that choose the font.")
 
 (defun font-configuration (options)
   "The arguments of LTD:OPEN-DISPLAY for the *FONT-OPTIONS* among OPTIONS."
   (destructuring-bind (&key font font-size bold-font italic-font bold-italic-font
-                         fallback-fonts system-fallback &allow-other-keys)
+                         fallback-fonts system-fallback emoji-font &allow-other-keys)
       options
     `(,@(when font (list :font-path font))
       ,@(when font-size (list :font-size font-size))
@@ -200,10 +201,11 @@ them finds the real ones. Call under SESSION-LOCK."
                          ,@(when italic-font (list :italic italic-font))
                          ,@(when bold-italic-font (list :bold-italic bold-italic-font)))))
       ,@(when fallback-fonts (list :fallback-fonts fallback-fonts))
-      ,@(when system-fallback (list :system-fallback t)))))
+      ,@(when system-fallback (list :system-fallback t))
+      ,@(when emoji-font (list :emoji-font emoji-font)))))
 
 (defparameter *font-arguments*
-  '(:font-path :font-size :font-faces :fallback-fonts :system-fallback))
+  '(:font-path :font-size :font-faces :fallback-fonts :system-fallback :emoji-font))
 
 (defun window-change-font (host options)
   "Draw the window of HOST with the font the *FONT-OPTIONS* among OPTIONS choose, unless

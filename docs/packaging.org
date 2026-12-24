@@ -6,6 +6,7 @@ Run =scripts/bootstrap-deps= from the source checkout. Nix evaluates
 =d482ef84049d9b7276b83a06e4e4d76983830097= and links the resulting closure at
 =.build/deps=. The closure includes SBCL with Alexandria, Babel, Bordeaux
 Threads, CFFI, CL-PPCRE, FiveAM and ZPNG, Terminus OTB and Unscii fonts, FreeType,
+HarfBuzz,
 fontconfig's programs and libxkbcommon.
 Vendored cl-weave, xclhb and struct+ are registered by =scripts/bootstrap.lisp=.
 Builds and caches are local to ignored directories; loading ASDF opens no UI.
@@ -20,6 +21,7 @@ variables before invoking the packaged wrapper. Preferred overrides are:
 | COMTERM_FONT | runtime/share/fonts/terminus/ter-u16n.otb |
 | COMTERM_XKBCOMMON_LIBRARY | runtime/lib/libxkbcommon.so.0 |
 | COMTERM_FREETYPE_LIBRARY | runtime/lib/libfreetype.so.6 |
+| COMTERM_HARFBUZZ_LIBRARY | runtime/lib/libharfbuzz.so.0 |
 | COMTERM_FC_MATCH | runtime/bin/fc-match, or the =fc-match= on the =PATH= |
 
 The launch wrappers prefer =COMTERM_*=, then accept the corresponding
@@ -32,7 +34,8 @@ variables retain their =LISPTERM_*= names; Nix derivation names are also unchang
 
 Use these variables for an equivalent externally provisioned runtime. The OTB
 parser reads bitmap Terminus OpenType files directly. Every other font file is
-read by FreeType, which is loaded only when such a font is asked for. =fc-match= is run only to find a font
+read by FreeType, which is loaded only when such a font is asked for. HarfBuzz is loaded with
+an emoji font, to find the glyphs of its sequences. =fc-match= is run only to find a font
 named by its family or one of the system's fallbacks, and reads the fontconfig
 configuration of the host. Wayland's CFFI loader opens the explicit xkbcommon
 library path when supplied, otherwise the platform soname. The launcher

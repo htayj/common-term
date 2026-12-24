@@ -25,6 +25,10 @@ outside the picture is drawn as if the cell had no image.  The picture covers
 the background of the cell, and its character as well unless BELOW-TEXT."
   pixels (width 0) (height 0) (x 0) (y 0) below-text)
 
+(defstruct (color-glyph (:include cell-image))
+  "A coloured glyph, the picture of just the cells it is drawn in. Unlike the picture of
+an application it is shown on lines of double size, as large as other glyphs there.")
+
 (defun same-cell-image-p (a b)
   (or (eq a b)
       (and a b
@@ -34,6 +38,9 @@ the background of the cell, and its character as well unless BELOW-TEXT."
            (eql (cell-image-x a) (cell-image-x b))
            (eql (cell-image-y a) (cell-image-y b))
            (eq (not (cell-image-below-text a)) (not (cell-image-below-text b))))))
+
+(defparameter *faint-ink* 170
+  "How much of its colour faint text keeps, of 255; the rest is its background.")
 
 (defstruct key-event key text modifiers shifted-key base-key (action :press))
 

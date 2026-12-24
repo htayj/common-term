@@ -25,7 +25,11 @@
 (cffi:defcfun ("FT_Load_Glyph" %ft-load-glyph) :int
   (face :pointer) (glyph :unsigned-int) (flags :int32))
 
+(cffi:defcfun ("FT_Load_Sfnt_Table" %ft-load-sfnt-table) :int
+  (face :pointer) (tag :unsigned-long) (offset :long) (buffer :pointer) (length :pointer))
+
 (defconstant +ft-load-render+ 4)
+(defconstant +ft-load-color+ (ash 1 20))
 (defconstant +ft-load-target-light+ (ash 1 16))
 (defconstant +ft-face-scalable+ 1)
 (defconstant +ft-face-color+ (ash 1 14))
@@ -38,6 +42,7 @@
   "The pixel height of bitmap strike STRIKE, in 26.6 fixed point."
   (cffi:mem-ref (cffi:mem-ref face :pointer 64) :long (+ 24 (* 32 strike))))
 (defun face-scalable-p (face) (logtest +ft-face-scalable+ (face-flags face)))
+(defun face-color-p (face) (logtest +ft-face-color+ (face-flags face)))
 (defun face-strike-sizes (face)
   (loop for strike below (face-strike-count face)
         collect (pixels (face-strike-height face strike))))
@@ -124,22 +129,26 @@ its measures."
   (let ((face (shiftf (freetype-font-face font) nil)))
     (when face (sb-thread:with-mutex (*freetype-lock*) (%ft-done-face face)))))
 
+(defun open-freetype-face (font)
+  "Have FreeType read the font that the path and index of FONT name."
+  (cffi:with-foreign-object (pointer :pointer)
+    (sb-thread:with-mutex (*freetype-lock*)
+      (unless (zerop (%ft-new-face (ensure-freetype) (font-path font) (font-index font) pointer))
+        (error "~A is not a font FreeType can read" (font-path font)))
+      (setf (freetype-font-face font) (cffi:mem-ref pointer :pointer)))))
+
 (defun read-freetype-font (path size &key (index 0) (bytes-p t))
   "Font INDEX of the file PATH, drawn SIZE pixels high or at its bitmap size nearest
 that. Its octets are kept when BYTES-P."
   (let* ((name (uiop:native-namestring path))
          (font (make-freetype-font :path name :index index)))
-    (cffi:with-foreign-object (pointer :pointer)
-      (sb-thread:with-mutex (*freetype-lock*)
-        (unless (zerop (%ft-new-face (ensure-freetype) name index pointer))
-          (error "~A is not a font FreeType can read" name))
-        (setf (freetype-font-face font) (cffi:mem-ref pointer :pointer))))
+    (open-freetype-face font)
     (handler-bind ((error (lambda (condition)
                             (declare (ignore condition))
                             (close-freetype-font font))))
       (let ((face (freetype-font-face font)))
-        (when (and (logtest +ft-face-color+ (face-flags face)) (not (face-scalable-p face)))
-          (error "~A has only coloured pictures, which are not drawn" name)))
+        (when (and (face-color-p face) (not (face-scalable-p face)))
+          (error "~A has only coloured pictures, which only the emoji font may have" name)))
       (measure-freetype-font font size)
       (when bytes-p (setf (font-bytes font) (read-octets path))))
     font))
