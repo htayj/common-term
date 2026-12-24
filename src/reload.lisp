@@ -5,7 +5,7 @@
 
 (defvar *reload-function* nil
   "Called to read the init files again. It returns the settings to apply, a new
-plist of :PROFILE and :COLORS, or NIL to leave every window as it is.")
+plist of :PROFILE, :COLORS, :SCROLLBAR and :SEARCH-REGEXP, or NIL to leave every window as it is.")
 (defvar *reload-requested-p* nil)
 (defvar *reload-lock* (sb-thread:make-mutex :name "common-term reload"))
 (defvar *settings* nil "What the latest reload returned.")
@@ -34,6 +34,7 @@ a reload, for what the settings change beyond the screen: its font, for one.")
   (let ((session (host-session host)))
     (sb-thread:with-mutex ((session-lock session))
       (session-change-profile session (getf settings :profile))
+      (session-set-view-options session (getf settings :scrollbar) (getf settings :search-regexp))
       (session-set-colors session (getf settings :colors))))
   (dolist (hook *settings-hooks*) (funcall hook host settings)))
 
