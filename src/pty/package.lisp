@@ -3,7 +3,7 @@
 (defpackage #:lispterm.pty
   (:nicknames #:common-term.pty)
   (:use #:cl)
-  (:export #:open-pty #:pty #:pty-master-fd #:pty-slave-name #:pty-process #:pty-open-p
+  (:export #:*read-size* #:open-pty #:pty #:pty-master-fd #:pty-slave-name #:pty-process #:pty-open-p
            #:pty-read #:pty-write #:pty-resize #:pty-window-size #:pty-foreground-process-group
            #:spawn-on-pty #:process #:process-pid #:process-status #:process-exit-code
            #:process-poll #:process-wait #:process-signal #:close-pty #:detach-pty #:attach-slave-to-stdio

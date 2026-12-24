@@ -52,8 +52,9 @@ the text the cursor is on."
 (defun cursor-color (screen)
   "The colour to draw the cursor in, or NIL for that of the text it is on."
   (nerimux/terminal/types:screen-osc-cursor-color screen))
-(defun feed (screen octets &key (start 0) defer-geometry)
-  (nerimux/terminal:screen-process-bytes screen octets :start start :defer-geometry defer-geometry))
+(defun feed (screen octets &key (start 0) (end (length octets)) defer-geometry)
+  (nerimux/terminal:screen-process-bytes screen octets :start start :end end
+                                                       :defer-geometry defer-geometry))
 ;; An eight-bit reply opens or closes with a C1 control.  UTF-8 would send it as
 ;; two bytes; the application expects one.
 (defun text-reply-octets (reply)
