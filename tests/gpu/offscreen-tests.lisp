@@ -872,6 +872,7 @@ rendition and with a picture above and below it."
            (check-scrollbar context)
            (check-font-changes context)
            (check-emoji context)
+           (check-shaping context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))
