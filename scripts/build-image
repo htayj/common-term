@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Build what bin/common-term starts from: the image .build/common-term.core and
+# the compiled terminfo entry .build/terminfo.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+source scripts/select-image
+mkdir -p .build
+partial=$(mktemp -d "$root/.build/image.XXXXXX")
+trap 'rm -rf "$partial"' EXIT
+tic=$(command -v tic) ||
+ tic=$(nix build --impure --no-link --print-out-paths --expr '(import ./scripts/deps.nix {}).pkgs.ncurses.out')/bin/tic
+"$tic" -x -o "$partial/terminfo" terminfo/common-term.terminfo
+# A source saved while the image is being built must leave the image out of date.
+touch "$partial/started"
+env -u LISPTERM_DMA_TRACE scripts/sbcl --non-interactive --load scripts/bootstrap.lisp \
+ --eval '(asdf:load-system "common-term/launcher")' --load scripts/save-image.lisp \
+ --end-toplevel-options "$partial/common-term.core" >"$partial/log" 2>&1 || { cat "$partial/log" >&2; exit 1; }
+touch -r "$partial/started" "$partial/common-term.core"
+realpath "$sbcl" >"$partial/sbcl"
+rm -rf .build/terminfo "$core.sbcl"
+mv "$partial/terminfo" .build/terminfo
+mv "$partial/common-term.core" "$core"
+mv "$partial/sbcl" "$core.sbcl"
+printf 'Image ready: %s\n' "$core"

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Install common-term under a prefix. The installation holds its own copy of the
+# sources, image and terminfo entry, and so outlives this checkout.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+prefix=$HOME/.local
+case ${1:-} in
+ '') ;;
+ --prefix) prefix=${2:?--prefix requires a directory} ;;
+ *) echo 'Usage: scripts/install [--prefix DIRECTORY]' >&2; exit 2 ;;
+esac
+runtime=$(realpath -e "${COMTERM_RUNTIME:-${LISPTERM_RUNTIME:-$root/.build/deps}}") || {
+ echo 'Run scripts/bootstrap-deps first' >&2; exit 1; }
+mkdir -p "$prefix"/{bin,lib,share/terminfo,share/applications}
+prefix=$(cd "$prefix" && pwd)
+tree=$prefix/lib/common-term
+[[ ! -e $tree || -x $tree/scripts/build-image ]] || {
+ echo "$tree exists and is not a common-term installation" >&2; exit 1; }
+[[ ! $root -ef $tree ]] || { echo 'Run scripts/install from a checkout' >&2; exit 1; }
+
+staged=$(mktemp -d "$prefix/lib/.common-term.XXXXXX")
+chmod 755 "$staged"
+finish() {
+ if [[ -d $staged/previous ]]; then rm -rf "$tree"; mv "$staged/previous" "$tree"; fi
+ rm -rf "$staged"
+}
+trap finish EXIT
+mkdir -p "$staged/new/.build"
+cp -R "$root"/{common-term.asd,lispterm.asd,src,engine,vendor,scripts,bin,terminfo,desktop,LICENSE,THIRD_PARTY.org} "$staged/new/"
+chmod -R u+w "$staged/new"
+[[ ! -e $tree ]] || mv "$tree" "$staged/previous"
+mv "$staged/new" "$tree"
+if [[ $runtime == /nix/store/* ]] && command -v nix-store >/dev/null; then
+ # Registers the link as a garbage collection root.
+ nix-store --realise "$runtime" --add-root "$tree/.build/deps" >/dev/null
+else
+ ln -s "$runtime" "$tree/.build/deps"
+fi
+env -u COMTERM_RUNTIME -u LISPTERM_RUNTIME -u COMTERM_SBCL -u LISPTERM_SBCL "$tree/scripts/build-image"
+
+cat >"$staged/common-term" <<'LAUNCHER'
+#!/usr/bin/env bash
+set -euo pipefail
+tree=$(dirname "$(realpath "$0")")/../lib/common-term
+# These name the runtime of the common-term this one was started from, if any.
+unset "${!LISPTERM_@}" COMTERM_RUNTIME COMTERM_SBCL
+export AUTOLITH_ASDF_CACHE=${AUTOLITH_ASDF_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/common-term/autolith}
+exec "$tree/bin/common-term" "$@"
+LAUNCHER
+chmod 755 "$staged/common-term"
+mv -f "$staged/common-term" "$prefix/bin/common-term"
+ln -sfn common-term "$prefix/bin/comterm"
+cp -R "$tree/.build/terminfo/." "$prefix/share/terminfo/"
+sed "s|^Exec=.*|Exec=\"$prefix/bin/common-term\"|" "$tree/desktop/common-term.desktop" \
+ >"$prefix/share/applications/common-term.desktop"
+rm -rf "$staged/previous"
+printf 'Installed %s\n' "$prefix/bin/common-term"

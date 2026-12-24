@@ -277,16 +277,17 @@ window size already updated."
     (utf8 (if (nerimux/terminal:screen-bracketed-paste (session-screen session))
               (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text))))
 
-(defun session-paste-primary (session)
-  "Paste the primary selection, at once if this window owns it."
+(defun session-paste-selection (session selection)
+  "Paste SELECTION, :PRIMARY or :CLIPBOARD, at once if this window owns it."
   (let* ((screen (session-screen session))
-         (text (lispterm.engine:owned-selection screen :primary)))
+         (text (lispterm.engine:owned-selection screen selection)))
     (if text (session-paste session text)
-        (lispterm.engine:request-selection screen :primary :paste))))
+        (lispterm.engine:request-selection screen selection :paste))))
 
 (defun session-select (session event)
-  "Use a mouse event no tracking mode claims: the left button selects, the
-middle one pastes and the wheel scrolls through the scrollback, as in xterm."
+  "Use a mouse event no tracking mode claims: the left button selects,
+a rectangle with Control, the middle one pastes and the wheel scrolls through the
+scrollback."
   (let* ((view (session-view session)) (screen (session-screen session))
          (action (ltd:mouse-event-action event)) (button (ltd:mouse-event-button event))
          (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
@@ -294,13 +295,15 @@ middle one pastes and the wheel scrolls through the scrollback, as in xterm."
          (now (/ (funcall *pointer-clock*) internal-time-units-per-second)))
     (cond ((eq action :motion)
            (when (view-dragging-p view) (drag-selection view screen point)))
-          ((and (eq action :press) (eql button 1)) (begin-selection view screen point now))
+          ((and (eq action :press) (eql button 1))
+           (begin-selection view screen point now
+                            (member :control (ltd:mouse-event-modifiers event))))
           ((and (eq action :release) (eql button 1) (view-dragging-p view))
            (let ((text (end-selection view screen point now)))
              (when text (lispterm.engine:own-selection screen :primary text))))
-          ((and (eq action :release) (eql button 2)) (session-paste-primary session))
+          ((and (eq action :release) (eql button 2)) (session-paste-selection session :primary))
           ((and (eq action :press) (wheel-lines button))
-           (scroll-view view screen (wheel-lines button))))))
+           (scroll-view-and-cursor view screen (wheel-lines button))))))
 
 (defun session-report-mouse (session event)
   "Report EVENT if a mouse tracking mode claims it, and return whether one does."
@@ -329,11 +332,74 @@ use it here. A drag that began here stays here until its button goes up."
                 (not (session-report-mouse session event)))
         (session-select session event)))))
 
+(defun session-copy (session)
+  "Copy the selected text to the clipboard, and return whether there is any."
+  (let* ((screen (session-screen session))
+         (text (view-selected-text (session-view session) screen)))
+    (when text
+      (lispterm.engine:own-selection screen :clipboard text)
+      t)))
+
+(defun session-scroll (session unit direction)
+  "Scroll by UNIT, back when DIRECTION is 1 and forward when it is -1."
+  (let ((view (session-view session)) (screen (session-screen session)))
+    (scroll-view-and-cursor view screen (* direction (scroll-distance screen unit)))))
+
+(defun session-toggle-selection-mode (session)
+  (let ((view (session-view session)))
+    (if (view-keyboard-cursor view)
+        (end-keyboard-selection view)
+        (begin-keyboard-selection view (session-screen session)))))
+
+(defun session-leave-selection-mode (session)
+  (end-keyboard-selection (session-view session)))
+
+(defun session-copy-and-leave (session)
+  (when (session-copy session) (session-leave-selection-mode session)))
+
+(defun session-move-keyboard-cursor (session motion)
+  (move-keyboard-cursor (session-view session) (session-screen session) motion))
+
+(defun session-toggle-keyboard-selection (session unit)
+  (toggle-keyboard-selection (session-view session) (session-screen session) unit))
+
+(defun session-key-command (session event)
+  "The command of a key the window keeps, or NIL. While the keyboard selects, the
+window keeps every key but the modifiers, though most do nothing."
+  (let ((selecting-p (view-keyboard-cursor (session-view session)))
+        (profile (lispterm.engine:profile (session-screen session))))
+    (or (and selecting-p (selection-mode-command event))
+        (action-command
+         (key-action event (lispterm.engine:profile-setting profile :scrollback-keys)))
+        (and selecting-p (not (ltd:key-modifier (ltd:key-event-key event)))
+             '(nil identity)))))
+
+(defun session-claim-key (session event)
+  "Do what the window does with a key it keeps, and return whether it keeps it. The
+repeats and the release of a key go where its press went."
+  (let* ((view (session-view session)) (key (ltd:key-event-key event))
+         (claim (assoc key (view-claimed-keys view))))
+    (flet ((forget () (setf (view-claimed-keys view) (remove claim (view-claimed-keys view)))))
+      (ecase (ltd:key-event-action event)
+        (:release (when claim (forget) t))
+        (:repeat (cond (claim (when (cdr claim) (funcall (cdr claim))) t)
+                       (t (and (view-keyboard-cursor view) (not (ltd:key-modifier key))))))
+        (:press
+         (when claim (forget))
+         (let ((command (session-key-command session event)))
+           (when command
+             (destructuring-bind (repeats-p function &rest arguments) command
+               (flet ((run () (apply function session arguments)))
+                 (push (cons key (and repeats-p #'run)) (view-claimed-keys view))
+                 (run)))
+             t)))))))
+
 (defun session-key-event (session event)
-  "Scroll the view, or send the application what the key gives. Call under SESSION-LOCK."
+  "Act on a key the window keeps, or send the application what the key gives. Call
+under SESSION-LOCK."
   (let ((screen (session-screen session)) (view (session-view session))
         (key (ltd:key-event-key event)) (action (ltd:key-event-action event)))
-    (unless (claim-scroll-key view screen key (ltd:key-event-modifiers event) action)
+    (unless (session-claim-key session event)
       (let ((bytes (lispterm.engine:encode-key-event screen key
                      :modifiers (ltd:key-event-modifiers event)
                      :text (ltd:key-event-text event)
@@ -376,5 +442,6 @@ use it here. A drag that began here stays here until its button goes up."
        (lispterm.engine:release-selection (session-screen session)
                                           (ltd:selection-lost-event-selection event))
        (when (and (eq :primary (ltd:selection-lost-event-selection event))
-                  (not (view-dragging-p (session-view session))))
+                  (not (view-dragging-p (session-view session)))
+                  (not (view-keyboard-cursor (session-view session))))
          (setf (view-selection (session-view session)) nil))))))

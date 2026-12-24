@@ -176,6 +176,45 @@
     (sleep .3)
     (check :window-open-again (format nil "~c[1t" #\Esc) (ask "~c[11t" #\Esc))))
 
+(defun press (key &rest modifiers)
+  "Type KEY, a keysym name, with MODIFIERS, of shift and ctrl, held."
+  (if (eq *backend* :x11)
+      (progn (tool (list "xdotool" "windowfocus" "--sync" (x11-window)))
+             (tool (list "xdotool" "key" (format nil "~{~A+~}~A" modifiers key))))
+      (tool `("wtype" ,@(loop for modifier in modifiers append (list "-M" modifier)) "-k" ,key
+                      ,@(loop for modifier in modifiers append (list "-m" modifier))))))
+
+(defun window-key-checks ()
+  "The same keys do the same in both backends."
+  (flet ((keys (key &rest modifiers) (apply #'press key modifiers) (receive :first-byte 1)))
+    (copy "primary" "from primary")
+    (copy "clipboard" "从 clipboard")
+    (sleep .3)
+    (check :shift-insert "from primary" (keys "Insert" "shift"))
+    (check :control-shift-v "从 clipboard" (keys "v" "ctrl" "shift"))
+    (send "~c[?2004h" #\Esc)
+    (sleep .1)
+    (check :bracketed (format nil "~c[200~~从 clipboard~c[201~~" #\Esc #\Esc)
+           (keys "v" "ctrl" "shift"))
+    (send "~c[?2004l~c[2J~c[Hkeyboard text~c[H" #\Esc #\Esc #\Esc #\Esc)
+    (sleep .3)
+    (check :selection-mode-sends-nothing "" (keys "space" "ctrl" "shift"))
+    (check :nor-do-its-keys "" (format nil "~{~A~}" (mapcar #'keys '("v" "Right" "Right" "l"))))
+    (check :control-shift-c-sends-nothing "" (keys "c" "ctrl" "shift"))
+    (sleep .3)
+    (check :other-client-gets-the-copy "keyb" (paste "clipboard"))
+    (check :primary-stays "from primary" (paste "primary"))
+    (check :escape-leaves "" (keys "Escape"))
+    (check :keys-go-out-again "x" (keys "x"))
+    (check :pastes-its-own "keyb" (keys "v" "ctrl" "shift"))
+    (unwind-protect
+         (progn
+           (common-term:bind-key "S-Insert" nil)
+           (common-term:bind-key "C-S-p" :paste-primary)
+           (check :unbound-shift-insert (format nil "~c[2;2~~" #\Esc) (keys "Insert" "shift"))
+           (check :rebound "from primary" (keys "p" "ctrl" "shift")))
+      (setf lispterm::*key-bindings* '()))))
+
 (let ((pty (lispterm.pty:open-pty)))
   (tool (list "stty" "-F" (lispterm.pty:pty-slave-name pty) "raw" "-echo"))
   (setf *slave* (cl:open (lispterm.pty:pty-slave-name pty) :direction :io :if-exists :append
@@ -190,6 +229,7 @@
          (in-band-resize-checks)
          (synchronized-output-checks)
          (selection-checks)
+         (window-key-checks)
          (window-name-checks)
          (window-report-checks)
          (check :attached :attached (getf (lispterm:status *host*) :state))
