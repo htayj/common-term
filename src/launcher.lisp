@@ -9,6 +9,7 @@ and under :SETTINGS a plist of terminal profile settings.")
                   &key font font-size bold-font italic-font bold-italic-font
                     fallback-fonts system-fallback emoji-font font-features ligatures
                     rows columns backend renderer title window-class decorations
+                    padding center-grid background-opacity resize-increments
                     profile settings keys term theme foreground background cursor-color
                     selection-foreground selection-background palette
                     scrollbar search-regexp link-command link-schemes
@@ -30,7 +31,11 @@ SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of
 to 256, that replace the theme's. Later calls add to earlier ones, but one with a
 THEME forgets the colours of those. DECORATIONS says who draws the title bar on
 Wayland: the compositor or else the window (:auto), the window (:client) or nobody
-(:none). SCROLLBAR is true to show a scrollbar, and
+(:none). PADDING is how many pixels the window has around the grid, or a list of how many
+beside it and how many above and below; what is left over beyond whole cells goes right of
+and below the grid, or with CENTER-GRID on both sides. BACKGROUND-OPACITY, from 0.0 to 1.0,
+is that of the default background, all else staying opaque. With RESIZE-INCREMENTS, the
+default, an X11 window asks to be resized by whole cells. SCROLLBAR is true to show a scrollbar, and
 SEARCH-REGEXP to have searches begin as regular expressions. LINK-COMMAND,
 NOTIFICATION-COMMAND, BELL-COMMAND and NEW-WINDOW-COMMAND are programs with their
 arguments, as (\"xdg-open\"), or NIL, and LINK-SCHEMES is a list of what kinds of
@@ -38,6 +43,7 @@ links may be opened; see *DEFAULT-WINDOW-OPTIONS*."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
                    fallback-fonts system-fallback emoji-font font-features ligatures
                    rows columns backend renderer title window-class decorations profile term
+                   padding center-grid background-opacity resize-increments
                    theme foreground background cursor-color selection-foreground
                    selection-background palette scrollbar search-regexp
                    link-command link-schemes notification-command bell-command
@@ -92,6 +98,21 @@ whether there was none."
   (or profile-name profile-overrides
       (getf *configuration* :profile) (getf *configuration* :settings)))
 
+(defun parse-padding-option (text)
+  "The value of --padding: N, or HxV for different ones beside the grid and above it."
+  (let ((cross (position #\x text)))
+    (handler-case (if cross
+                      (list (parse-integer text :end cross) (parse-integer text :start (1+ cross)))
+                      (parse-integer text))
+      (parse-error () (error "--padding requires N or HxV, not ~S" text)))))
+
+(defun parse-opacity-option (text)
+  "The number, exactly, that TEXT writes with digits and perhaps a point."
+  (let* ((point (position #\. text)) (digits (remove #\. text :count 1)))
+    (unless (and (plusp (length digits)) (every #'digit-char-p digits))
+      (error "--background-opacity requires a number from 0.0 to 1.0, not ~S" text))
+    (/ (parse-integer digits) (expt 10 (if point (- (length text) point 1) 0)))))
+
 (defun launcher-options (arguments)
   (let ((options (list :backend :auto :renderer :auto :rows 30 :columns 100
                        :window-class "common-term"))
@@ -107,7 +128,12 @@ whether there was none."
              (positive (name)
                (let ((number (parse-integer (value name))))
                  (unless (plusp number) (error "~A requires a positive integer" name))
-                 number)))
+                 number))
+             (yes-or-no (name)
+               (let ((text (value name)))
+                 (cond ((string= text "yes") t)
+                       ((string= text "no") nil)
+                       (t (error "~A requires yes or no, not ~S" name text))))))
       (loop while arguments for argument = (pop arguments) do
         (cond
           ((string= argument "--autolith") (setf autolith-p t))
@@ -138,6 +164,14 @@ whether there was none."
                          ((string= name "client") :client)
                          ((string= name "none") :none)
                          (t (error "Unknown decorations ~S" name))))))
+          ((string= argument "--padding")
+           (setf (getf options :padding) (parse-padding-option (value argument))))
+          ((string= argument "--center-grid")
+           (setf (getf options :center-grid) (yes-or-no argument)))
+          ((string= argument "--background-opacity")
+           (setf (getf options :background-opacity) (parse-opacity-option (value argument))))
+          ((string= argument "--resize-increments")
+           (setf (getf options :resize-increments) (yes-or-no argument)))
           ((string= argument "--rows")
            (setf (getf options :rows) (positive argument)))
           ((string= argument "--columns")
@@ -176,7 +210,7 @@ whether there was none."
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--decorations auto|client|none]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--font-feature FEATURE]... [--ligatures never|cursor|always]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --font-feature turns an~%OpenType feature of the fonts on or off, as ss01 or -liga, and may be repeated.~%--ligatures says when the ligatures of a font are drawn: always, never, or always but~%under the cursor, which is the default. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--class is the window class on X11 and the app-id on Wayland. --decorations says~%who draws the title bar on Wayland: the compositor or else common-term, common-term,~%or nobody.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--decorations auto|client|none]~%                [--padding N|HxV] [--center-grid yes|no]~%                [--background-opacity 0.0-1.0] [--resize-increments yes|no]~%                [--rows N] [--columns N]~%                [--font FONT] [--font-size PIXELS] [--no-init]~%                [--bold-font FONT] [--italic-font FONT] [--bold-italic-font FONT]~%                [--fallback-font FONT]... [--system-fallback] [--emoji-font FONT]~%                [--font-feature FEATURE]... [--ligatures never|cursor|always]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file or a family such as \"DejaVu Sans Mono\", drawn --font-size~%pixels high, or as near that as a bitmap font has. --bold-font, --italic-font and~%--bold-italic-font name those faces; without one that of the family is used, or~%the regular face is struck twice or slanted. --fallback-font names a font for the~%characters it lacks and may be repeated; --system-fallback has fontconfig find one~%for the rest. --emoji-font names the font that draws emoji in colour; with~%--system-fallback the system's is used unless one is named. --font-feature turns an~%OpenType feature of the fonts on or off, as ss01 or -liga, and may be repeated.~%--ligatures says when the ligatures of a font are drawn: always, never, or always but~%under the cursor, which is the default. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--class is the window class on X11 and the app-id on Wayland. --decorations says~%who draws the title bar on Wayland: the compositor or else common-term, common-term,~%or nobody.~%~%--padding is how many pixels the window has around the grid, or how many beside it~%and how many above and below, as 8x4. What is left over beyond whole cells goes right~%of and below the grid, or with --center-grid yes on both sides. --background-opacity~%is that of the default background; text, other backgrounds and pictures stay opaque.~%--resize-increments no lets a window manager on X11 choose sizes between whole cells.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))
@@ -209,6 +243,19 @@ now, or with that of the command line, which still has the last word."
       (window-change-font host options))))
 
 (pushnew 'follow-font-configuration *settings-hooks*)
+
+(defun follow-chrome-configuration (host settings)
+  "A function of *SETTINGS-HOOKS*: give the window of HOST the padding and the opacity
+configured now, or those of the command line."
+  (declare (ignore settings))
+  (let ((options (let ((*error-output* (make-broadcast-stream)))
+                   (launcher-options *command-line*))))
+    (handler-bind ((error (lambda (condition)
+                            (format *error-output* "common-term: the padding and the opacity ~
+                                                    stay as they were: ~A~%" condition))))
+      (window-change-chrome host options))))
+
+(pushnew 'follow-chrome-configuration *settings-hooks*)
 
 (defun export-terminal-name ()
   "Name the configured terminfo entry, or the default one, in TERM. A configured
