@@ -118,6 +118,7 @@
    #:screen-ascii-cells
    #:screen-run-row
    #:screen-text-cells
+   #:screen-text-cells-lost
    #:screen-protection-written
    #:screen-run-x
    #:screen-run-y

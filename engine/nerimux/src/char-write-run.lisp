@@ -87,7 +87,10 @@
 (defconstant +pen-set-length+ 97)
 
 (defconstant +text-cell-count+ 2048
-  "How many cells SCREEN-TEXT-CELLS holds.")
+  "How many cells SCREEN-TEXT-CELLS holds at first.")
+
+(defconstant +text-cell-limit+ 65536
+  "How many cells SCREEN-TEXT-CELLS holds at most.")
 
 (declaim (inline %in-pen-p))
 
@@ -174,6 +177,28 @@
         (setf (svref cells index)
               (%pen-copy (svref cells +ascii-pen-index+) (code-char byte))))))
 
+(defun %new-text-cell (screen cache place pen character width)
+  "Put a new cell for CHARACTER at PLACE of CACHE, which is SCREEN-TEXT-CELLS.  When
+   as many cells have been put out of their places as there are places, the text has
+   more characters than the places can keep apart, and the next cells get twice as
+   many."
+  (declare (type screen screen) (type simple-vector cache) (type cell pen)
+           (type fixnum place))
+  (let ((cell (%make-pen-cell character (cell-fg pen) (cell-bg pen) (cell-attrs pen)
+                              (cell-attrs2 pen) (cell-ul-color pen) (cell-hyperlink pen)
+                              width (cell-marks pen))))
+    (cond ((null (svref cache place))
+           (setf (svref cache place) cell))
+          ((and (>= (incf (screen-text-cells-lost screen)) (length cache))
+                (< (length cache) +text-cell-limit+))
+           (setf (screen-text-cells-lost screen) 0
+                 (screen-text-cells screen)
+                 (make-array (* 2 (length cache)) :initial-element nil)))
+          (t (setf (svref cache place) cell)))
+    cell))
+
+(declaim (inline %text-cell))
+
 (defun %text-cell (screen pen character width)
   "The shared cell of WIDTH columns for CHARACTER, which is not ASCII, in the pen of
    the cell PEN."
@@ -184,7 +209,7 @@
                           (make-array +text-cell-count+ :initial-element nil))))
          (code (char-code character))
          (place (logand (logxor code (ash code -11) (* 31 (cell-fg pen)) (* 131 (cell-bg pen)))
-                        (1- +text-cell-count+)))
+                        (1- (length cache))))
          (cell (svref cache place)))
     (declare (type simple-vector cache))
     (if (and cell
@@ -199,10 +224,7 @@
                     (= (cell-marks cell) (cell-marks pen))
                     (eq (cell-hyperlink cell) (cell-hyperlink pen)))))
         cell
-        (setf (svref cache place)
-              (%make-pen-cell character (cell-fg pen) (cell-bg pen) (cell-attrs pen)
-                              (cell-attrs2 pen) (cell-ul-color pen) (cell-hyperlink pen)
-                              width (cell-marks pen))))))
+        (%new-text-cell screen cache place pen character width))))
 
 (declaim (inline %tail-cell))
 
