@@ -89,11 +89,15 @@ wired after all packages have loaded."
 (defun rotate-rows (screen count)
   "Make the row COUNT rows below the top the top row, or the one above it with a
    negative COUNT.  The rows that leave at one end come back at the other."
+  (declare (type screen screen) (type fixnum count))
   (setf (screen-row-base screen)
         (mod (+ (screen-row-base screen) count) (screen-height screen))))
 
+(declaim (inline screen-cell))
+
 (defun screen-cell (screen x y)
   "Return the cell at column X, row Y."
+  (declare (type screen screen) (type fixnum x y))
   (aref (screen-grid screen) (+ (row-start screen y) x)))
 
 (defun (setf screen-cell) (cell screen x y)
@@ -101,6 +105,7 @@ wired after all packages have loaded."
 
 Dirty-marking is the responsibility of the action layer; this setter is a
 pure grid accessor."
+  (declare (type screen screen) (type fixnum x y))
   (setf (aref (screen-grid screen) (+ (row-start screen y) x)) cell))
 
 ;;; The scrollback as lists, newest line first, for callers that want all of it.
@@ -177,8 +182,11 @@ half is gone.  START and END must fall on row boundaries."
                 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))))))
 
+(declaim (inline screen-right-margin))
+
 (defun screen-right-margin (screen)
   "The 0-based column of the right margin."
+  (declare (type screen screen))
   (or (screen-set-right-margin screen) (1- (screen-width screen))))
 
 (defun reset-left-right-margins (screen)

@@ -87,6 +87,7 @@
 (defun %end-line-above (screen row)
   "The line above ROW no longer continues on it.  Above the primary grid that is
    the newest line of the scrollback."
+  (declare (type screen screen) (type fixnum row))
   (cond ((plusp row) (%clear-line-wrapped screen (1- row)))
         ((null (screen-alt-cells screen))
          (setf (history-wrapped-p (screen-history screen) 0) nil))))

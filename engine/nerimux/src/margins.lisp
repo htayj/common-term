@@ -1,32 +1,56 @@
 (in-package #:nerimux/terminal/actions)
 
+(declaim (inline row-columns))
+
+(defun row-columns (screen &optional (row (screen-cursor-y screen)))
+  "Number of addressable character positions in ROW, independent of pixel size."
+  (declare (type screen screen))
+  (let ((sizes (screen-line-sizes screen)))
+    (if (and (plusp (hash-table-count sizes)) (gethash row sizes))
+        (max 1 (floor (screen-width screen) 2))
+        (screen-width screen))))
+
+(defun clamp-row-cursor (screen)
+  (declare (type screen screen))
+  (setf (screen-cursor-x screen)
+        (min (screen-cursor-x screen) (1- (row-columns screen)))))
+
+(declaim (inline right-margin full-width-margins-p column-in-margins-p leftmost-column rightmost-column))
+
 (defun right-margin (screen &optional (row (screen-cursor-y screen)))
   "The last column of ROW inside the left and right margins."
+  (declare (type screen screen))
   (min (screen-right-margin screen) (1- (row-columns screen row))))
 
 (defun full-width-margins-p (screen)
+  (declare (type screen screen))
   (and (zerop (screen-left-margin screen))
        (= (screen-right-margin screen) (1- (screen-width screen)))))
 
 (defun column-in-margins-p (screen &optional (column (screen-cursor-x screen)))
+  (declare (type screen screen))
   (<= (screen-left-margin screen) column (right-margin screen)))
 
 (defun row-in-margins-p (screen &optional (row (screen-cursor-y screen)))
+  (declare (type screen screen))
   (<= (screen-scroll-top screen) row (screen-scroll-bottom screen)))
 
 (defun cursor-in-margins-p (screen)
   "Whether the cursor is inside all four margins.  The editing and scrolling
    functions that the margins confine do nothing from outside them."
+  (declare (type screen screen))
   (and (row-in-margins-p screen) (column-in-margins-p screen)))
 
 (defun leftmost-column (screen &optional (column (screen-cursor-x screen)))
   "How far left a cursor at COLUMN may move: to the left margin, or to the edge
    of the page when it is already left of that margin."
+  (declare (type screen screen))
   (if (< column (screen-left-margin screen)) 0 (screen-left-margin screen)))
 
 (defun rightmost-column (screen &optional (column (screen-cursor-x screen)))
   "How far right a cursor at COLUMN may move or write: to the right margin, or to
    the edge of the page when it is already right of that margin."
+  (declare (type screen screen))
   (if (> column (right-margin screen))
       (1- (row-columns screen))
       (right-margin screen)))

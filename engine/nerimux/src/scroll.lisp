@@ -1,16 +1,5 @@
 (in-package #:nerimux/terminal/actions)
 
-(defun row-columns (screen &optional (row (screen-cursor-y screen)))
-  "Number of addressable character positions in ROW, independent of pixel size."
-  (let ((sizes (screen-line-sizes screen)))
-    (if (and (plusp (hash-table-count sizes)) (gethash row sizes))
-        (max 1 (floor (screen-width screen) 2))
-        (screen-width screen))))
-
-(defun clamp-row-cursor (screen)
-  (setf (screen-cursor-x screen)
-        (min (screen-cursor-x screen) (1- (row-columns screen)))))
-
 (defun repair-row (screen row)
   "Blank the wide characters an edit of ROW cut in half."
   (let ((start (row-start screen row)))
@@ -24,7 +13,10 @@
       (clamp-row-cursor screen)
       (setf (screen-pending-wrap screen) nil (screen-dirty-p screen) t))))
 
+(declaim (inline %whole-row-p))
+
 (defun %whole-row-p (screen left right)
+  (declare (type screen screen) (type fixnum left right))
   (and (zerop left) (= right (1- (screen-width screen)))))
 
 (defun %copy-row (screen dst-row src-row
@@ -48,6 +40,7 @@
 (defun %row-blank (screen)
   "A cell as %ERASE-CELL makes it, for filling rows with.  It is shared between
    positions, so it must not be changed."
+  (declare (type screen screen))
   (let ((blank (screen-row-blank screen)))
     (if (and blank
              (= (cell-bg blank) (screen-cur-bg screen))
@@ -58,6 +51,7 @@
 (defun %clear-row (screen row &optional (left 0) (right (1- (screen-width screen))))
   "Fill the cells of ROW from LEFT to RIGHT with background-colour-erase blanks
    (BCE).  A whole row becomes single width."
+  (declare (type screen screen) (type fixnum row left right))
   (let ((start (row-start screen row)))
     (declare (type fixnum start left right))
     (fill (screen-grid screen) (%row-blank screen) :start (+ start left) :end (+ start right 1)))
@@ -68,6 +62,7 @@
 (defun %move-line-sizes (screen top bottom count)
   "Make the line sizes of the rows TOP to BOTTOM follow a move up by COUNT rows, or
    down by a negative COUNT."
+  (declare (type screen screen) (type fixnum top bottom count))
   (let ((sizes (screen-line-sizes screen)))
     (unless (zerop (hash-table-count sizes))
       (flet ((move (dst-row src-row)
@@ -80,6 +75,7 @@
 (defun %rotate-screen-rows (screen count)
   "Move every row of the screen up by COUNT rows, or down by a negative COUNT, and
    blank the rows left behind, without moving a cell."
+  (declare (type screen screen) (type fixnum count))
   (let ((last (1- (screen-height screen))))
     (%move-line-sizes screen 0 last count)
     (rotate-rows screen count)
@@ -91,6 +87,7 @@
   "Move what lies between the left and right margins on the rows TOP to BOTTOM up
    by COUNT rows, or down by a negative COUNT, and blank the rows left behind.  A
    wide character cut by a margin is blanked."
+  (declare (type screen screen) (type fixnum top bottom count))
   (let ((left (screen-left-margin screen))
         (right (screen-right-margin screen))
         (distance (min (abs count) (- bottom top -1))))
@@ -129,6 +126,7 @@
 (defun trim-scroll-history (screen)
   "Cap the scrollback buffer of SCREEN to its profile's SCROLLBACK-LINES.
    Called after every scroll-up."
+  (declare (type screen screen))
   (let* ((cap (nerimux/terminal/profile::profile-scrollback-lines (screen-profile screen)))
          (history (screen-history screen))
          (len (history-count history)))
@@ -144,6 +142,7 @@
    copy is a new vector, or that of a line the scrollback has dropped.  Enforces
    the history cap via TRIM-SCROLL-HISTORY after the push.
    Used by SCROLL-UP-ONE and SCROLL-SCREEN-TO-HISTORY."
+  (declare (type screen screen) (type fixnum row))
   (let* ((start (row-start screen row))
          (width (screen-width screen))
          (grid (screen-grid screen))
@@ -177,6 +176,7 @@
    alt-screen scrolling never add to the scrollback history.
 
    The cap is enforced by trim-scroll-history, which drops the oldest lines."
+  (declare (type screen screen))
   (let* ((top    (screen-scroll-top    screen))
          (bottom (screen-scroll-bottom screen)))
     (when (and (zerop top) (null (screen-alt-cells screen))

@@ -8,6 +8,7 @@
 
 (defun %paragraph-start-p (screen row)
   "Whether ROW begins a paragraph: the line above it does not continue on it."
+  (declare (type screen screen) (type fixnum row))
   (cond ((plusp row) (not (%line-wrapped-p screen (1- row))))
         ((screen-alt-cells screen) t)
         (t (not (history-wrapped-p (screen-history screen) 0)))))
@@ -43,6 +44,7 @@
 (defun enter-bidi-paragraph (screen)
   "After a line feed: a paragraph that begins on the cursor's row takes the marks
    in force."
+  (declare (type screen screen))
   (let ((row (screen-cursor-y screen)))
     (unless (= (screen-bidi-marks screen)
                (logand +mark-bidi+ (cell-marks (screen-cell screen 0 row))))
