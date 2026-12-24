@@ -151,6 +151,17 @@ below a title bar drawn here, so only the density changes it."
       (disable-text-input state input)
       (enable-text-input state input))))
 
+(defun close-text-input (state)
+  "Say that no more text is wanted, if the compositor still listens. Sway 1.12 crashes
+when a client leaves while the window of an input method is open for it. The answer is
+waited for, as a compositor need not read what a client sent just before it left."
+  (let ((input (wayland-state-text-input state)))
+    (when (and input (shiftf (text-input-entered-p input) nil))
+      (handler-case (progn (disable-text-input state input)
+                           (send-text-input state input 0)
+                           (protocol-roundtrip state 1/2))
+        (error () nil)))))
+
 (defun text-input-status (state)
   (let ((input (wayland-state-text-input state)))
     (when (and input (text-input-id input))

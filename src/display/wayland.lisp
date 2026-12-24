@@ -358,7 +358,8 @@ or less of it."
   (let ((window (lispterm.display:display-backend-state display)))
     (when window
       (when (wayland-window-protocol window)
-        (protocol-close-transfers (wayland-window-protocol window)))
+        (protocol-close-transfers (wayland-window-protocol window))
+        (close-text-input (wayland-window-protocol window)))
       (protocol-close (wayland-window-protocol window))
         (when *direct-close-hook* (funcall *direct-close-hook* display))
       (setf (lispterm.display:display-backend-state display) nil))))
