@@ -1,0 +1,580 @@
+#+title: common-term technical reference
+#+options: toc:nil
+
+[[file:../README.org][Quick start and default keys]]
+
+* Contents
+- [[*Build and run][Build and run]]
+- [[*Fonts][Fonts]]
+- [[*Renditions][Renditions]]
+- [[*Text sizing][Text sizing]]
+- [[*Configuration][Configuration]]
+- [[*The window][The window]]
+- [[*Input methods][Input methods]]
+- [[*Scrolling and selecting][Scrolling and selecting]]
+- [[*Colours][Colours]]
+- [[*Right-to-left text][Right-to-left text]]
+- [[*Searching][Searching]]
+- [[*Pictures][Pictures]]
+- [[*Keys][Keys]]
+- [[*Links, prompts, notifications and the bell][Links, prompts, notifications and the bell]]
+- [[*Use inside Autolith][Use inside Autolith]]
+- [[*Verify][Verify]]
+- [[*Repositories][Repositories]]
+
+* Build and run
+
+A Linux Common Lisp terminal with native Wayland and X11 windows. The VT engine,
+PTY host and renderer run in one SBCL heap. In Autolith mode, Autolith's main
+controller runs in that heap on the original main thread.
+
+Use =common-term= or its short name =comterm=. The legacy =bin/lispterm= launcher,
+=lispterm= ASDF systems and =LISPTERM= package names are supported for compatibility.
+Load =common-term=, =common-term/launcher=, =common-term/autolith= or
+=common-term/tests= through ASDF. Package nicknames =COMMON-TERM= and =COMTERM=
+refer to the host API; backend packages also have =COMMON-TERM.*= nicknames.
+
+Requires Linux x86-64 glibc, Bash, Nix with =nix-command= and =flakes= enabled,
+and a Wayland compositor supporting xdg-shell/SHM or an X11 server.
+
+#+begin_src sh
+scripts/bootstrap-deps
+scripts/build-image
+bin/common-term
+bin/comterm --backend wayland -- /bin/sh
+bin/common-term --backend x11 -- /bin/sh
+bin/common-term --autolith --backend wayland
+#+end_src
+
+=scripts/build-image= saves the loaded program, which =bin/common-term= then
+starts from in place of loading the compiled files. It is optional, and to be
+repeated after a source changes; until then the launcher loads the sources.
+=nix profile install github:htayj/common-term= or =scripts/install= installs a
+copy that needs no checkout; see [[file:packaging.org][packaging]].
+
+Without program arguments after =--=, open =SHELL= (or =/bin/sh=).
+Automatic backend selection prefers native Wayland when =WAYLAND_DISPLAY= is
+set, otherwise X11 when =DISPLAY= is set. Explicit selection does not fall back.
+Use =--display NAME=, =--rows N=, =--columns N= and =--title TITLE= to customize
+the window. The pinned runtime includes Terminus OTB and libxkbcommon. See
+[[file:packaging.org][packaging]] for overrides and the installed Autolith dependency closure.
+
+* Fonts
+=--font FONT= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
+and =COMTERM_FONT_SIZE= do the same from the environment. A font, here and below,
+is a file or the name of a family that fontconfig knows, as ="DejaVu Sans Mono"=. A
+name with a slash, or of a file that exists, is a file. The default is
+Terminus at 16 pixels. FreeType reads every file but a Terminus =.otb=: outline
+fonts (TrueType, OpenType/CFF), drawn antialiased at the size asked for, and
+bitmap fonts such as PCF, shown at the size they have nearest to it. The cell is
+as wide as the font's digits, so use a monospaced font. A double-width character
+is drawn across both its cells when the font has a glyph that wide.
+
+=--bold-font FONT=, =--italic-font FONT= and =--bold-italic-font FONT= name those
+faces. A font named by its family uses the faces of the family by itself; one named
+by its file has only those you name. A face is drawn in the cells of the regular
+font, on its baseline. Without one, and for a character the face lacks, bold is the regular
+face struck twice, one pixel apart, and italic is it slanted; the lines and
+blocks of boxes are never slanted.
+
+=--fallback-font FONT=, which may be repeated, names a font for the characters the
+first one lacks. They are tried in the order given, and each is opened only when a
+character needs it. A fallback is drawn in the cells of the first font, on its
+baseline, and smaller where a glyph would not fit; its bold and italic are always
+struck twice and slanted. With =--system-fallback=, the fonts fontconfig knows are
+tried last. That is off by default: without it no font is used that you did not name.
+
+=--emoji-font FONT= names the font that draws emoji in colour. Its glyphs may be
+bitmaps, as in Noto Color Emoji, or the plain coloured layers of COLR version 0; COLR
+version 1 and SVG are not drawn, and a font that has only those is reported and not
+used. Without the option there is no emoji font, except that =--system-fallback= uses
+the one fontconfig prefers for the family =emoji=, if it is in colour. The font is
+opened by the first emoji. A glyph is made as large as fits in its cells. Sequences
+(skin tones, families and other joined emoji, flags, keycaps) are one glyph where the
+font has it, and otherwise their first glyph, or the letters of the flag. A character
+that is both text and emoji is shown as Unicode has it: U+FE0E after it asks for text
+and U+FE0F for the emoji. One asked for as text that no other font has is drawn in
+colour. Bold, italic and the colour of the text do not change an emoji; faint makes it
+paler.
+
+An outline font is shaped with HarfBuzz; a bitmap font never is. Characters that the
+font joins in a ligature, as =!\=== or =->= in Fira Code, JetBrains Mono or Cascadia
+Code, are drawn as it has them, across the cells of the characters, when those cells
+lie side by side with nothing between them and look alike (colours, bold, italic,
+underline and the rest). =--ligatures cursor=, the default, gives the ligature the
+cursor is on back its characters, as kitty does with =disable_ligatures cursor=;
+=--ligatures always= keeps it joined and =--ligatures never= draws none.
+=--font-feature FEATURE=, which may be repeated, turns an OpenType feature of the
+fonts on or off: =ss01=, =zero=, =-calt=, =cv02\=2=.
+
+A mark is placed over or under its letter where the font says, and the letters of
+scripts that join or reorder are shaped a run at a time, each run being the cells of
+one font, script and look. Every character still has its own cell, as in any
+terminal, and that limits what can look right:
+- Arabic and other scripts written from right to left are joined only in text the
+  terminal has laid out from right to left; otherwise each letter stands alone. A
+  ligature of two letters, as lam with alef, is drawn at the right of its two cells
+  and leaves the left one empty.
+- A font that is not monospaced, which a fallback for such a script usually is, has
+  each letter set in the middle of its cell or cells, so joined letters show gaps or
+  overlap. A monospaced font of the script is drawn without either.
+- A vowel sign or a conjunct of an Indic script is drawn across the cells of the
+  characters that make it, which are as many as the terminal counted and not as wide
+  as the font would have made it. What is wider than its cells is cut off at their
+  edge.
+- A mark that the font puts above the top or below the bottom of the cell is cut off
+  there; this happens to the second of two marks stacked on a tall letter.
+
+Control with =+= or the equals key enlarges the text, Control with =-= shrinks it,
+and Control with =0= restores the original size. See [[*Keys][Keys]] for keypad bindings. An outline font changes by a pixel, between 4 and 256. A bitmap font
+goes to the next size in its file, or to that of a file beside it whose name differs
+only in the size, as =ter-u16n.otb= and =ter-u18n.otb=. The window keeps its size and
+the grid changes to fill it, as when you resize the window, and programs are told. A
+size that would put more than 500 columns or 300 rows in the window is not used.
+Control+Shift+- is the key that Emacs sees as =C-_=; bind it to =nil= to have it back.
+
+* Renditions
+Besides bold, inverse and blink, a cell shows italic (SGR 3), faint (SGR 2: the
+text keeps two thirds of its colour and takes the rest from its background),
+struck through (SGR 9), overlined (SGR 53) and concealed (SGR 8: the background
+alone). Underlines are single (SGR 4 or 4:1), double (SGR 21 or 4:2), curly
+(4:3), dotted (4:4) and dashed (4:5); 4:0 and SGR 24 remove any of them. SGR 58
+gives the underline a colour of its own, as =58:2::R:G:B=, =58;2;R;G;B=,
+=58:5:N= or =58;5;N=, and SGR 59 returns it to the colour of the text. Colour 0
+of the palette cannot be chosen this way; ask for it as red, green and blue.
+
+* Text sizing
+Programs can write text larger or smaller than the cells with the kitty text
+sizing protocol, OSC 66 (https://sw.kovidgoyal.net/kitty/text-sizing-protocol/):
+
+#+begin_src sh
+printf '\e]66;s=2;Double size\a\n\n'
+printf '\e]66;s=3;Triple\a\n\n\n'
+printf 'x\e]66;n=1:d=2:w=1;2\a plus half-size text in one cell\n'
+#+end_src
+
+=s= (1 to 7) is the scale: the text takes that many rows and that many times its
+columns. =w= (1 to 7) puts all the text of one string in that many scaled cells;
+without it every character takes its own. =n= and =d= draw the text at the
+fraction n/d of its size without changing the cells it takes, and =v= and =h=
+(0, 1 or 2) put such text at the top, bottom or middle and at the left, right
+or middle of them. The cursor moves =s= times =w= columns, which is how a
+program finds out that the protocol is there, as the page above describes.
+
+Such a block of cells is whole or gone: writing over its first row, erasing or
+deleting any cell of it, or inserting into it erases all of it, and text written
+on its lower rows goes round it. A block that does not fit on the line moves to
+the next, and one larger than the page is not written. A new window width keeps
+blocks whole: one a single row high moves with its line, one of more rows stays
+where it is, and one the window has become too narrow for is erased. Copying a
+block copies its text once. An outline font draws the text at its real size; a
+bitmap font has its dots resized. A cursor on a block covers one cell of it.
+
+Set =text-sizing= to =nil= in =:settings=, or =--set text-sizing=false=, to have
+the text of OSC 66 ignored, as the =xterm= profile and those of the DEC terminals
+do; with =:profile :xterm= add =:text-sizing t= to have it.
+
+* Configuration
+At startup =common-term= loads =custom.lisp= and then =init.lisp= from
+=~/.config/common-term/= (=$XDG_CONFIG_HOME/common-term/=, or the directory
+=COMTERM_CONFIG_DIR= names). They are Lisp, read in the package
+=COMMON-TERM-USER=. =init.lisp= is yours; =custom.lisp= is for settings that
+programs save, and is loaded first so that =init.lisp= has the last word. The
+command line overrides both.
+
+#+begin_src lisp
+(common-term:configure
+ :font "DejaVu Sans Mono" :font-size 18
+ :bold-font "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf"
+ :fallback-fonts '("Noto Sans Mono CJK JP" "/usr/share/fonts/unifont.otf")
+ :system-fallback t
+ :emoji-font "Noto Color Emoji"
+ :ligatures :cursor :font-features '("-liga" "ss01")
+ :rows 40 :columns 120
+ :profile :xterm
+ :settings '(:scroll-on-key nil :scrollback-keys t))
+#+end_src
+
+=configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
+=:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=,
+=:ligatures= (=:never=, =:cursor= or =:always=), =:font-features= (a list of strings), =:rows=, =:columns=, =:backend=,
+=:renderer=, =:title=, =:window-class=, =:decorations=, =:input-method=, =:padding=, =:center-grid=,
+=:background-opacity= and =:resize-increments=, described under [[*The window][The window]], =:profile=, =:settings=, a list of the
+profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
+=:scrollbar= (see [[*Colours][Colours]]) and =:search-regexp= (see [[*Searching][Searching]]),
+=:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
+the shell's =TERM= name common-term's own terminfo entry, where the default is
+=xterm-256color=; a remote host then needs the entry too. An error in a file is
+reported and the rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
+neither file.
+
+Ctrl+Shift+F5, or the signal =SIGUSR1=, has the open windows read both files again.
+Colours, key bindings, the scrollbar and profile settings change at once, but =:terminal-id= and
+=:operating-level= stay as they were, and settings that say how the terminal starts
+count from its next reset. If the font options changed, the window draws with the new
+font in the size they give, and keeps its own size; if not, a size chosen with the
+keys stays. A font that cannot be used leaves the old one. New padding and opacity show
+at once too, in a window of the same size. The other window options are for new windows.
+What the command line set stays, and an error in either file leaves everything as it
+was.
+
+These settings are for the cursor and the scrollback:
+
+#+begin_src lisp
+(common-term:configure
+ :settings '(:cursor-shape :bar            ; or :block or :underline
+             :cursor-blink t
+             :cursor-blink-interval 500    ; milliseconds; 0, the default, never blinks
+             :scrollback-lines 20000))     ; up to 100000; 0 keeps none
+#+end_src
+
+The shape and =:cursor-blink= are the style the cursor has at start, after a reset and
+when a program asks for the default one. Each line of output takes longer the more
+lines are kept.
+
+Programs save settings in =custom.lisp= with =common-term:save-configuration=, which
+takes the options of =configure=. It rewrites one =configure= form, replaces the file
+in one step and leaves the rest of it alone.
+
+Renderer selection is independent of the window backend. The default
+=--renderer auto= tries hardware GPU rendering, then uses the CPU renderer if
+GPU initialization is unavailable and cleanup succeeds. Use =--renderer gpu=
+to require hardware, or =--renderer cpu= to select CPU rendering explicitly.
+An explicit GPU request reports unavailability instead of silently selecting
+CPU. GPU rendering requires OpenGL ES 3 and an EGL context associated with an
+accessible DRM render node. See [[file:gpu-foundation.org][GPU architecture and verification]].
+
+* The window
+=--class NAME= or =:window-class= is the window class on X11 and the app-id on
+Wayland. The default, =common-term=, is the name of the installed desktop entry, by
+which a desktop finds the icon.
+
+On Wayland the text is drawn at the true pixels of the output at any scale, 1.25 as
+well as 2, if the compositor has =wp_fractional_scale_v1= and =wp_viewporter=, and at
+the whole scale of the output otherwise. A bitmap font such as the default Terminus
+keeps its dots at a whole scale, which enlarges them. At any other it is drawn from its
+own dots of the right size, if it comes in that size, and is stretched if not.
+
+A Wayland compositor is asked to draw the title bar. Where it does not, as in GNOME,
+common-term draws a plain one: drag it to move the window, drag the edges just
+outside the window to resize it, and click the cross to close it.
+=:decorations :client=, or =--decorations client=, always draws this one, and
+=:decorations :none= has no title bar at all. The setting does nothing on X11.
+
+The window can have padding around the text, and a background that lets through some of
+what is behind it:
+
+#+begin_src lisp
+(common-term:configure
+ :padding 8                 ; or '(8 4): 8 pixels beside the text, 4 above and below
+ :background-opacity 0.85)  ; from 0.0, clear, to 1.0, the default
+#+end_src
+
+On the command line that is =--padding 8=, or =--padding 8x4=, and
+=--background-opacity 0.85=. Padding is in logical pixels, so it grows with the scale of
+the output, and has the default background colour, or the default foreground on a
+reversed screen. What a window has beyond whole cells is left right of and below the
+text; =:center-grid t= (=--center-grid yes=) leaves half of it on either side. On X11
+the window asks to be resized by whole cells, which =:resize-increments nil=
+(=--resize-increments no=) turns off. A click on the padding counts as one on the
+nearest cell, and pixel sizes that programs read are those of the text without it.
+
+Only the default background is translucent. Text, the cursor, pictures, selected and
+inverse text and backgrounds that a program sets stay opaque, also one it sets to the very
+colour of the default. On X11 this takes a server with a 32-bit visual, without which the
+background is opaque, and a compositing manager, without which it is darker instead. A
+window there that opened opaque is replaced by another when a reload makes it
+translucent; what runs in it goes on.
+
+Files dropped on the window are pasted as their paths, quoted for the shell where they
+need it and with spaces between; a name with control characters is written as
+=$'...'=, which bash, zsh and ksh read. Dropped text is pasted as it is.
+
+* Input methods
+An input method such as fcitx5 or ibus types into the window: through
+=zwp_text_input_v3= on Wayland and the X Input Method protocol on X11, where
+=XMODIFIERS= names it, as in =@im=fcitx=. The text being composed is drawn underlined at
+the cursor, over the screen, and is sent only when it is committed.
+=:input-method nil=, or =--input-method off=, uses the keyboard alone. Dead keys and
+Compose sequences work in any case, from the Compose table of the locale or the file
+=~/.XCompose=. A pending sequence is not shown.
+
+* Scrolling and selecting
+Shift with Page Up and Page Down scrolls through the scrollback by half a window,
+and the mouse wheel by three lines. An application that tracks the mouse gets the
+wheel instead; hold Shift to scroll the window then.
+Output, or a key that sends something, returns to the bottom. Drag with the left
+button to select text, with Control to select a rectangle, double-click for a word
+and triple-click for a line; the
+middle button or Shift+Insert pastes the primary selection. Hold Shift to select
+while an application has the mouse. These follow xterm, except that xterm does not
+return to the bottom on a key by default. The settings =scrollback-keys=,
+=scroll-on-key=, =scroll-on-output= and =erase-display-saves-screen= change them; see
+=bin/common-term --help=.
+
+A new window width wraps the lines of the screen and the scrollback again, as in
+kitty, foot and alacritty. The alternate screen, which full-screen programs redraw,
+is only cut or extended, and so is a page size a program asks for (DECCOLM, DECSCPP).
+Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
+to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
+
+* Colours
+#+begin_src lisp
+(common-term:configure :theme :gruvbox-dark :cursor-color "#fe8019")
+
+(common-term:define-theme :paper
+  :foreground "#222222" :background "#f7f3e9"
+  :selection-background "#d8cfb8"
+  :palette '("#222222" "#a01c1c"))
+#+end_src
+
+The colours are =:foreground=, =:background=, =:cursor-color=, =:selection-foreground=,
+=:selection-background= and =:palette=, a list of up to 256 whose first 16 are the ANSI
+colours. Each is text like ="#rrggbb"= or a number like =#xrrggbb=, and a =nil= or
+missing one is the theme's, or the stock one. Without a cursor or selection colour,
+those invert the text. The built-in themes are =default=, =solarized-dark=,
+=solarized-light=, =gruvbox-dark=, =gruvbox-light=, =dracula= and =nord=. Colours in a
+=configure= call replace those of its theme, and a later call with a =:theme= replaces
+them all. The sequences that reset colours (OSC 104, 110, 111 and 112) return to the
+configured ones.
+
+=(common-term:configure :scrollbar t)= shows a thin scrollbar over the right edge of
+the last column while there is a scrollback. It takes no room from the text, so
+programs see the same window size. Drag it with the left button, or press beside it
+to go there; an application that tracks the mouse gets those clicks instead, unless
+Shift is held.
+
+* Right-to-left text
+Hebrew, Arabic and the other right-to-left scripts are shown in reading order, by
+the Terminal Working Group's [[https://terminal-wg.pages.freedesktop.org/bidi/recommendation/][BiDi recommendation]], as VTE does. The screen keeps
+every character where the program put it; only the drawing changes. A paragraph, a
+line with the lines it wraps onto, goes through the Unicode Bidirectional Algorithm
+(UAX #9, written in Lisp, with the tables of the Unicode version the widths come
+from), brackets that read right to left are mirrored, and wide and combining
+characters stay whole. A line without right-to-left text is drawn as before.
+
+| Sequence | Meaning |
+|-
+| =CSI 8 h=, =CSI 8 l= | BDSM. Set, the default, is implicit: the terminal orders the text. Reset is explicit: the program has ordered it, and the terminal only reverses right-to-left paragraphs. |
+| =CSI 1 SP k=, =CSI 2 SP k=, =CSI 0 SP k= | SCP: paragraphs run left to right, right to left, or the default, left to right. |
+| =CSI ? 2501 h=, =l= | The direction of a paragraph is that of its first strong character, and SCP's when it has none. Off by default. |
+| =CSI ? 1243 h=, =l= | The Left and Right keys change places while the cursor is in a right-to-left paragraph. On by default. |
+
+These are properties of paragraphs. A sequence changes the paragraph the cursor is
+at the very beginning of, and those begun afterwards; =DECRQM= reports all three
+modes. The mouse selects and reports the character under the pointer, the cursor is
+drawn on its character, and search marks matches where they are drawn. A rectangle
+(Control and drag) is a rectangle of the window. In selection mode the arrows move
+along the window.
+
+Arabic letters are joined, by the shaping described under [[*Fonts][Fonts]], when the font
+is an outline font; a bitmap font shows them in their isolated forms. A paragraph of more than
+500 lines is shown as it was sent. A picture in a line that is reordered is cut up
+with it.
+
+Set =bidi= to =nil= in =:settings=, or =--set bidi=false=, to show every line as it
+was sent and ignore these sequences, as xterm does; the =xterm= and =vt= profiles do so.
+
+* Searching
+Ctrl+Shift+F opens a prompt over the bottom row and finds what you type in the
+scrollback and on the screen, the newest match above the bottom of the view first.
+Every match is marked and the one shown has a colour of its own; the prompt says which
+of how many it is, counted from the newest. Case matters only when the pattern has an
+upper case letter. Lines that wrap are searched as one, and an accented letter is found
+however it is composed. Nothing you type there is sent to the application, and output
+does not move the view meanwhile. While the match shown is on the last line of the
+screen, the prompt is over the top row.
+
+| Key in the prompt                 | Effect                                            |
+|-----------------------------------+---------------------------------------------------|
+| Return or Up                      | go to the next match, further back                |
+| =S-Return= or Down                  | go to the previous match, further forward         |
+| =C-Return=                          | leave, staying at the match, in selection mode    |
+| Escape                            | leave, and return to where the view was           |
+| Backspace, =C-u=                    | delete a character, or all of them                |
+| =M-r=                               | take the pattern as a regular expression, or not  |
+
+Both directions go round at the ends. The usual keys copy the match and paste into the
+pattern. After =C-Return= the match is selected in [[*Keys][selection mode]], where =n= and =N= go on
+to the next and the previous match and =y= copies it. A search opened from selection
+mode, there also with =/=, goes back to it with Return, as in vi.
+
+Regular expressions are those of Perl, by [[https://edicl.github.io/cl-ppcre/][CL-PPCRE]]. =(common-term:configure
+:search-regexp t)= starts every search with them. One that takes longer than half a
+second, or as much more as there are more than 10000 lines, is given up, and the prompt
+says so.
+
+* Pictures
+Programs can show pictures in three ways: Sixel, the kitty graphics protocol (raw
+pixels or PNG, plain or zlib-compressed) and the inline images of iTerm2
+(=OSC 1337 ; File=), which must be PNG files; JPEG and GIF are ignored. Pictures
+scroll with the text and into the scrollback, and text written over one replaces it
+cell by cell. For example:
+
+#+begin_src sh
+convert picture.jpg -resize 800x600 sixel:-
+printf '\e]1337;File=inline=1;width=50%%:%s\a' "$(base64 -w0 picture.png)"
+#+end_src
+
+These settings, for =:settings= or =--set=, change that:
+
+- =sixel-graphics=, =kitty-graphics=, =inline-images= turn each protocol on or off.
+  The =xterm= profile and those of the DEC terminals have all three off, so with
+  =:profile :xterm= add =:sixel-graphics t=.
+- =sixel-maximum-size= (4096): the widest and tallest Sixel picture in pixels.
+- =sixel-color-registers= (1024), =sixel-scrolling= (true) and =sixel-scrolls-right=
+  (false): where XTSMGRAPHICS, mode 80 and mode 8452 start.
+- =sixel-color-binding= (=late=): =early= keeps what is drawn when its colour register
+  is given another colour, for pictures with more colours than registers.
+- =sixel-aspect-ratio= (false): true honours the pixel shape a Sixel picture asks for
+  instead of drawing square pixels as xterm does.
+- =allow-graphics-file-transmission= (false): lets a kitty graphics command name a
+  local file.
+
+* Keys
+The window keeps some keys for itself instead of sending them to the application.
+=init.lisp= can change which, one at a time or with =:keys= in =configure=:
+
+#+begin_src lisp
+(common-term:bind-key "C-S-Up" :scroll-line-up)
+(common-term:bind-key "C-S-c" nil)        ; send it to the application
+(common-term:configure :keys '("C-S-Home" :scroll-to-top "C-S-End" :scroll-to-bottom))
+#+end_src
+
+A chord is any of =C-= (Control), =S-= (Shift), =M-= (Alt), =s-= (Super) and =H-=
+(Hyper), then a character or a key name such as =Up=, =PageUp=, =Insert=, =F5=,
+=Space= or =Kp-Add=. An upper case letter means Shift with that letter. A character
+that needs Shift can be named by itself (=C-+=) or by its key (=C-S-==).
+=(common-term:key-bindings)= lists the bindings in force.
+
+The setting =default-keys= limits the default bindings without naming each:
+=--set default-keys=paste-only= keeps only Shift+Insert, as xterm has it, and
+=--set default-keys=none= gives every key to the application. Your own bindings
+count either way.
+
+| Action                                              | Default key       |
+|-----------------------------------------------------+-------------------|
+| =:copy= the selected text to the clipboard            | =C-S-c=             |
+| =:paste= the clipboard                                | =C-S-v=             |
+| =:paste-primary=                                      | =S-Insert=          |
+| =:selection-mode=                                     | =C-S-Space=         |
+| =:search= the scrollback, or go to the next match     | =C-S-f=             |
+| =:scroll-half-page-up=, =:scroll-half-page-down=        | =S-Prior=, =S-Next= |
+| =:font-size-up=                                       | =C-+=, =C-==, =C-Kp-Add= |
+| =:font-size-down=                                     | =C--=, =C-Kp-Minus=     |
+| =:font-size-reset=                                    | =C-0=               |
+| =:scroll-line-up=, =:scroll-line-down=                  |                   |
+| =:scroll-page-up=, =:scroll-page-down=                  |                   |
+| =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
+| =:previous-prompt=, =:next-prompt=                      | =C-S-z=, =C-S-x=    |
+| =:select-last-output=                                 |                   |
+| =:open-link= under the pointer                        |                   |
+| =:new-window= in the shell's directory                | =C-S-n=             |
+| =:reload-configuration=                               | =C-S-F5=            |
+
+Prior and Next are Page Up and Page Down. The setting =scrollback-keys= turns off
+the two default scrolling keys, not ones you bind.
+
+In selection mode the keyboard moves a highlighted cell through the scrollback and
+the application gets no keys. Output does not scroll the view meanwhile.
+
+| Key                             | Effect                                         |
+|---------------------------------+------------------------------------------------|
+| =h j k l=, arrows                 | move by a cell or line                         |
+| =C-b C-f=, Page Up and Down       | move by a window                               |
+| =0 $=, Home and End               | go to the start or end of the line             |
+| =g G=                             | go to the oldest or newest line                |
+| =v= or Space, =V=, =C-v=            | select characters, lines or a rectangle, or stop |
+| =/=                               | search, see [[*Searching][Searching]]                         |
+| =n N=                             | select the next or previous match of the last search |
+| =y= or Return                     | copy the selection to the clipboard and leave  |
+| =q=, Escape or =C-S-Space=        | leave                                          |
+
+* Links, prompts, notifications and the bell
+Hold Control and click a link to open it: one an application made with OSC 8, or a
+URL in the text. The link under the pointer is underlined while Control is held. Hold
+Shift as well where an application has the mouse. Only =http=, =https=, =file= and
+=mailto= links open, and only files on this machine.
+
+With shell integration that sends OSC 133, =C-S-z= and =C-S-x= go to the previous and
+next prompt, and =:select-last-output= selects what the last command that printed
+anything wrote. With one that sends OSC 7, =C-S-n= opens a new window in the shell's
+directory.
+
+OSC 9, OSC 777 and OSC 99 show desktop notifications, at most five at once and then one
+every two seconds. BEL marks a window without the focus as wanting attention. The
+settings =allow-notifications=, =bell-is-urgent=, =visual-bell=, =alternate-scroll=
+(mode 1007 at start) and =allow-paste-controls= change terminal behaviour, with =--set=
+or =:settings=; see =bin/common-term --help=. The programs are options of =configure=:
+
+#+begin_src lisp
+(common-term:configure
+ :link-command '("firefox" "--new-tab")          ; default ("xdg-open")
+ :link-schemes '("http" "https" "gemini")
+ :notification-command '("my-notifier")          ; default notify-send, or gdbus
+ :bell-command '("canberra-gtk-play" "-i" "bell") ; default NIL
+ :new-window-command '("common-term" "--rows" "40"))
+#+end_src
+
+Each is a program and its arguments, or NIL for none, and =C-S-F5= reads them again. No shell reads them. The link, or
+the title and the body of a notification, are added as the last arguments. OSC 99
+reports of a click or of closing need =notify-send=.
+
+* Use inside Autolith
+Load this repository's =scripts/bootstrap.lisp=, then
+=(asdf:load-system "common-term/autolith")= in the existing image. Invoke
+=/graphical-shell= to open a new shell, preserving the primary standard
+file descriptors and Lisp streams. The executable's =--autolith= path instead
+attaches its disposable process's descriptors 0/1/2 to a slave PTY, selects
+direct session style and calls actual Autolith =main=.
+
+Extension definitions are source-backed. Save durable changes in this
+repository and reload them. Private self-mutation replay of common-term is not
+advertised: the stock clean commit probe does not preload this extension.
+Hosted-main graphical checkpoints are explicitly refused before fork because
+restoring graphical main needs a supported re-entry arrangement. Separate
+shell runtimes participate in Autolith's registered tool lifecycle. See
+[[file:autolith-contract.org][the integration contract]] for these boundaries.
+
+* Verify
+#+begin_src sh
+scripts/bootstrap-deps --tests
+tests/verify.sh deps
+tests/verify.sh unit
+tests/verify.sh bidi
+tests/verify.sh x11
+tests/verify.sh x11-drop
+tests/verify.sh chrome
+tests/verify.sh chrome-window
+tests/verify.sh wayland
+tests/verify.sh wayland-platform
+tests/verify.sh modern-modes x11
+tests/verify.sh modern-modes wayland
+tests/verify.sh same-heap wayland
+tests/verify.sh active-image x11
+tests/verify.sh recovery
+tests/verify.sh integration
+tests/verify.sh fastfetch-x11
+tests/verify.sh fastfetch-wayland
+tests/verify.sh image
+tests/verify.sh packaging
+#+end_src
+
+=same-heap= and =active-image= run the combined real Autolith startup and
+new-shell/stdio-preservation test on the requested backend. Run
+=tests/verify.sh git= after the final signed commit. See
+[[file:../evidence/verification.org][verification]] for gate meanings and results. Graphical tests create private displays.
+See [[file:latency.org][latency measurement and controls]] for plain-terminal input and submission checks.
+
+[[file:architecture.org][Architecture]] · [[file:security.org][Security]] · [[file:../THIRD_PARTY.org][Third-party provenance]]
+
+* Repositories
+Canonical source: [[https://forge.nogroup.group/tay/common-term][Forgejo]]. GitHub mirror:
+[[https://github.com/htayj/common-term][htayj/common-term]].
+
+The Forgejo-to-GitHub push mirror uses SSH, with push-on-commit synchronization
+and an eight-hour fallback. Issues, pull requests and repository settings are
+not mirrored.
+
+Project code is MIT licensed. Vendored notices apply to their respective
+files; the runtime font is a separately packaged dependency.
