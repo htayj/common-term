@@ -5,7 +5,8 @@ Run =scripts/bootstrap-deps= from the source checkout. Nix evaluates
 =scripts/deps.nix= at nixpkgs revision
 =d482ef84049d9b7276b83a06e4e4d76983830097= and links the resulting closure at
 =.build/deps=. The closure includes SBCL with Alexandria, Babel, Bordeaux
-Threads, CFFI, FiveAM and ZPNG, Terminus OTB and Unscii fonts, FreeType, HarfBuzz,
+Threads, CFFI, CL-PPCRE, FiveAM and ZPNG, Terminus OTB and Unscii fonts, FreeType,
+HarfBuzz,
 fontconfig's programs and libxkbcommon.
 Vendored cl-weave, xclhb and struct+ are registered by =scripts/bootstrap.lisp=.
 Builds and caches are local to ignored directories; loading ASDF opens no UI.
