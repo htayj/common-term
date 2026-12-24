@@ -198,6 +198,68 @@ This independent test interpreter checks the maintained AST, not driver output."
       (check (> fetches 1000) "Atlas lookup not exercised"))
     t))
 
+(defun test-cell-shader-lines (&optional (cw 5) (ch 8))
+  "The underlines of every kind and colour, the strike and the overline, under each
+cursor and hidden, at two columns of lines of every size: the fragment program
+draws the dots the CPU's UNDERLINE-DOT-P and STRIKE-ROW name."
+  (let ((fragment (lispterm.gpu:shader-form :fragment))
+        (fg #xe13b79) (bg #x072afb) (rule-color #x33cc55) (tested 0))
+    (loop for style in '(:single :double :curly :dotted :dashed) for code from 0 do
+      (dolist (colored '(nil t))
+        (dotimes (bits 16)
+          (let* ((strike (logbitp 0 bits)) (overline (logbitp 1 bits)) (hidden (logbitp 2 bits))
+                 (cursor (if (logbitp 3 bits) (if strike :underline :bar) nil))
+                 (flags (logior 2 (ash code 7) (if strike 32 0) (if overline 64 0)
+                                (if hidden 4 0) (if colored 1024 0)
+                                (ecase cursor ((nil) 0) (:underline 8) (:bar 16)))))
+            (loop for line from 0 to 3 for sx = (if (zerop line) 1 2) do
+              (dolist (column '(0 3))
+                (dotimes (dy ch)
+                  (dotimes (dx (* cw sx))
+                    (let* ((gx (floor dx sx))
+                           (gy (if (>= line 2) (floor (+ dy (if (= line 3) ch 0)) 2) dy))
+                           (cursor-dot (case cursor
+                                         (:bar (< gx (max 1 (floor (+ cw 2) 5))))
+                                         (:underline (>= gy (- ch (max 1 (floor (+ ch 4) 8)))))))
+                           (stroke (or (and strike (= gy (lispterm.display::strike-row ch)))
+                                       (and overline (zerop gy))))
+                           (expected
+                             (cond (cursor-dot fg)
+                                   (hidden bg)
+                                   (stroke fg)
+                                   ((lispterm.display::underline-dot-p
+                                     style (+ (* column cw) gx) gy ch)
+                                    (if colored rule-color fg))
+                                   (t bg)))
+                           (env (interpret-cell-shader
+                                 fragment
+                                 `((:u-target-size . ,(vector 64 (* 3 ch)))
+                                   (:u-cell-size . ,(vector cw ch)) (:u-atlas-columns . 2)
+                                   (:u-atlas . 0) (:v-origin . ,(vector (* column cw sx) ch))
+                                   (:v-meta . ,(vector 0 flags fg bg)) (:v-shape . ,(vector 1 line))
+                                   (:v-rule . ,rule-color)
+                                   (:fragment-coordinate
+                                    . ,(vector (+ (* column cw sx) dx 0.5d0)
+                                               (- (* 3 ch) ch dy 0.5d0) 0 1)))
+                                 (lambda (coord) (declare (ignore coord)) #(0.0d0 0 0 1))))
+                           (actual (cdr (assoc :o-color env))))
+                      (check (and (= (round (* (aref actual 0) 255)) (ldb (byte 8 16) expected))
+                                  (= (round (* (aref actual 1) 255)) (ldb (byte 8 8) expected))
+                                  (= (round (* (aref actual 2) 255)) (ldb (byte 8 0) expected)))
+                             "Line mismatch ~A colored ~A bits ~D line ~D column ~D at (~D,~D)"
+                             style colored bits line column dx dy)
+                      (incf tested))))))))))
+    (check (= tested (* 5 2 16 2 ch cw 7)) "Incomplete line coverage")
+    ;; The colour of an underline rides above the span in the vertex program.
+    (let ((env (interpret-cell-shader
+                (lispterm.gpu:shader-form :vertex)
+                `((:u-target-size . ,(vector 64 (* 3 ch))) (:u-cell-size . ,(vector cw ch))
+                  (:vertex-id . 0) (:a-cell . ,(vector 0 0 0 0))
+                  (:a-style . ,(vector fg bg (logior 2 (ash rule-color 8)) 0))))))
+      (check (= rule-color (cdr (assoc :v-rule env))) "Underline colour lost")
+      (check (= 2 (aref (cdr (assoc :v-shape env)) 0)) "Span lost beside the underline colour"))
+    t))
+
 (defun test-typed-shader-transform ()
   (let* ((original (lispterm.gpu:shader-form :fragment))
          (changed (subst '(:swizzle :v-meta :w) '(:swizzle :v-meta :z) original :test #'equal))
@@ -218,4 +280,5 @@ This independent test interpreter checks the maintained AST, not driver output."
 
 (register-check "gpu-shader"
                 (lambda () (test-shader-syntax) (test-cell-shader-semantics)
-                  (test-cell-shader-semantics 3 5) (test-typed-shader-transform) t))
+                  (test-cell-shader-semantics 3 5) (test-cell-shader-lines)
+                  (test-cell-shader-lines 9 19) (test-typed-shader-transform) t))

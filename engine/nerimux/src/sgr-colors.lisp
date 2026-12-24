@@ -38,16 +38,18 @@
      #'(setf screen-cur-ul-color))))
 
 (defun %apply-underline-style (screen style)
-  "Apply SGR 4:STYLE: no underline, or exactly one of the five kinds."
+  "Apply SGR 4:STYLE: no underline, or exactly one of the five kinds.  A curly,
+   dotted or dashed underline is an underline, +ATTR-UNDERLINE+, of that pattern."
   (when (<= 0 style 5)
     (attr-off screen +attr-underline+)
     (attr2-off screen +attr2-underline-styles+)
     (case style
-      (1 (attr-on screen +attr-underline+))
       (2 (attr2-on screen +attr2-double-underline+))
       (3 (attr2-on screen +attr2-curly-underline+))
       (4 (attr2-on screen +attr2-dotted-underline+))
-      (5 (attr2-on screen +attr2-dashed-underline+)))))
+      (5 (attr2-on screen +attr2-dashed-underline+)))
+    (when (member style '(1 3 4 5))
+      (attr-on screen +attr-underline+))))
 
 (defun %apply-sgr-group (screen group)
   "Apply one colon-delimited SGR parameter GROUP to SCREEN."

@@ -418,6 +418,18 @@
             (list :uncomposable (map 'string #'code-char
                                      '(#x1f468 #x200d #x1f469 #x7c #x915 #x94d #x937 #x7c)))
             (list :wide (map 'string #'code-char '(#x4e00 #x41)))
+            (list :renditions
+                  (concatenate 'string (esc "[3m") "i" (esc "[0;2m") "f" (esc "[0;9m") "s"
+                               (esc "[0;53m") "o" (esc "[0;8m") "c" (esc "[0;1;3m") "B"
+                               (esc "[0;2;7m") "F" (esc "[0;9;53;4m") "A"))
+            (list :underlines
+                  (concatenate 'string (esc "[4:1m") "1" (esc "[4:2m") "2" (esc "[4:3m") "3"
+                               (esc "[4:4m") "4" (esc "[4:5m") "5" (esc "[0;21m") "D"
+                               (esc "[0;4:3;58:2::255:128:0m") "c" (esc "[58:5:33m") "p"
+                               (esc "[59m") "d" (esc "[4:0m") "n"))
+            (list :wide-renditions
+                  (concatenate 'string (esc "[4:3;9;53;3;1m")
+                               (map 'string #'code-char '(#x4e2d #x3042 #x41))))
             (list :doubled (concatenate 'string (esc "#3") "AB" (string #\Return) (string #\Linefeed)
                                         (esc "#4") "AB"))))))
 
@@ -451,10 +463,148 @@ the shapes differ from one another on a blank."
                                       :cursor-shape (lispterm.engine:cursor-shape screen))))
     (copy-seq (assert-parity cpu renderer (format nil "SCENE ~A ~S style ~D" name position style)))))
 
-(defun outline-test-font (size)
-  (lispterm.display::load-font
-   (asdf:system-relative-pathname "lispterm" ".build/test-tools/share/fonts/truetype/DejaVuSansMono.ttf")
-   size))
+(defun test-font-file (name)
+  (asdf:system-relative-pathname "lispterm" (format nil ".build/test-tools/share/fonts/~A" name)))
+
+(defun outline-test-font (size &key faces)
+  "DejaVu Sans Mono, with its bold and oblique faces when FACES."
+  (apply #'lispterm.display::load-font (test-font-file "truetype/DejaVuSansMono.ttf") size
+         (when faces
+           (list :bold (test-font-file "truetype/DejaVuSansMono-Bold.ttf")
+                 :italic (test-font-file "truetype/DejaVuSansMono-Oblique.ttf")
+                 :bold-italic (test-font-file "truetype/DejaVuSansMono-BoldOblique.ttf")))))
+
+(defparameter *rendition-characters*
+  (map 'vector #'code-char
+       '(#x20 #x41 #x4f #x67 #x6a #x7c #x40 #x2500 #x2502 #x2588 #x416 #xe9
+         #x4e2d #x3042 #xff21 #xac00))
+  "Narrow and wide characters, lines of boxes among them.")
+
+(defun rendition-grid (columns rows seed)
+  "A grid of generated cells that between them have every rendition a cell can
+have, alone and together, narrow and wide, on lines of every size."
+  (let ((state (sb-ext:seed-random-state seed)) (grid (make-array (list rows columns))))
+    (flet ((flag (&optional (one-in 2)) (zerop (random one-in state))))
+      (dotimes (row rows)
+        (let* ((size (nth (random 6 state)
+                          '(:single :single :single :double-width :double-height-top
+                            :double-height-bottom)))
+               (visible (if (eq size :single) columns (max 1 (floor columns 2))))
+               (column 0))
+          (loop while (< column columns)
+                do (let* ((char (aref *rendition-characters*
+                                      (random (length *rendition-characters*) state)))
+                          (wide (and (= 2 (lispterm.display:char-cell-width char))
+                                     (< (1+ column) visible)))
+                          (cell (lispterm.display:make-cell
+                                 :char (if (or wide (= 1 (lispterm.display:char-cell-width char)))
+                                           char #\x)
+                                 :width (if wide 2 1)
+                                 :combining (when (flag 8) (list (code-char #x301)))
+                                 :fg (random #x1000000 state) :bg (random #x1000000 state)
+                                 :bold (flag) :italic (flag) :faint (flag 3) :strike (flag 3)
+                                 :overline (flag 3) :conceal (flag 8) :inverse (flag 3)
+                                 :blink (flag 4)
+                                 :underline (nth (random 8 state)
+                                                 '(nil nil t :single :double :curly :dotted :dashed))
+                                 :underline-color (when (flag) (random #x1000000 state))
+                                 :line-size size)))
+                     (setf (aref grid row column) cell)
+                     (incf column)
+                     (when wide
+                       (setf (aref grid row column)
+                             (lispterm.display:make-cell :width 0 :line-size size))
+                       (incf column)))))))
+    grid))
+
+(defun rendition-frame-arguments (columns rows seed)
+  (let ((state (sb-ext:seed-random-state (+ 7919 seed))))
+    (list :cursor-row (random rows state) :cursor-col (random columns state)
+          :cursor-visible (zerop (random 2 state))
+          :cursor-shape (nth (random 3 state) '(:block :underline :bar))
+          :reverse-screen (zerop (random 4 state))
+          :blink-phase (plusp (random 3 state)))))
+
+(defun check-renditions (context)
+  "Every rendition alone, then generated grids of all of them together, in bitmap
+and outline fonts, with and without bold and italic faces, with wide glyphs."
+  (let ((frames 0))
+    (loop for (name font) in (list (list "terminus" (lispterm.display::load-font nil 16))
+                                   (list "terminus+bold"
+                                         (lispterm.display::load-font
+                                          nil 16 :bold (test-font-file "terminus/ter-u16b.otb")))
+                                   (list "unscii-wide"
+                                         (lispterm.display::load-font
+                                          (test-font-file "opentype/unscii-16-full.otf") 16))
+                                   (list "unscii-wide-pcf+bold"
+                                         (lispterm.display::load-font
+                                          (test-font-file "misc/unscii-16-full.pcf.gz") 16
+                                          :bold (test-font-file "terminus/ter-u16b.otb")))
+                                   (list "dejavu-13" (outline-test-font 13))
+                                   (list "dejavu-16+faces" (outline-test-font 16 :faces t))
+                                   (list "dejavu-27+faces" (outline-test-font 27 :faces t)))
+          for index from 0
+          do (let* ((cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
+                    (columns 9) (rows 4) (width (+ 3 (* cw columns))) (height (* ch rows))
+                    (cpu (parity-display width height font))
+                    (renderer (lispterm.gpu:make-renderer :context context :width width :height height
+                                                          :cell-width cw :cell-height ch)))
+               (unwind-protect
+                    (let ((gpu (parity-gpu-display cpu renderer)))
+                      (flet ((draw (label grid &rest arguments)
+                               (dolist (display (list cpu gpu))
+                                 (apply #'lispterm.display:draw-frame display grid arguments))
+                               (incf frames)
+                               (copy-seq (assert-parity cpu renderer
+                                                        (format nil "RENDITION ~A ~A" name label))))
+                             (uniform (&rest fields)
+                               (let ((grid (make-array (list rows columns))))
+                                 (dotimes (i (array-total-size grid) grid)
+                                   (setf (row-major-aref grid i)
+                                         (apply #'lispterm.display:make-cell
+                                                (append fields (list :char #\g :fg #xe0e0e0
+                                                                     :bg #x202020))))))))
+                        ;; Alone, each rendition is drawn alike by both and is not a no-op.
+                        (let ((plain (draw "plain" (uniform))))
+                          (dolist (fields '((:bold t) (:italic t) (:bold t :italic t) (:faint t)
+                                            (:strike t) (:overline t) (:conceal t)
+                                            (:underline :single) (:underline :double)
+                                            (:underline :curly) (:underline :dotted)
+                                            (:underline :dashed)
+                                            (:underline :curly :underline-color #xff8000)
+                                            (:underline :double :underline-color #x00c0ff :inverse t)
+                                            (:faint t :inverse t) (:conceal t :underline :single)
+                                            (:strike t :overline t :underline :dashed :blink t)))
+                            (dolist (blink-phase '(t nil))
+                              (let ((pixels (draw (format nil "alone ~S phase ~S" fields blink-phase)
+                                                  (apply #'uniform fields) :blink-phase blink-phase)))
+                                (when (and blink-phase (not (getf fields :blink)))
+                                  (assert (not (equalp pixels plain)) ()
+                                          "~S changes nothing in ~A" fields name)))))
+                          ;; A wide cell of each rendition, with every cursor shape on either half.
+                          (dolist (fields '(() (:bold t) (:italic t) (:underline :curly) (:strike t)))
+                            (let ((grid (uniform)))
+                              (dotimes (row rows)
+                                (loop for column from 1 below (1- columns) by 2
+                                      do (setf (aref grid row column)
+                                               (apply #'lispterm.display:make-cell
+                                                      :char (code-char #x4e2d) :width 2
+                                                      :fg #xffffff :bg #x303030 fields)
+                                               (aref grid row (1+ column))
+                                               (lispterm.display:make-cell :width 0))))
+                              (dolist (shape '(:block :underline :bar))
+                                (dolist (cursor-col '(1 2))
+                                  (draw (format nil "wide ~S ~A at ~D" fields shape cursor-col) grid
+                                        :cursor-row 1 :cursor-col cursor-col :cursor-visible t
+                                        :cursor-shape shape))))))
+                        ;; Generated: the seed is in the label of a frame that differs.
+                        (dotimes (iteration 60)
+                          (let ((seed (+ iteration (* 1000 index))))
+                            (apply #'draw (format nil "generated seed ~D" seed)
+                                   (rendition-grid columns rows seed)
+                                   (rendition-frame-arguments columns rows seed))))))
+                 (lispterm.gpu:renderer-close renderer))))
+    (format t "RENDITION-CORPUS ~D hardware frames, 420 of them generated~%" frames)))
 
 (defun blended-pixel-p (pixel foreground background)
   (and (/= (logand pixel #xffffff) foreground) (/= (logand pixel #xffffff) background)))
@@ -489,16 +639,27 @@ rendition and with a picture above and below it."
                          (corpus-grid columns rows iteration size)
                          :cursor-row 1 :cursor-col 2 :cursor-visible (oddp iteration)
                          :blink-phase (< iteration 6))))
+               (dotimes (iteration 24)
+                 (let ((seed (+ 50000 iteration (* 100 size))))
+                   (apply #'draw (format nil "generated seed ~D" seed)
+                          (rendition-grid columns rows seed)
+                          (rendition-frame-arguments columns rows seed))))
                (dolist (below-text '(nil t))
-                 (let ((grid (corpus-grid columns rows 2 :single)))
-                   (destructuring-bind (pixels picture-width picture-height) (noise-picture 40 40 size)
-                     (dotimes (row 2)
-                       (dotimes (column 3)
-                         (setf (lispterm.display:cell-image (aref grid (1+ row) (1+ column)))
-                               (lispterm.display:make-cell-image
-                                :pixels pixels :width picture-width :height picture-height
-                                :x (* column cw) :y (* row ch) :below-text below-text)))))
-                   (draw (format nil "picture below text ~A" below-text) grid)))))
+                 (dolist (generated '(nil t))
+                   (let ((grid (if generated
+                                   (rendition-grid columns rows (+ 60000 size))
+                                   (corpus-grid columns rows 2 :single))))
+                     (dotimes (i (array-total-size grid))
+                       (setf (lispterm.display::cell-line-size (row-major-aref grid i)) :single))
+                     (destructuring-bind (pixels picture-width picture-height) (noise-picture 40 40 size)
+                       (dotimes (row 2)
+                         (dotimes (column 3)
+                           (setf (lispterm.display:cell-image (aref grid (1+ row) (1+ column)))
+                                 (lispterm.display:make-cell-image
+                                  :pixels pixels :width picture-width :height picture-height
+                                  :x (* column cw) :y (* row ch) :below-text below-text)))))
+                     (draw (format nil "picture below text ~A generated ~A" below-text generated)
+                           grid))))))
         (lispterm.gpu:renderer-close renderer)))))
 
 (defun gpu-offscreen-check ()
@@ -510,6 +671,7 @@ rendition and with a picture above and below it."
            (check-cell-scenes context)
            (check-picture-scenes context)
            (check-antialiased-scenes context)
+           (check-renditions context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))
