@@ -128,6 +128,9 @@
   ;; last; a pen's place among the others follows from its colours and attributes,
   ;; and a pen that comes to a place in use takes it over.
   (ascii-cells (make-array 1025 :initial-element nil) :type simple-vector :read-only t)
+  ;; Cells written for characters outside ASCII, each at a place that follows from
+  ;; its character and pen.  NIL until one is written.
+  (text-cells nil :type (or null simple-vector))
   ;; Where a run of text put its last character, while that character is not yet
   ;; recorded as the cluster being written.  Set only while SCREEN-PROCESS-BYTES
   ;; reads on without anything that could tell the difference.
