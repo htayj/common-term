@@ -115,6 +115,9 @@
    #:%make-blank-rows
    #:screen-row-blank
    #:screen-ascii-cells
+   #:screen-run-row
+   #:screen-run-x
+   #:screen-run-y
    #:screen-row-base
    #:rotate-rows
    #:screen-cursor-x

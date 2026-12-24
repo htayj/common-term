@@ -12,9 +12,11 @@
   (declare (type (unsigned-byte 8) byte))
   (<= #x20 byte #x7E))
 
-(defun %ascii-run-ready-p (screen)
+(defun %ascii-run-ready-p (screen after-run-p)
   "Whether a printable ASCII character written now is a new cluster of one column,
-   put where the cursor is in a cell of the pen, with nothing else to do."
+   put where the cursor is in a cell of the pen, with nothing else to do.
+   AFTER-RUN-P says that the character before it was written by a run, which
+   nothing joins."
   (declare (type screen screen))
   (and (eq (screen-charset screen) :ascii)
        (null (screen-single-shift screen))
@@ -23,7 +25,8 @@
        (not (screen-text-blocks-near screen))
        (not (logtest +mark-zone-start+ (screen-zone-marks screen)))
        (zerop (hash-table-count (screen-line-sizes screen)))
-       (not (ascii-joins-p (screen-cluster screen) (screen-grapheme-clusters screen)))))
+       (or after-run-p
+           (not (ascii-joins-p (screen-cluster screen) (screen-grapheme-clusters screen))))))
 
 (defconstant +ascii-pen-index+ 95
   "Where a vector of SCREEN-ASCII-CELLS holds the cell that says its pen.")
@@ -118,17 +121,38 @@
     (begin-cluster (screen-cluster screen) (cell-char cell))
     (%note-cluster-position screen cell x y)))
 
+(declaim (inline forget-run))
+
+(defun forget-run (screen)
+  "Leave the last character of a run unrecorded: what comes next ends its cluster
+   before anything reads it."
+  (declare (type screen screen))
+  (setf (screen-run-row screen) nil))
+
+(defun settle-run (screen)
+  "Record the last character of a run as the cluster being written, if that is
+   still to be done."
+  (declare (type screen screen))
+  (let ((row (screen-run-row screen)))
+    (when row
+      (setf (screen-run-row screen) nil)
+      (%end-ascii-run screen row (screen-run-x screen) (screen-run-y screen)))))
+
 (defun write-ascii-run (screen bytes start end)
   "Write the printable ASCII characters of BYTES from START up to the first byte
-   that is not one, or to END.  Return the index of that byte."
+   that is not one, or to END.  Return the index of that byte.  The last character
+   written is left for SETTLE-RUN to record or FORGET-RUN to leave unrecorded."
   (declare (type screen screen)
            (type (simple-array (unsigned-byte 8) (*)) bytes)
            (type (and fixnum unsigned-byte) start end))
   (let ((index start)
         (width (screen-width screen))
-        (last-row nil) (last-x 0) (last-y 0))
+        (last-row (screen-run-row screen))
+        (last-x (screen-run-x screen))
+        (last-y (screen-run-y screen)))
     (declare (type (and fixnum unsigned-byte) index width last-x last-y)
              (type (or null simple-vector) last-row))
+    (setf (screen-run-row screen) nil)
     (flet ((end-run ()
              (when last-row
                (%end-ascii-run screen last-row last-x last-y)
@@ -136,7 +160,7 @@
       (declare (inline end-run))
       (loop while (and (< index end) (%printable-ascii-p (aref bytes index)))
             do (cond
-                 ((not (%ascii-run-ready-p screen))
+                 ((not (%ascii-run-ready-p screen (and last-row t)))
                   (end-run)
                   (write-char-at-cursor screen (code-char (aref bytes index)))
                   (incf index))
@@ -176,9 +200,9 @@
                           (return))))
                     (setf (screen-cursor-x screen) x)
                     (screen-mark-rows-dirty screen)))))
-      ;; A carriage return or a line feed ends the cluster before anything reads
-      ;; it, so a run that one of them follows need not record its last character.
-      (if (and last-row (< index end) (member (aref bytes index) '(#x0A #x0D #x0B #x0C)))
-          (setf (screen-last-char screen) (cell-char (svref last-row last-x)))
-          (end-run)))
+      (when last-row
+        (setf (screen-last-char screen) (cell-char (svref last-row last-x))
+              (screen-run-row screen) last-row
+              (screen-run-x screen) last-x
+              (screen-run-y screen) last-y)))
     index))

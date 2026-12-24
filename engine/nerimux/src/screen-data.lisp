@@ -126,6 +126,12 @@
   ;; latest first.  Each element is NIL or a vector with a cell for each such
   ;; character that was written and, last, a cell that says which pen they are in.
   (ascii-cells (make-array 16 :initial-element nil) :type simple-vector :read-only t)
+  ;; Where a run of text put its last character, while that character is not yet
+  ;; recorded as the cluster being written.  Set only while SCREEN-PROCESS-BYTES
+  ;; reads on without anything that could tell the difference.
+  (run-row nil :type (or null simple-vector))
+  (run-x 0 :type fixnum)
+  (run-y 0 :type fixnum)
   (focus-events nil :type boolean)
   (mouse-tracking nil :type (member nil :button :highlight :button-motion :any-motion))
   (mouse-encoding nil :type (member nil :utf8 :sgr :urxvt :sgr-pixel))

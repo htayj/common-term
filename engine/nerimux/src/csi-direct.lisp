@@ -5,6 +5,11 @@
 ;;; only when all of it is there and it has nothing but decimal parameters and one
 ;;; of the final bytes below; it then does what EXECUTE-CSI does for the same
 ;;; parameters.  Anything else is left to the parser, untouched.
+;;;
+;;; A run of text may have left its last character unrecorded (SETTLE-RUN).  SGR
+;;; neither reads nor ends the cluster being written, so it leaves that as it is; a
+;;; cursor movement ends the cluster first of all, so the character need not be
+;;; recorded; before anything else it is.
 
 (defconstant +direct-parameter-limit+ 32
   "How many parameters DIRECT-CSI reads before it leaves a sequence to the parser.")
@@ -98,6 +103,11 @@
                (when (or digits-p (plusp count))
                  (setf (aref parameters count) value
                        count (1+ count)))
+               (case byte
+                 (#x6D)
+                 ((#x48 #x66 #x41 #x42 #x43 #x44 #x45 #x46 #x47 #x60 #x61 #x65 #x64)
+                  (forget-run screen))
+                 (t (settle-run screen)))
                (%execute-direct-csi screen byte parameters count)
                (return index))
               (t (return nil)))))))
