@@ -28,7 +28,9 @@
   pending-keys geometry-next geometry-query-p geometry-sent-size configure-sequence
   paste-property utf8-string conversion queued-conversions
   clipboard targets timestamp utf8-text stamp-property
-  owned-selections pending-claims foreign-requests)
+  owned-selections pending-claims foreign-requests
+  ;; The server time of the last key or button event, which a paste answers.
+  (input-time xclhb:+time--current-time+))
 
 (defun queue-event (d event) (push event (x-state-events (display-backend-state d))))
 
@@ -75,13 +77,6 @@ many are waiting."
     (deliver-conversion display conversion text)
     (when (x-state-queued-conversions state)
       (start-conversion state (pop (x-state-queued-conversions state))))))
-
-(defun request-primary-paste (state time)
-  ;; Coalesce repeated Shift+Insert while one paste is outstanding.
-  (unless (find :paste (cons (x-state-conversion state) (x-state-queued-conversions state))
-                :key (lambda (conversion) (and conversion (conversion-token conversion))))
-    (request-conversion state (make-conversion :selection xclhb:+atom--primary+
-                                               :token :paste :time time))))
 
 (defun selection-text (reply target)
   ;; A different type (including INCR), a partial read, or invalid text
@@ -153,9 +148,18 @@ many are waiting."
 
 (defmethod backend-request-selection ((backend (eql :x11)) display selection token)
   (handler-case
-      (let ((state (display-backend-state display)))
-        (request-conversion state (make-conversion :selection (selection-atom state selection)
-                                                   :token token :time xclhb:+time--current-time+)))
+      (let* ((state (display-backend-state display)) (paste-p (eq token :paste))
+             (atom (selection-atom state selection)))
+        ;; Coalesce repeated pastes while one is outstanding.
+        (unless (and paste-p
+                     (find-if (lambda (conversion)
+                                (and conversion (eq :paste (conversion-token conversion))
+                                     (= atom (conversion-selection conversion))))
+                              (cons (x-state-conversion state) (x-state-queued-conversions state))))
+          (request-conversion state (make-conversion
+                                     :selection atom :token token
+                                     :time (if paste-p (x-state-input-time state)
+                                               xclhb:+time--current-time+)))))
     (stream-error (e) (error 'display-connection-lost :detail e))))
 
 (defun property-notify (state event)
@@ -248,40 +252,31 @@ SEQUENCE say nothing about this display."
     (make-mouse-event :action action :button button :x x :y y
       :modifiers (state-modifiers (x-state-keyboard (display-backend-state display)) state))))
 
-(defun primary-paste-p (key modifiers)
-  (and (eq key :insert) (equal '(:shift) (set-difference modifiers '(:caps-lock :num-lock)))))
-
-(defun dispatch-key-press (display state code time description modifiers)
-  (let ((key (getf description :key)))
-    (multiple-value-bind (action modifiers held)
-        (ltd::press-key (x-state-held-keys state) code key modifiers)
-      (setf (x-state-held-keys state) held)
-      (let ((entry (find code held :key #'ltd::held-key-code)))
-        (when (and (eq action :press) (primary-paste-p key modifiers))
-          (setf (ltd::held-key-claimed-p entry) t)
-          (request-primary-paste state time))
-        (unless (ltd::held-key-claimed-p entry)
-          (queue-event display (apply #'make-key-event :action action :modifiers modifiers
-                                      description)))))))
+(defun dispatch-key-press (display state code description modifiers)
+  (multiple-value-bind (action modifiers held)
+      (ltd::press-key (x-state-held-keys state) code (getf description :key) modifiers)
+    (setf (x-state-held-keys state) held)
+    (queue-event display (apply #'make-key-event :action action :modifiers modifiers
+                                description))))
 
 (defun dispatch-key-release (display state code description modifiers)
   (multiple-value-bind (entry modifiers held)
       (ltd::release-key (x-state-held-keys state) code modifiers)
     (setf (x-state-held-keys state) held)
-    (when (and entry (not (ltd::held-key-claimed-p entry)))
+    (when entry
       (queue-event display (apply #'make-key-event :action :release :modifiers modifiers
                                   :key (ltd::held-key-key entry) :text nil description)))))
 
-(defun dispatch-key (display down-p code state-field time)
+(defun dispatch-key (display down-p code state-field)
   (let ((state (display-backend-state display)))
     (if (x-state-refreshing state)
-        (push (list down-p code state-field time) (x-state-pending-keys state))
+        (push (list down-p code state-field) (x-state-pending-keys state))
         (let* ((keyboard (x-state-keyboard state))
                (description (translate-key keyboard code state-field))
                (modifiers (state-modifiers keyboard state-field)))
           (cond ((not down-p) (dispatch-key-release display state code description modifiers))
                 (description
-                 (dispatch-key-press display state code time description modifiers)))))))
+                 (dispatch-key-press display state code description modifiers)))))))
 
 (defun refresh-keymap (display)
   (let ((state (display-backend-state display)))
@@ -367,19 +362,20 @@ SEQUENCE say nothing about this display."
     (xclhb:set-event-handler c 31 (lambda (e) (selection-notify d e)))
     (xclhb:set-event-handler c 2
       (lambda (e)
-        (dispatch-key d t (xclhb:key-press-event-detail e) (xclhb:key-press-event-state e)
-                      (xclhb:key-press-event-time e))))
+        (setf (x-state-input-time state) (xclhb:key-press-event-time e))
+        (dispatch-key d t (xclhb:key-press-event-detail e) (xclhb:key-press-event-state e))))
     (xclhb:set-event-handler c 3
       (lambda (e)
-        (dispatch-key d nil (xclhb:key-release-event-detail e) (xclhb:key-release-event-state e)
-                      (xclhb:key-release-event-time e))))
+        (dispatch-key d nil (xclhb:key-release-event-detail e) (xclhb:key-release-event-state e))))
     (xclhb:set-event-handler c 4
       (lambda (e)
+        (setf (x-state-input-time state) (xclhb:button-press-event-time e))
         (queue-mouse-event d :press (xclhb:button-press-event-detail e)
                            (xclhb:button-press-event-event-x e) (xclhb:button-press-event-event-y e)
                            (xclhb:button-press-event-state e))))
     (xclhb:set-event-handler c 5
       (lambda (e)
+        (setf (x-state-input-time state) (xclhb:button-release-event-time e))
         (queue-mouse-event d :release (xclhb:button-release-event-detail e)
                            (xclhb:button-release-event-event-x e) (xclhb:button-release-event-event-y e)
                            (xclhb:button-release-event-state e))))

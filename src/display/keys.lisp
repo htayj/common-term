@@ -198,7 +198,7 @@ a (key . mask) pair for every modifier key of the layout."
 ;;; A window system reports the modifiers as they were before each key event. The
 ;;; keys that are down say what the event itself changes.
 
-(defstruct held-key code key lock-on-p claimed-p)
+(defstruct held-key code key lock-on-p)
 
 (defun press-key (held code key modifiers)
   "Return the action, the modifiers with this press applied, and the new list of

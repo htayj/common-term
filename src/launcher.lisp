@@ -7,17 +7,20 @@ and under :SETTINGS a plist of terminal profile settings.")
 
 (defun configure (&rest options
                   &key font font-size rows columns backend renderer title window-class
-                    profile settings)
+                    profile settings keys)
   "Set what a window opens with unless the command line says otherwise. FONT is
 the path of a font file and FONT-SIZE its height in pixels. PROFILE names a
 terminal profile and SETTINGS is a plist of its settings to change, as
-(:scroll-on-key nil). Later calls add to earlier ones."
+(:scroll-on-key nil). KEYS is a plist from key chords to the actions BIND-KEY gives
+them, as (\"C-S-c\" :copy). Later calls add to earlier ones."
   (declare (ignore font font-size rows columns backend renderer title window-class profile))
   (loop for (name value) on options by #'cddr
-        do (if (eq name :settings)
-               (loop for (setting setting-value) on settings by #'cddr
-                     do (setf (getf (getf *configuration* :settings) setting) setting-value))
-               (setf (getf *configuration* name) value)))
+        do (case name
+             (:settings
+              (loop for (setting setting-value) on settings by #'cddr
+                    do (setf (getf (getf *configuration* :settings) setting) setting-value)))
+             (:keys (loop for (chord action) on keys by #'cddr do (bind-key chord action)))
+             (t (setf (getf *configuration* name) value))))
   *configuration*)
 
 (defun configuration-directory ()
@@ -33,7 +36,7 @@ terminal profile and SETTINGS is a plist of its settings to change, as
   "Load custom.lisp, which holds settings saved by programs, and then init.lisp,
 which the user writes and so has the last word, from the configuration
 directory. An error in a file is reported and the rest of that file skipped."
-  (setf *configuration* '())
+  (setf *configuration* '() *key-bindings* '())
   (unless (find-package '#:common-term-user)
     (make-package '#:common-term-user :use '(#:cl)))
   (dolist (name '("custom" "init"))

@@ -103,9 +103,21 @@
                            (= 100 (lispterm.engine:profile-setting profile :terminal-id))
                            (lispterm.engine:profile-setting profile :scroll-on-key)
                            (not (lispterm.engine:profile-setting profile :scroll-on-output)))))
+             (write-file "init.lisp"
+                         "(common-term:configure :keys '(\"C-S-c\" nil \"F5\" :paste)) (common-term:bind-key \"C-S-Up\" :scroll-line-up)")
+             (lispterm::load-configuration)
+             (check :init-file-binds-keys
+                    (let ((bindings (common-term:key-bindings)))
+                      (and (null (assoc "C-S-c" bindings :test #'equal))
+                           (equal '("F5" :paste) (assoc "F5" bindings :test #'equal))
+                           (equal '("C-S-Up" :scroll-line-up) (assoc "C-S-Up" bindings :test #'equal))
+                           (equal '("C-S-v" :paste) (assoc "C-S-v" bindings :test #'equal)))))
+             (check :keys-are-no-window-option
+                    (null (getf (lispterm::launcher-options nil) :keys)))
              (write-file "init.lisp" "(common-term:configure :rows 50) (error \"broken\")")
              (let ((*error-output* (make-broadcast-stream)))
                (lispterm::load-configuration))
+             (check :loading-again-forgets-old-bindings (null lispterm::*key-bindings*))
              (check :error-in-an-init-file-keeps-what-came-before
                     (= 50 (getf (lispterm::launcher-options nil) :rows))))
         (setf lispterm::*configuration* '())
