@@ -180,9 +180,7 @@ and whether the picture lies below the text."
           ((cell-underline-p cell) :single))))
 (defun cell-underline-color (cell &optional screen)
   "The colour SGR 58 gave the underline of CELL, or NIL for that of its text."
-  (let ((value (nerimux/terminal:cell-ul-color cell)))
-    (unless (zerop value)
-      (resolve-color value screen nil))))
+  (resolve-color (nerimux/terminal:cell-ul-color cell) screen nil))
 (defun dirty-p (screen) (nerimux/terminal/types:screen-dirty-p screen))
 (defun clear-damage (screen) (nerimux/terminal:screen-clear-dirty screen))
 

@@ -169,7 +169,8 @@
                                      (screen-cur-fg screen)
                                      (screen-cur-bg screen)
                                      (screen-cur-attrs screen)
-                                     (screen-cur-attrs2 screen)))))
+                                     (screen-cur-attrs2 screen)
+                                     (screen-cur-ul-color screen)))))
     ((string= request "r")
      (%decrqss-status-reply screen t
                             (format nil

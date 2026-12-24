@@ -77,7 +77,7 @@
       (nerimux/terminal/sgr:apply-sgr s '(58 5 42))
       (expect (= 42 (nerimux/terminal/types:screen-cur-ul-color s)))
       (nerimux/terminal/sgr:apply-sgr s '(59))
-      (expect (= 0 (nerimux/terminal/types:screen-cur-ul-color s))))))
+      (expect (= nerimux/terminal/types:+default-color+ (nerimux/terminal/types:screen-cur-ul-color s))))))
 
 (describe "terminal-suite/sgr"
 

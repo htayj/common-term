@@ -42,7 +42,14 @@
                  38)
              color))))
 
-(defun %pen-to-sgr-params (fg bg attrs attrs2)
+(defun %emit-underline-color (out color)
+  "Write COLOR as an SGR 58 fragment with colons, which cannot be taken for other codes."
+  (if (logtest color +true-color-flag+)
+      (format out ";58:2::~D:~D:~D" (ldb (byte 8 16) color) (ldb (byte 8 8) color)
+              (ldb (byte 8 0) color))
+      (format out ";58:5:~D" color)))
+
+(defun %pen-to-sgr-params (fg bg attrs attrs2 &optional (ul-color +default-color+))
   "Return the SGR parameter string that reconstructs the supplied pen."
   (with-output-to-string (out)
     (write-char #\0 out)
@@ -75,4 +82,6 @@
     (unless (= fg +default-color+)
       (%emit-sgr-color out fg nil))
     (unless (= bg +default-color+)
-      (%emit-sgr-color out bg t))))
+      (%emit-sgr-color out bg t))
+    (unless (= ul-color +default-color+)
+      (%emit-underline-color out ul-color))))

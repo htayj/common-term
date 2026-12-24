@@ -63,7 +63,7 @@
       (expect (= nerimux/terminal/types:+default-color+ (nerimux/terminal/types:screen-cur-bg s)))
       (expect (= 0 (nerimux/terminal/types:screen-cur-attrs s)))
       (expect (= 0 (nerimux/terminal/types:screen-cur-attrs2 s)))
-      (expect (= 0 (nerimux/terminal/types:screen-cur-ul-color s))))))
+      (expect (= nerimux/terminal/types:+default-color+ (nerimux/terminal/types:screen-cur-ul-color s))))))
 
 (describe "terminal-suite/display-cell-suite"
 

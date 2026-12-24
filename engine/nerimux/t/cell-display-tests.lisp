@@ -134,7 +134,8 @@
                  (nerimux/terminal/types:cell-bg c)))
       (expect (zerop (nerimux/terminal/types:cell-attrs c)))
       (expect (zerop (nerimux/terminal/types:cell-attrs2 c)))
-      (expect (zerop (nerimux/terminal/types:cell-ul-color c)))
+      (expect (= nerimux/terminal/types:+default-color+
+                 (nerimux/terminal/types:cell-ul-color c)))
       (expect (null (nerimux/terminal/types:cell-combining c)))
       (expect (= 1 (nerimux/terminal/types:cell-width c))))))
 
