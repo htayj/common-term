@@ -47,6 +47,8 @@
   (copy-hide-position nil :type boolean)
   (copy-offset  0    :type fixnum)
   (history (make-history) :type history)
+  ;; The cells of the line the scrollback dropped last, for the next line it gets.
+  (spare-line nil :type (or null simple-vector))
   ;; Lines of the primary screen that a resize left no room for below the cursor,
   ;; kept until the application writes.
   (rows-below nil :type list)

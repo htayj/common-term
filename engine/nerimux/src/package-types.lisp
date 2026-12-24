@@ -152,6 +152,7 @@
    #:screen-scrollback-wrapped
    #:screen-scrollback-sizes
    #:screen-history
+   #:screen-spare-line
    #:history
    #:history-count
    #:history-line

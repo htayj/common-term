@@ -122,15 +122,24 @@
     (cond ((<= len cap))
           ((zerop cap) (clear-scrollback screen))
           (t
-           (loop repeat (- len cap) do (history-drop-oldest history))
+           (loop repeat (- len cap)
+                 do (setf (screen-spare-line screen) (history-drop-oldest history)))
            (incf (screen-history-trimmed screen) (- len cap))))))
 
 (defun %push-row-to-scrollback (screen row)
-  "Copy ROW of SCREEN into a new vector and make it the newest line of the
-   scrollback.  Enforces the history cap via TRIM-SCROLL-HISTORY after the push.
+  "Copy ROW of SCREEN and make the copy the newest line of the scrollback.  The
+   copy is a new vector, or that of a line the scrollback has dropped.  Enforces
+   the history cap via TRIM-SCROLL-HISTORY after the push.
    Used by SCROLL-UP-ONE and SCROLL-SCREEN-TO-HISTORY."
   (let* ((start (row-start screen row))
-         (saved (subseq (screen-grid screen) start (+ start (screen-width screen)))))
+         (width (screen-width screen))
+         (grid (screen-grid screen))
+         (spare (screen-spare-line screen))
+         (saved (cond ((and spare (= (length spare) width))
+                       (setf (screen-spare-line screen) nil)
+                       (replace spare grid :start2 start))
+                      (t (subseq grid start (+ start width))))))
+    (declare (type fixnum start width) (type simple-vector grid))
     (history-push (screen-history screen) saved
                   (gethash row (screen-line-sizes screen)) (%line-wrapped-p screen row))
     (trim-scroll-history screen)))
