@@ -12,6 +12,16 @@ if [[ -d $root/.build/test-tools/bin ]]; then
  export PATH="$root/.build/test-tools/bin:$PATH"
  export FASTFETCH=${FASTFETCH:-$root/.build/test-tools/bin/fastfetch}
 fi
+# Gates start X servers that choose their own display number. In the shared
+# /tmp/.X11-unix one of them can take the number of the desktop's server and
+# remove its socket on exit, so every gate gets a socket directory of its own.
+if [[ -z ${COMTERM_PRIVATE_X11_SOCKETS:-} ]]; then
+ command -v bwrap >/dev/null || {
+  echo "tests/verify.sh needs bwrap to keep test X servers out of /tmp/.X11-unix; run scripts/bootstrap-deps --tests" >&2
+  exit 1; }
+ export COMTERM_PRIVATE_X11_SOCKETS=1
+ exec bwrap --dev-bind / / --tmpfs /tmp/.X11-unix "$root/tests/verify.sh" "$@"
+fi
 gate=${1:-}; shift "$(( $# > 0 ? 1 : 0 ))"
 # A gate whose Lisp runner is not written yet fails here, before any launch.
 run_lisp_gate() {
