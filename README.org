@@ -175,7 +175,8 @@ command line overrides both.
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
 =:bold-italic-font=, =:fallback-fonts= (a list), =:system-fallback=, =:emoji-font=,
 =:ligatures= (=:never=, =:cursor= or =:always=), =:font-features= (a list of strings), =:rows=, =:columns=, =:backend=,
-=:renderer=, =:title=, =:window-class=, =:decorations=, =:profile=, =:settings=, a list of the
+=:renderer=, =:title=, =:window-class=, =:decorations=, =:padding=, =:center-grid=,
+=:background-opacity= and =:resize-increments=, described under [[*The window][The window]], =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]],
 =:scrollbar= and =:search-regexp=, described under [[*Searching][Searching]],
 =:term=, and the colours described under [[*Colours][Colours]]. =:term "common-term"= makes
@@ -189,8 +190,8 @@ Colours, key bindings, the scrollbar and profile settings change at once, but =:
 =:operating-level= stay as they were, and settings that say how the terminal starts
 count from its next reset. If the font options changed, the window draws with the new
 font in the size they give, and keeps its own size; if not, a size chosen with the
-keys stays. A font that cannot be used leaves the old one. The window options are for
-new windows.
+keys stays. A font that cannot be used leaves the old one. New padding and opacity show
+at once too, in a window of the same size. The other window options are for new windows.
 What the command line set stays, and an error in either file leaves everything as it
 was.
 
@@ -236,6 +237,31 @@ common-term draws a plain one: drag it to move the window, drag the edges just
 outside the window to resize it, and click the cross to close it.
 =:decorations :client=, or =--decorations client=, always draws this one, and
 =:decorations :none= has no title bar at all. The setting does nothing on X11.
+
+The window can have padding around the text, and a background that lets through some of
+what is behind it:
+
+#+begin_src lisp
+(common-term:configure
+ :padding 8                 ; or '(8 4): 8 pixels beside the text, 4 above and below
+ :background-opacity 0.85)  ; from 0.0, clear, to 1.0, the default
+#+end_src
+
+On the command line that is =--padding 8=, or =--padding 8x4=, and
+=--background-opacity 0.85=. Padding is in logical pixels, so it grows with the scale of
+the output, and has the default background colour, or the default foreground on a
+reversed screen. What a window has beyond whole cells is left right of and below the
+text; =:center-grid t= (=--center-grid yes=) leaves half of it on either side. On X11
+the window asks to be resized by whole cells, which =:resize-increments nil=
+(=--resize-increments no=) turns off. A click on the padding counts as one on the
+nearest cell, and pixel sizes that programs read are those of the text without it.
+
+Only the default background is translucent. Text, the cursor, pictures, selected and
+inverse text and backgrounds that a program sets stay opaque, also one it sets to the very
+colour of the default. On X11 this takes a server with a 32-bit visual, without which the
+background is opaque, and a compositing manager, without which it is darker instead. A
+window there that opened opaque is replaced by another when a reload makes it
+translucent; what runs in it goes on.
 
 Files dropped on the window are pasted as their paths, quoted for the shell where they
 need it and with spaces between; a name with control characters is written as
@@ -486,6 +512,8 @@ tests/verify.sh unit
 tests/verify.sh bidi
 tests/verify.sh x11
 tests/verify.sh x11-drop
+tests/verify.sh chrome
+tests/verify.sh chrome-window
 tests/verify.sh wayland
 tests/verify.sh wayland-platform
 tests/verify.sh modern-modes x11
