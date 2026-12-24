@@ -56,16 +56,16 @@ when the owner is supervising a display retained by failed startup."
 (defun open (&rest options &key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
                   (window-class "common-term") (rows 24) (columns 80) profile
                   font font-size bold-font italic-font bold-italic-font
-                  fallback-fonts system-fallback colors)
+                  fallback-fonts system-fallback emoji-font colors)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels; NIL is the
 default. BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are those faces, and the list
 FALLBACK-FONTS the fonts for characters FONT lacks; with SYSTEM-FALLBACK those of
-the system come after them. COLORS is a plist of *COLOR-OPTIONS*, with colours as
+the system come after them. EMOJI-FONT is the font that draws emoji in colour. COLORS is a plist of *COLOR-OPTIONS*, with colours as
 numbers."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
-                   fallback-fonts system-fallback))
+                   fallback-fonts system-fallback emoji-font))
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))

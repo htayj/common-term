@@ -46,9 +46,6 @@ A block cursor is the inversion of its cell instead."
 (defun bar-cursor-width (cell-width) (max 1 (floor (+ cell-width 2) 5)))
 (defun underline-cursor-height (cell-height) (max 1 (floor (+ cell-height 4) 8)))
 
-(defparameter *faint-ink* 170
-  "How much of its colour faint text keeps, of 255; the rest is its background.")
-
 (defun cell-colors (d row col cell &key (cursor-p t))
   "Resolve inverse, screen reverse, faintness and block cursor inversion exactly once."
   (let ((fg (or (cell-fg cell) *default-foreground*))
@@ -84,8 +81,21 @@ left end of its line. The GPU cell shader draws the same dots."
        (or (not (cell-blink cell)) (display-blink-phase d))))
 
 (defun cell-drawn-image (cell)
-  "The picture slice that CELL shows.  Lines of double size show none."
-  (and (eq (cell-line-size cell) :single) (cell-image cell)))
+  "The picture slice that CELL shows.  Lines of double size show only coloured glyphs."
+  (let ((image (cell-image cell)))
+    (and (or (eq (cell-line-size cell) :single) (color-glyph-p image)) image)))
+
+(defun cell-in-color (d cell)
+  "CELL as the renderers draw it: a blank with a picture when its glyph is in colours."
+  (let ((glyph (cell-color-glyph (display-font d) cell)))
+    (if (null glyph)
+        cell
+        (let ((cell (copy-cell cell)) (image (cell-drawn-image cell)))
+          (setf (cell-char cell) #\Space (cell-combining cell) nil
+                (cell-image cell) (cond ((not (cell-shown-p d cell)) image)
+                                        (image (glyph-with-picture glyph image))
+                                        (t glyph)))
+          cell))))
 
 (defun cell-image-over (image dx dy color)
   "COLOR with the pixel of IMAGE for the cell's pixel DX, DY blended over it."
@@ -185,9 +195,10 @@ tiles of the atlas side by side."
 
 (defun render-cell (d row col cell)
   "Keep a normal function dispatch so live redefinition affects cached drawing."
-  (if (eq (display-renderer-kind d) :gpu)
-      (render-gpu-cell d row col cell)
-      (render-cpu-cell d row col cell)))
+  (let ((cell (cell-in-color d cell)))
+    (if (eq (display-renderer-kind d) :gpu)
+        (render-gpu-cell d row col cell)
+        (render-cpu-cell d row col cell))))
 
 (defun render-cpu-cell (d row col cell)
   (let* ((f (display-font d)) (cw (font-width f)) (ch (font-height f))
@@ -225,12 +236,12 @@ tiles of the atlas side by side."
                                     ((not shown) 0)
                                     (t (coverage glyph (+ gx (* gy glyph-width))))))
                          (under (if (and image (not above-text))
-                                    (cell-image-over image dx dy bg)
+                                    (cell-image-over image gx gy bg)
                                     bg))
                          (color (blend-ink (if rule rule-color fg) under ink)))
                     (setf (aref fb (+ x dx (* (+ y dy) stride)))
                           (logior #xff000000
-                                  (if above-text (cell-image-over image dx dy color) color)))))))))))
+                                  (if above-text (cell-image-over image gx gy color) color)))))))))))
     (when (< x right)
       (push (list x y (min (* glyph-width sx) (- right x)) ch)
             (display-damage d)))))

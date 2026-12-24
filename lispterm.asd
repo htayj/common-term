@@ -1,12 +1,16 @@
 (in-package #:asdf-user)
 (defsystem "lispterm/base" :license "MIT" :serial t
  :components ((:file "src/package") (:file "src/conditions") (:file "src/colors")))
+(defsystem "lispterm/unicode"
+ :description "Character properties the engine and the display read"
+ :license "MIT" :depends-on ("lispterm/base") :serial t
+ :components ((:file "src/engine/unicode-layout") (:file "src/engine/unicode-data")
+              (:file "src/engine/unicode")))
 (defsystem "lispterm/engine"
  :description "Native Lisp VT engine with a backend-neutral adapter"
- :license "MIT" :depends-on ("lispterm/base" "babel") :serial t
+ :license "MIT" :depends-on ("lispterm/unicode" "babel") :serial t
  :components (
- (:file "src/engine/unicode-layout") (:file "src/engine/unicode-data")
- (:file "src/engine/unicode") (:file "src/engine/compat")
+ (:file "src/engine/compat")
  (:module "engine/nerimux/src" :serial t :components (
                (:file "profile")
                (:file "cluster")
@@ -89,10 +93,11 @@
 (defsystem "lispterm/pty" :depends-on ("lispterm/base" "cffi")
  :serial t :components ((:file "src/pty/package") (:file "src/pty/ffi")
                         (:file "src/pty/posix") (:file "src/pty/process")))
-(defsystem "lispterm/display" :depends-on ("lispterm/base" "babel" "cffi" "lispterm/gpu")
+(defsystem "lispterm/display" :depends-on ("lispterm/unicode" "babel" "cffi" "lispterm/gpu")
  :serial t :components ((:file "src/display/package") (:file "src/display/cells")
                        (:file "src/display/font-otb") (:file "src/display/font-freetype")
                        (:file "src/display/font-family") (:file "src/display/font-fallback")
+                       (:file "src/display/shape") (:file "src/display/emoji")
                        (:file "src/display/font")
                        (:file "src/display/keysyms") (:file "src/display/keys")
                        (:file "src/display/protocol")
@@ -212,7 +217,8 @@
     ((:file "registry") (:file "language-tests") (:file "delivery-tests")
      (:file "foundation-tests") (:file "fixture-tests")
      (:file "shader-tests") (:file "probe-tests") (:file "software-control-tests")
-     (:file "atlas-tests") (:file "offscreen-tests") (:file "picture-tests") (:file "evidence-tests")
+     (:file "atlas-tests") (:file "offscreen-tests")
+     (:file "emoji-texts" :pathname "../emoji-texts") (:file "emoji-tests") (:file "picture-tests") (:file "evidence-tests")
      (:file "native-tests") (:file "lifecycle-tests")
      (:file "direct-compositor") (:file "dmabuf-tests")
      (:file "dma-release-tests") (:file "first-resize-tests")))))

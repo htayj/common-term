@@ -120,6 +120,13 @@ a terminal: (SOURCE . RANGES) of characters each."
           collect (cons (make-font-source file (or (ignore-errors (parse-integer index)) 0))
                         (parse-ranges ranges))))
 
+(defun system-emoji-font (size)
+  "The source of the font fontconfig prefers for emoji, or NIL when it has no colours."
+  (destructuring-bind (&optional file index color)
+      (first (fc-match (format nil "emoji:pixelsize=~D" size) '("file" "index" "color")))
+    (when (string-equal color "True")
+      (make-font-source file (or (ignore-errors (parse-integer index)) 0)))))
+
 ;;; A font of one size often lies beside others that differ in the size they name.
 
 (defun size-in-name (name size)

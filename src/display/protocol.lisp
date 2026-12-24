@@ -169,9 +169,10 @@
     (assert-owner display))
   (setf (display-framebuffer-storage display) pixels))
 
-(defun load-display-font (display path size faces fallbacks system-fallback shown-size)
+(defun load-display-font (display path size faces fallbacks system-fallback emoji-font shown-size)
   (let ((font (apply #'load-font path size
                      :fallbacks fallbacks :system-fallback system-fallback
+                     :emoji-font emoji-font
                      :on-open (lambda (font) (record-loaded-font font (display-title display)))
                      faces)))
     (if (or (null shown-size) (eql shown-size (font-size font)))
@@ -198,11 +199,12 @@ Return the event of the new grid. On an error the old font stays."
             (t (setf (display-font display) old)
                (close-font font))))))
 
-(defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback)
+(defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback
+                              emoji-font)
   "Draw with another font, named as OPEN-DISPLAY takes it, as REPLACE-FONT does."
   (assert-owner display)
   (let ((font (load-display-font display font-path font-size font-faces fallback-fonts
-                                 system-fallback nil)))
+                                 system-fallback emoji-font nil)))
     (record-loaded-font font (display-title display))
     (replace-font display font)))
 
@@ -222,11 +224,11 @@ the window would hold too many cells of it."
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term")
                           (columns 80) (rows 24) font-path font-size font-faces
-                          fallback-fonts system-fallback shown-font-size
+                          fallback-fonts system-fallback emoji-font shown-font-size
                           (renderer :auto))
   "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
 FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
-those of the system come last. A font is a file or a family. With SHOWN-FONT-SIZE
+those of the system come last. EMOJI-FONT is the font of coloured emoji. A font is a file or a family. With SHOWN-FONT-SIZE
 the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to."
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
@@ -245,13 +247,13 @@ the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns
                                  :window-class window-class
                                  :font-path font-path :font-size font-size
                                  :font-faces font-faces :fallback-fonts fallback-fonts
-                                 :system-fallback system-fallback
+                                 :system-fallback system-fallback :emoji-font emoji-font
                                  :shown-font-size shown-font-size :renderer renderer))))
     (handler-case
         (progn
           (setf (display-font display)
                 (load-display-font display font-path font-size font-faces fallback-fonts
-                                   system-fallback shown-font-size))
+                                   system-fallback emoji-font shown-font-size))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))
