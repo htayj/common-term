@@ -431,7 +431,16 @@
                   (concatenate 'string (esc "[4:3;9;53;3;1m")
                                (map 'string #'code-char '(#x4e2d #x3042 #x41))))
             (list :doubled (concatenate 'string (esc "#3") "AB" (string #\Return) (string #\Linefeed)
-                                        (esc "#4") "AB"))))))
+                                        (esc "#4") "AB"))
+            (list :sized-double (concatenate 'string (esc "]66;s=2;Ag") (esc "\\") "x"))
+            (list :sized-width-and-lines
+                  (concatenate 'string "a" (esc "[4:3;9;53;1m") (esc "]66;w=3;B") (esc "\\")
+                               (esc "[0;3m") (esc "]66;s=2:w=2;é") (esc "\\")))
+            (list :sized-fractions
+                  (concatenate 'string (esc "]66;n=1:d=2:w=1;ab") (esc "\\")
+                               (esc "]66;n=1:d=2:w=1:v=1:h=1;c") (esc "\\")
+                               (esc "]66;s=2:n=2:d=3:v=2:h=2;W") (esc "\\")
+                               (esc "]66;s=2;") (string (code-char #x4e2d)) (esc "\\")))))))
 
 (defparameter *translucent-png*
   (concatenate 'string
@@ -754,6 +763,124 @@ never had another frame."
                (lispterm.gpu:renderer-close renderer))))
   (format t "SCROLLBAR-CORPUS 480 hardware frames~%"))
 
+(defun sized-text-grid (columns rows seed)
+  "A grid of generated cells with blocks of sized text among them: of several
+scales, with and without a given width, at fractions of their size in every
+alignment, in every rendition. Blocks may cover each other and may be cut off by
+the edges of the grid, as scrolling cuts them."
+  (let ((state (sb-ext:seed-random-state seed)) (grid (make-array (list rows columns)))
+        (texts (vector "A" "g" "Wj" "abc" " " (string (code-char #xe9))
+                       (string (code-char #x4e2d)) (string (code-char #x2588))
+                       (coerce (list #\e (code-char #x301)) 'string))))
+    (flet ((flag (&optional (one-in 2)) (zerop (random one-in state))))
+      (dotimes (index (array-total-size grid))
+        (setf (row-major-aref grid index)
+              (lispterm.display:make-cell :char (aref "x .W" (random 4 state))
+                                          :fg (random #x1000000 state)
+                                          :bg (random #x1000000 state))))
+      (dotimes (count (+ 2 (random 4 state)))
+        (let* ((scale (1+ (random 3 state)))
+               (text (aref texts (random (length texts) state)))
+               (clusters (if (flag)
+                             (list (cons text (1+ (random 2 state))))
+                             (map 'list (lambda (char)
+                                          (cons (string char)
+                                                (max 1 (lispterm.display:char-cell-width char))))
+                                  text)))
+               (width (* scale (if (flag 3)
+                                   (1+ (random 3 state))
+                                   (reduce #'+ clusters :key #'cdr))))
+               (left (- (random (+ columns 2) state) 2))
+               (top (- (random (+ rows 1) state) 1))
+               (description (list clusters scale width (random 5 state) (random 5 state)
+                                  (random 3 state) (random 3 state)))
+               (strike (flag 3))
+               (fields (list :fg (random #x1000000 state) :bg (random #x1000000 state)
+                             :bold (flag) :italic (flag) :faint (flag 3) :inverse (flag 3)
+                             :conceal (flag 8) :blink (flag 4) :overline (flag 3)
+                             :underline (nth (random 8 state)
+                                             '(nil nil t :single :double :curly :dotted :dashed))
+                             :underline-color (when (flag) (random #x1000000 state)))))
+          (dotimes (row scale)
+            (dotimes (column width)
+              (when (and (< -1 (+ top row) rows) (< -1 (+ left column) columns))
+                (setf (aref grid (+ top row) (+ left column))
+                      (apply #'lispterm.display:make-cell
+                             :block (append description (list column row strike))
+                             fields))))))))
+    grid))
+
+(defun check-sized-text (context)
+  "Sized text (OSC 66): each scale alone, then generated grids of blocks, in bitmap
+and outline fonts, with and without bold and italic faces, with wide glyphs."
+  (let ((frames 0))
+    (loop for (name font) in (list (list "terminus" (lispterm.display::load-font nil 16))
+                                   (list "terminus+bold"
+                                         (lispterm.display::load-font
+                                          nil 16 :bold (test-font-file "terminus/ter-u16b.otb")))
+                                   (list "unscii-wide-pcf"
+                                         (lispterm.display::load-font
+                                          (test-font-file "misc/unscii-16-full.pcf.gz") 16))
+                                   (list "unscii-outline-20"
+                                         (lispterm.display::load-font
+                                          (test-font-file "opentype/unscii-16-full.otf") 20))
+                                   (list "dejavu-13" (outline-test-font 13))
+                                   (list "dejavu-16+faces" (outline-test-font 16 :faces t)))
+          for index from 0
+          do (let* ((cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
+                    (columns 10) (rows 5) (width (+ 3 (* cw columns))) (height (* ch rows))
+                    (cpu (parity-display width height font))
+                    (renderer (lispterm.gpu:make-renderer :context context :width width :height height
+                                                          :cell-width cw :cell-height ch)))
+               (unwind-protect
+                    (let ((gpu (parity-gpu-display cpu renderer)))
+                      (flet ((draw (label grid &rest arguments)
+                               (dolist (display (list cpu gpu))
+                                 (apply #'lispterm.display:draw-frame display grid arguments))
+                               (incf frames)
+                               (copy-seq (assert-parity cpu renderer
+                                                        (format nil "SIZED ~A ~A" name label))))
+                             (one-block (scale &rest description)
+                               (let ((grid (make-array (list rows columns))))
+                                 (dotimes (i (array-total-size grid))
+                                   (setf (row-major-aref grid i)
+                                         (lispterm.display:make-cell :fg #xe0e0e0 :bg #x202020)))
+                                 (dotimes (row scale grid)
+                                   (dotimes (column (* 2 scale))
+                                     (setf (aref grid row column)
+                                           (lispterm.display:make-cell
+                                            :fg #xe0e0e0 :bg #x202020
+                                            :block (append (list '(("g" . 1) ("H" . 1)) scale (* 2 scale))
+                                                           description (list column row nil)))))))))
+                        ;; Each scale draws alike in both and differs from the others; so
+                        ;; does each fraction and each place for it.
+                        (let ((pictures
+                                (append
+                                 (loop for scale from 1 to 5
+                                       collect (draw (format nil "scale ~D" scale)
+                                                     (one-block scale 0 0 0 0)))
+                                 (loop for (numerator denominator vertical horizontal)
+                                         in '((1 2 0 0) (1 2 1 1) (1 2 2 2) (2 3 2 1) (1 3 1 0))
+                                       collect (draw (format nil "fraction ~D/~D at ~D ~D" numerator
+                                                             denominator vertical horizontal)
+                                                     (one-block 3 numerator denominator
+                                                                vertical horizontal))))))
+                          (assert (= (length pictures)
+                                     (length (remove-duplicates pictures :test #'equalp)))
+                                  () "Two sizes of text look the same in ~A" name))
+                        ;; A cursor of each shape on a cell of a block.
+                        (dolist (shape '(:block :underline :bar))
+                          (draw (format nil "cursor ~A" shape) (one-block 2 0 0 0 0)
+                                :cursor-row 1 :cursor-col 2 :cursor-visible t :cursor-shape shape))
+                        ;; Generated: the seed is in the label of a frame that differs.
+                        (dotimes (iteration 60)
+                          (let ((seed (+ 90000 iteration (* 1000 index))))
+                            (apply #'draw (format nil "generated seed ~D" seed)
+                                   (sized-text-grid columns rows seed)
+                                   (rendition-frame-arguments columns rows seed))))))
+                 (lispterm.gpu:renderer-close renderer))))
+    (format t "SIZED-TEXT-CORPUS ~D hardware frames, 360 of them generated~%" frames)))
+
 (defun blended-pixel-p (pixel foreground background)
   (and (/= (logand pixel #xffffff) foreground) (/= (logand pixel #xffffff) background)))
 
@@ -873,6 +1000,7 @@ rendition and with a picture above and below it."
            (check-font-changes context)
            (check-emoji context)
            (check-shaping context)
+           (check-sized-text context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

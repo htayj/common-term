@@ -144,6 +144,11 @@
   "Report focus in and focus out."
   :flag screen-focus-events)
 
+(define-terminal-mode alternate-scroll (:dec 1007)
+  "On the alternate screen the mouse wheel sends cursor keys, while no mouse
+   tracking mode is on."
+  :flag screen-alternate-scroll)
+
 (define-terminal-mode alternate-screen-1047 (:dec 1047)
   "Alternate screen buffer."
   :state (and (screen-alt-cells screen) t)

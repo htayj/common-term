@@ -59,8 +59,28 @@
   (let ((text (if (screen-title-hex-input screen) (%hex-title-text body) body)))
     (when text (change-titles screen command text))))
 
+(defun %continued-prompt-p (body)
+  "Whether BODY announces the prompt of a further line of one command (k=c or k=s)
+   or a prompt on the right (k=r)."
+  (loop for option in (rest (lispterm.engine.compat:split-string body :separator #\;))
+        thereis (member option '("k=c" "k=s" "k=r") :test #'string=)))
+
 (defun %handle-osc-133 (screen body)
-  "OSC 133 (shell integration / semantic prompts)."
+  "OSC 133 (shell integration / semantic prompts): A, N and P begin a prompt, B and I
+   the command typed at it, C the output of the command, and D ends that.  What is
+   written in between is marked so."
+  (when (plusp (length body))
+    (let ((kind (char-upcase (char body 0))))
+      (when (or (= 1 (length body)) (char= #\; (char body 1)))
+        (case kind
+          ((#\A #\N #\P)
+           (setf (screen-zone-marks screen)
+                 (if (%continued-prompt-p body)
+                     +mark-prompt+
+                     (logior +mark-prompt+ +mark-zone-start+))))
+          ((#\B #\I) (setf (screen-zone-marks screen) +mark-command+))
+          (#\C (setf (screen-zone-marks screen) (logior +mark-output+ +mark-zone-start+)))
+          (#\D (setf (screen-zone-marks screen) 0))))))
   (when (and (plusp (length body)) (char-equal (char body 0) #\A))
     (let ((absolute
            (+ (screen-history-trimmed screen)
@@ -89,6 +109,34 @@
      (format nil "~C]61;~{~A~^,~}~A" #\Escape
              (when category (refused-features screen category)) terminator))))
 
+(defun %text-size-keys (metadata)
+  "The keys of OSC 66 METADATA, key=value pairs between colons, as a plist of
+   characters and numbers.  A pair that is not one letter and a number is left out,
+   and of two for one key the later counts."
+  (let ((keys nil))
+    (loop for start = 0 then (1+ end)
+          for end = (position #\: metadata :start start)
+          for pair = (subseq metadata start end)
+          do (when (and (<= 3 (length pair) 6)
+                        (char= #\= (char pair 1))
+                        (every #'digit-char-p (subseq pair 2)))
+               (setf (getf keys (char pair 0)) (parse-integer pair :start 2)))
+          while end)
+    keys))
+
+(defun %handle-osc-66 (screen body)
+  "OSC 66 ; metadata ; text: the kitty text sizing protocol.  A value beyond its
+   range counts as the nearest one in it."
+  (let ((semicolon (position #\; body)))
+    (when semicolon
+      (let ((keys (%text-size-keys (subseq body 0 semicolon))))
+        (flet ((key (name low high)
+                 (clamp (getf keys name 0) low high)))
+          (write-sized-text screen (subseq body (1+ semicolon))
+                            :scale (key #\s 1 7) :width (key #\w 0 7)
+                            :numerator (key #\n 0 15) :denominator (key #\d 0 15)
+                            :vertical (key #\v 0 2) :horizontal (key #\h 0 2)))))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defmacro define-osc-rules (&rest rules)
     "Build %DISPATCH-OSC-COMMAND from a declarative OSC command table."
@@ -112,7 +160,7 @@
 
 (define-osc-rules ((0 1 2) (%handle-osc-title screen command body))
                   (8 (%handle-osc-8 screen body))
-                  (7 (set-screen-cwd screen (%osc7-path body)))
+                  (7 (set-screen-cwd screen (%osc7-path body) (%osc7-host body)))
                   (10
                    (%osc-color-command screen
                                        10
@@ -144,7 +192,10 @@
                   (52 (%handle-osc-52 body screen))
                   (60 (%report-allowed-features screen terminator))
                   (61 (%report-disallowed-features screen body terminator))
-                  ((9 99 777))
+                  (9 (%handle-osc-9 screen body))
+                  (99 (%handle-osc-99 screen body terminator))
+                  (777 (%handle-osc-777 screen body))
+                  (66 (%handle-osc-66 screen body))
                   (133 (%handle-osc-133 screen body)))
 
 (defun %dispatch-osc (screen payload-buffer &optional raw-sequence)

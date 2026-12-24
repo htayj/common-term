@@ -35,6 +35,16 @@
   ;; it could be drawn, and when the update in progress was first withheld.
   held-frame hold-started
   (view (make-view)) last-appearance
+  (focused-p nil)
+  ;; Whether the window is to ask for attention: NIL, :WANTED, :SHOWN or :WITHDRAWN.
+  attention
+  (flash-wanted-p nil) flash-until (flash-shown-p nil)
+  ;; Programs to start, oldest first, as (ARGV . DIRECTORY). The window owner starts them
+  ;; without SESSION-LOCK, and keeps the processes until they have ended.
+  programs processes
+  ;; Notifications to show, oldest first, and those shown whose end matters.
+  notifications shown-notifications
+  (notification-allowance (make-allowance 5 2)) (bell-allowance (make-allowance 4 1/4))
   ;; What the window still has to do to its font, the latest first: :UP, :DOWN, :RESET.
   font-changes
   ;; A plist of *COLOR-OPTIONS*, of which the screen has all but the selection's.
@@ -57,6 +67,8 @@
       (lispterm.engine:on-synchronized-output
        (session-screen session)
        (lambda (screen) (session-begin-hold session screen)))
+      (setf (lispterm.engine:notification-reports-p (session-screen session))
+            (eq :notify-send (notifier)))
       session)))
 
 (defun session-set-colors (session colors)
@@ -282,6 +294,7 @@ window size already updated."
                  (lispterm.trace:trace-event :feed-done :bytes (- next start)
                    :screen (session-screen session))))
              (session-observe-geometry session)
+             (session-take-signals session)
              (setf (nerimux/terminal:screen-passthrough-queue (session-screen session)) nil
                    (nerimux/terminal:screen-clipboard-queue (session-screen session)) nil
                    (nerimux/terminal:screen-notification-queue (session-screen session)) nil))))
@@ -306,12 +319,188 @@ window size already updated."
 
 (defparameter *pointer-clock* #'get-internal-real-time)
 
+(defun session-now () (/ (funcall *pointer-clock*) internal-time-units-per-second))
+
+(defun session-setting (session setting)
+  (lispterm.engine:profile-setting (lispterm.engine:profile (session-screen session)) setting))
+
+;;; Pasting
+
+(defparameter *paste-end-markers*
+  (list (format nil "~C[201~~" #\Esc) (format nil "~C201~~" (code-char #x9b))))
+
+(defun without-paste-end (text)
+  "TEXT without the sequences that end a bracketed paste, or any that would be left where
+one was taken out."
+  (let ((out (make-array (length text) :element-type 'character :fill-pointer 0)))
+    (loop for char across text
+          do (vector-push char out)
+             (loop for marker in *paste-end-markers*
+                   for start = (- (length out) (length marker))
+                   when (and (>= start 0) (string= marker out :start2 start))
+                     do (setf (fill-pointer out) start)))
+    (coerce out 'simple-string)))
+
+(defun paste-control-p (char)
+  "The controls xterm does not paste: NUL, EOT, ENQ, BS, ESC and DEL."
+  (member (char-code char) '(0 4 5 8 27 127)))
+
+(defun pasted-text (text bracketed-p controls-p)
+  "What is sent for a paste of TEXT. CONTROLS-P keeps its control characters."
+  (let ((text (if bracketed-p (without-paste-end text) text)))
+    (unless controls-p (setf text (substitute-if #\Space #'paste-control-p text)))
+    (if bracketed-p (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text)))
+
 (defun session-paste (session text)
   "Send TEXT as pasted input, or add it to the pattern of a search. Call under SESSION-LOCK."
   (unless (session-search-takes-text session text)
     (session-write session
-      (utf8 (if (nerimux/terminal:screen-bracketed-paste (session-screen session))
-                (format nil "~c[200~~~a~c[201~~" #\Esc text #\Esc) text)))))
+      (utf8 (pasted-text text (lispterm.engine:bracketed-paste-p (session-screen session))
+                         (session-setting session :allow-paste-controls))))))
+
+;;; Programs the window starts
+
+(defparameter *maximum-waiting-programs* 16)
+
+(defun session-start (session argv &optional directory)
+  "Have the window owner start ARGV, unless it is empty. Call under SESSION-LOCK."
+  (when (and argv (< (length (session-programs session)) *maximum-waiting-programs*))
+    (setf (session-programs session)
+          (append (session-programs session) (list (cons argv directory))))))
+
+(defun session-open-uri (session uri)
+  (let ((command (window-option :link-command)))
+    (when command (session-start session (append command (list uri))))))
+
+(defun session-open-link (session)
+  "Open the link at the cursor of selection mode, or under the pointer."
+  (let* ((view (session-view session)) (screen (session-screen session))
+         (uri (link-at view screen (or (keyboard-point view screen) (pointer-point view screen)))))
+    (when uri (session-open-uri session uri))))
+
+(defun session-directory (session)
+  "The directory OSC 7 last named, if it is on this machine and exists, or NIL."
+  (multiple-value-bind (path host) (lispterm.engine:working-directory (session-screen session))
+    (and (local-host-p host) (native-directory path))))
+
+(defun session-open-window (session)
+  (session-start session (new-window-command) (session-directory session)))
+
+;;; What the application signals: the bell and notifications
+
+(defun session-ring (session)
+  (when (and (session-setting session :bell-is-urgent) (not (session-focused-p session))
+             (not (eq :shown (session-attention session))))
+    (setf (session-attention session) :wanted))
+  (when (session-setting session :visual-bell) (setf (session-flash-wanted-p session) t))
+  (let ((command (window-option :bell-command)))
+    (when (and command (allow-p (session-bell-allowance session) (session-now)))
+      (session-start session command))))
+
+(defun notification-due-p (session notification)
+  "Whether NOTIFICATION is to be shown while the window is as it is."
+  (ecase (getf notification :when)
+    ((nil :always) t)
+    (:unfocused (not (session-focused-p session)))
+    (:invisible (and (not (session-focused-p session))
+                     (not (eq :open (nerimux/terminal:screen-window-state
+                                     (session-screen session))))))))
+
+(defun session-take-signals (session)
+  "Act on the bell and on what is to be done about notifications since the last call.
+Call under SESSION-LOCK."
+  (let ((screen (session-screen session)))
+    (when (lispterm.engine:consume-bell screen) (session-ring session))
+    (dolist (entry (lispterm.engine:take-notifications screen))
+      (when (or (eq :close (first entry))
+                (and (notification-due-p session entry)
+                     (allow-p (session-notification-allowance session) (session-now))))
+        (setf (session-notifications session)
+              (append (session-notifications session) (list entry)))))))
+
+(defun find-shown-notification (session id)
+  (find id (session-shown-notifications session) :key #'shown-notification-id :test #'equal))
+
+(defun session-update-live-notifications (session)
+  (setf (lispterm.engine:live-notifications (session-screen session))
+        (mapcar #'shown-notification-id (session-shown-notifications session))))
+
+(defun session-show-notification (session notification)
+  "Show NOTIFICATION, in place of one with the same identifier that is still shown."
+  (let* ((notifier (notifier)) (id (getf notification :show))
+         (old (and id (find-shown-notification session id)))
+         (follow-p (and id (eq notifier :notify-send)
+                        (or old (< (length (session-shown-notifications session))
+                                   *maximum-shown-notifications*)))))
+    (when notifier
+      (let ((process (start-program
+                      (if follow-p
+                          (notification-command notifier notification :follow-p t
+                                                :replace (and old (desktop-number old)))
+                          (notification-command notifier notification))
+                      :output-p follow-p)))
+        (sb-thread:with-mutex ((session-lock session))
+          (cond (follow-p
+                 ;; The process that waits for the old one learns nothing more.
+                 (when old (forget-shown-notification session old))
+                 (setf (session-shown-notifications session)
+                       (append (session-shown-notifications session)
+                               (list (make-shown-notification
+                                      :id id :process process
+                                      :report-p (getf notification :report-p)
+                                      :close-report-p (getf notification :close-report-p)))))
+                 (session-update-live-notifications session))
+                (t (push process (session-processes session)))))))))
+
+(defun forget-shown-notification (session shown)
+  (setf (session-shown-notifications session) (remove shown (session-shown-notifications session)))
+  (ignore-errors (cl:close (sb-ext:process-output (shown-notification-process shown))))
+  (when (sb-ext:process-alive-p (shown-notification-process shown))
+    (ignore-errors (sb-ext:process-kill (shown-notification-process shown) sb-posix:sigterm))
+    (push (shown-notification-process shown) (session-processes session)))
+  (session-update-live-notifications session))
+
+(defun session-follow-notifications (session)
+  "Report to the application which notifications it asked about were activated or closed.
+Call under SESSION-LOCK."
+  (dolist (shown (session-shown-notifications session))
+    (let ((ended-p (not (sb-ext:process-alive-p (shown-notification-process shown))))
+          (screen (session-screen session)) (id (shown-notification-id shown)))
+      (read-shown-notification shown)
+      (when ended-p
+        (when (desktop-number shown)
+          (when (and (shown-notification-report-p shown) (rest (shown-notification-lines shown)))
+            (lispterm.engine:report-notification-activated screen id))
+          (when (shown-notification-close-report-p shown)
+            (lispterm.engine:report-notification-closed screen id)))
+        (forget-shown-notification session shown)))))
+
+(defun session-serve-programs (session report-error)
+  "Start the programs and show the notifications that wait, and let go of those that have
+ended. REPORT-ERROR is called with the condition when one cannot be started. Only the
+window owner calls this, without SESSION-LOCK."
+  (when (or (session-programs session) (session-notifications session)
+            (session-processes session) (session-shown-notifications session))
+    (multiple-value-bind (programs notifications)
+        (sb-thread:with-mutex ((session-lock session))
+          (session-follow-notifications session)
+          (setf (session-processes session)
+                (remove-if-not #'sb-ext:process-alive-p (session-processes session)))
+          (values (shiftf (session-programs session) '())
+                  (shiftf (session-notifications session) '())))
+      (flet ((attempt (function)
+               (handler-case (funcall function)
+                 (error (condition) (funcall report-error condition)))))
+        (loop for (argv . directory) in programs
+              do (attempt (lambda ()
+                            (let ((process (start-program argv :directory directory)))
+                              (push process (session-processes session))))))
+        (dolist (entry notifications)
+          (attempt (lambda ()
+                     (if (eq :close (first entry))
+                         (let ((shown (find-shown-notification session (second entry))))
+                           (when shown (close-shown-notification shown)))
+                         (session-show-notification session entry)))))))))
 
 (defun session-paste-selection (session selection)
   "Paste SELECTION, :PRIMARY or :CLIPBOARD, at once if this window owns it."
@@ -322,27 +511,46 @@ window size already updated."
 
 (defun session-select (session event)
   "Use a mouse event no tracking mode claims: the left button selects,
-a rectangle with Control, the middle one pastes and the wheel scrolls through the
-scrollback."
+a rectangle with Control, or opens a link when clicked with Control, the middle one
+pastes and the wheel scrolls through the scrollback, or sends cursor keys in mode 1007."
   (let* ((view (session-view session)) (screen (session-screen session))
          (action (ltd:mouse-event-action event)) (button (ltd:mouse-event-button event))
          (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
                             (session-cell-width session) (session-cell-height session)))
-         (now (/ (funcall *pointer-clock*) internal-time-units-per-second)))
+         (now (session-now)))
     (cond ((and (view-scrollbar-p view)
                 (drag-scrollbar view screen event (session-cell-width session)
                                 (session-cell-height session))))
           ((eq action :motion)
            (when (view-dragging-p view) (drag-selection view screen point)))
           ((and (eq action :press) (eql button 1))
+           (setf (view-pressed-link view)
+                 (let ((uri (view-link view screen))) (and uri (cons point uri))))
            (begin-selection view screen point now
                             (member :control (ltd:mouse-event-modifiers event))))
           ((and (eq action :release) (eql button 1) (view-dragging-p view))
-           (let ((text (end-selection view screen point now)))
-             (when text (lispterm.engine:own-selection screen :primary text))))
+           (let ((text (end-selection view screen point now))
+                 (link (shiftf (view-pressed-link view) nil)))
+             (cond (text (lispterm.engine:own-selection screen :primary text))
+                   ((and link (equal point (car link))) (session-open-uri session (cdr link))))))
           ((and (eq action :release) (eql button 2)) (session-paste-selection session :primary))
+          ((and (eq action :press) (wheel-lines button)
+                (lispterm.engine:wheel-sends-keys-p screen)
+                (not (or (view-keyboard-cursor view) (view-search view))))
+           (let ((key (if (plusp (wheel-lines button)) :up :down)))
+             (loop repeat (abs (wheel-lines button))
+                   do (session-write session (lispterm.engine:encode-key-event screen key)))))
           ((and (eq action :press) (wheel-lines button))
            (scroll-view-and-cursor view screen (wheel-lines button))))))
+
+(defun session-note-modifiers (session modifiers)
+  "With Control held a click opens a link, and with Shift as well where the application
+has the mouse."
+  (setf (view-pointing-p (session-view session))
+        (and (member :control modifiers)
+             (or (member :shift modifiers)
+                 (not (lispterm.engine:mouse-tracking-p (session-screen session))))
+             t)))
 
 (defun session-report-mouse (session event)
   "Report EVENT if a mouse tracking mode claims it, and return whether one does."
@@ -367,6 +575,10 @@ use it here. A drag that began here stays here until its button goes up, and a
 search keeps all of them."
   (sb-thread:with-mutex ((session-lock session))
     (when (and (session-cell-width session) (session-cell-height session))
+      (note-pointer (session-view session) (session-screen session)
+                    (ltd:mouse-event-x event) (ltd:mouse-event-y event)
+                    (session-cell-width session) (session-cell-height session))
+      (session-note-modifiers session (ltd:mouse-event-modifiers event))
       (when (or (view-search (session-view session))
                 (and (or (view-dragging-p (session-view session))
                          (view-scrollbar-grip (session-view session)))
@@ -386,6 +598,14 @@ search keeps all of them."
   "Scroll by UNIT, back when DIRECTION is 1 and forward when it is -1."
   (let ((view (session-view session)) (screen (session-screen session)))
     (scroll-view-and-cursor view screen (* direction (scroll-distance screen unit)))))
+
+(defun session-scroll-to-prompt (session direction)
+  (scroll-to-prompt (session-view session) (session-screen session) direction))
+
+(defun session-select-last-output (session)
+  "Select the output of the last command, and own the primary selection with it."
+  (let ((text (select-last-output (session-view session) (session-screen session))))
+    (when text (lispterm.engine:own-selection (session-screen session) :primary text))))
 
 (defun session-change-font-size (session direction)
   "Have the window draw its font larger, smaller or as at first."
@@ -470,7 +690,9 @@ under SESSION-LOCK."
     (ltd:resize-event
      (session-resize session (ltd:resize-event-rows event) (ltd:resize-event-columns event)))
     (ltd:key-event
-     (sb-thread:with-mutex ((session-lock session)) (session-key-event session event)))
+     (sb-thread:with-mutex ((session-lock session))
+       (session-note-modifiers session (ltd:key-event-modifiers event))
+       (session-key-event session event)))
     (ltd:mouse-event (session-mouse-event session event))
     (ltd:text-event
      (sb-thread:with-mutex ((session-lock session))
@@ -482,7 +704,12 @@ under SESSION-LOCK."
     (ltd:focus-event
      (sb-thread:with-mutex ((session-lock session))
        ;; The release of a key held now goes to another window.
-       (setf (view-claimed-keys (session-view session)) nil)
+       (setf (view-claimed-keys (session-view session)) nil
+             (view-pointing-p (session-view session)) nil
+             (session-focused-p session) (and (ltd:focus-event-focused-p event) t))
+       (when (session-focused-p session)
+         (setf (session-attention session)
+               (and (eq :shown (session-attention session)) :withdrawn)))
        (when (nerimux/terminal/types:screen-focus-events (session-screen session))
          (session-write session (utf8 (format nil "~c[~a" #\Esc
                            (if (ltd:focus-event-focused-p event) "I" "O")))))))

@@ -47,12 +47,19 @@
                    (incf i))))
       (%flush-utf8-octets octets out))))
 
+(defun %osc8-id (parameters)
+  "The value of id among PARAMETERS, NAME=VALUE pairs with colons between them, or NIL."
+  (loop for parameter in (lispterm.engine.compat:split-string parameters :separator #\:)
+        when (and (> (length parameter) 3) (string= "id=" parameter :end2 3))
+          return (subseq parameter 3)))
+
 (defun %handle-osc-8 (screen body)
   "Handle OSC 8 hyperlink state."
   (let ((uri-start (position #\; body)))
     (when uri-start
       (let ((uri (subseq body (1+ uri-start))))
-        (setf (screen-current-hyperlink screen) (and (> (length uri) 0) uri))))))
+        (set-hyperlink screen (and (> (length uri) 0) uri)
+                       (%osc8-id (subseq body 0 uri-start)))))))
 
 (defun %osc7-path (body)
   "Extract the filesystem path from an OSC 7 file:// URL and percent-decode it."
@@ -66,3 +73,10 @@
               (%percent-decode (subseq after-scheme slash))
               "/"))
         body)))
+
+(defun %osc7-host (body)
+  "The host an OSC 7 file:// URL names, or NIL."
+  (let ((prefix "file://"))
+    (when (and (> (length body) (length prefix)) (string= prefix body :end2 (length prefix)))
+      (let ((host (subseq body (length prefix) (position #\/ body :start (length prefix)))))
+        (and (string/= host "") host)))))

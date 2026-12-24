@@ -147,7 +147,7 @@ twice and to be slanted, and the characters it shows the cell with when unshaped
 downloaded glyph, sized text, an emoji in colour, or text of a font that is not shaped."
   (let ((char (cell-char cell)) (combining (cell-combining cell)))
     (unless (or (and (null combining) (char= char #\Space))
-                (cell-glyph cell)
+                (cell-glyph cell) (cell-block cell)
                 (and (cell-rtl cell) (sb-unicode:mirrored-p char))
                 (and (font-emoji font) (emoji-candidate-p char combining)
                      (cell-color-glyph font cell)))

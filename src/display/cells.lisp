@@ -6,14 +6,20 @@
   "COMBINING lists the characters that joined CHAR in one cluster.  GLYPH, when set,
 is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR.
 UNDERLINE is NIL, :SINGLE (or T), :DOUBLE, :CURLY, :DOTTED or :DASHED, and is drawn
-in UNDERLINE-COLOR, or without one in the colour of the text.  RTL is true of a cell
-in a run that is read from right to left and whose cells are given as they are seen,
-so that the cell to its right holds the character before it; such cells are shaped
-together.  SHAPE is set by the display alone: the TILE that shows the cell when
-shaping changes its glyph."
+in UNDERLINE-COLOR, or without one in the colour of the text.  BLOCK, when set,
+makes this one cell of sized text, drawn in place of CHAR: a list of the text as
+clusters, each (STRING . WIDTH) with the width in scaled cells; the scale, which
+is the rows of the block; its columns; the numerator and denominator of the
+fraction of the size to draw at, when the first is the smaller and not 0; where
+such text lies from top to bottom and from left to right (0 near, 1 far, 2
+between); the column and row of this cell in the block; and whether the text is
+struck through.  RTL is true of a cell in a run that is read from right to left and
+whose cells are given as they are seen, so that the cell to its right holds the
+character before it; such cells are shaped together.  SHAPE is set by the display
+alone: the TILE that shows the cell when shaping changes its glyph."
   (char #\ ) (width 1) fg bg bold inverse underline blink
   (line-size :single) combining glyph image
-  italic faint strike overline conceal underline-color rtl shape)
+  italic faint strike overline conceal underline-color block rtl shape)
 
 (defun cell-underline-style (cell)
   (let ((underline (cell-underline cell)))

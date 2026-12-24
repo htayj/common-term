@@ -552,7 +552,8 @@
               (ltd:set-title (lambda (&rest args) (declare (ignore args))))
               (ltd:close-display (lambda (display) (check (eq display d))))
                (lispterm.pty:spawn-on-pty
-                (lambda (endpoint command)
+                (lambda (endpoint command &key changes)
+                  (declare (ignore changes))
                   (check (and (eq endpoint pty) (equal command '("fake-child"))))
                   (check (equal '(24 80 640 384)
                                 (multiple-value-list (lispterm.pty:pty-window-size endpoint :pixels t)))

@@ -33,6 +33,10 @@
    #:+mark-protected+
    #:+mark-guarded+
    #:+mark-wrap-padding+
+   #:+mark-prompt+
+   #:+mark-command+
+   #:+mark-output+
+   #:+mark-zone-start+
    #:+true-color-flag+
    #:+default-color+
    #:+unicode-replacement-char+
@@ -74,6 +78,14 @@
    #:screen-sixel-display-mode #:screen-sixel-scrolls-right
    #:screen-sixel-color-registers #:reset-sixel-color-registers
    #:copy-cell
+   #:cell-block #:wide-tail-p
+   #:text-block #:make-text-block #:text-block-p
+   #:text-block-scale #:text-block-columns #:text-block-clusters
+   #:text-block-numerator #:text-block-denominator
+   #:text-block-vertical #:text-block-horizontal #:text-block-explicit-width-p
+   #:block-part #:make-block-part #:block-part-block #:block-part-column #:block-part-row
+   #:screen-text-blocks-used #:screen-text-blocks-near
+   #:note-text-blocks #:repair-text-blocks #:repair-block-cells #:text-block-text
    #:cell-width
    #:cell-hyperlink
    #:cell-marks
@@ -164,6 +176,14 @@
    #:screen-sgr-stack
    #:screen-sgr-stack-overflow
    #:screen-cwd
+   #:screen-cwd-host
+   #:screen-zone-marks
+   #:screen-hyperlinks
+   #:screen-alternate-scroll
+   #:screen-desktop-notifications
+   #:screen-partial-notifications
+   #:screen-live-notifications
+   #:screen-notification-reports-p
    #:screen-autowrap
    #:screen-reverse-wrap
    #:screen-extended-reverse-wrap

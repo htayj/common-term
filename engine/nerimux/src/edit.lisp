@@ -21,7 +21,8 @@
 (defun %shift-cursor-line (screen count)
   (when (column-in-margins-p screen)
     (%shift-columns screen (screen-cursor-y screen) (screen-cursor-x screen)
-                    (right-margin screen) count)))
+                    (right-margin screen) count)
+    (repair-text-blocks screen)))
 
 (defun delete-chars (screen n)
   "DCH, delete N characters at the cursor, shifting the characters up to the
@@ -39,7 +40,8 @@
   "Shift the columns from COLUMN to the right margin on every line between the
    top and bottom margins, as %SHIFT-COLUMNS does one line."
   (loop for row from (screen-scroll-top screen) to (screen-scroll-bottom screen)
-        do (%shift-columns screen row column (right-margin screen row) count)))
+        do (%shift-columns screen row column (right-margin screen row) count))
+  (repair-text-blocks screen))
 
 (defun delete-columns (screen n)
   "DECDC, CSI Pn ' ~: delete N columns at the cursor column on every line of the

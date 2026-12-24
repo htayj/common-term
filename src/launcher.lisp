@@ -11,7 +11,8 @@ and under :SETTINGS a plist of terminal profile settings.")
                     rows columns backend renderer title window-class
                     profile settings keys term theme foreground background cursor-color
                     selection-foreground selection-background palette
-                    scrollbar search-regexp)
+                    scrollbar search-regexp link-command link-schemes
+                    notification-command bell-command new-window-command)
   "Set what a window opens with unless the command line says otherwise. FONT is
 a font file or the name of a family and FONT-SIZE its height in pixels. BOLD-FONT,
 ITALIC-FONT and BOLD-ITALIC-FONT are those faces, which a family has by itself.
@@ -28,12 +29,17 @@ as \"common-term\". THEME names a theme, and FOREGROUND, BACKGROUND, CURSOR-COLO
 SELECTION-FOREGROUND and SELECTION-BACKGROUND are colours, and PALETTE a list of up
 to 256, that replace the theme's. Later calls add to earlier ones, but one with a
 THEME forgets the colours of those. SCROLLBAR is true to show a scrollbar, and
-SEARCH-REGEXP to have searches begin as regular expressions."
+SEARCH-REGEXP to have searches begin as regular expressions. LINK-COMMAND,
+NOTIFICATION-COMMAND, BELL-COMMAND and NEW-WINDOW-COMMAND are programs with their
+arguments, as (\"xdg-open\"), or NIL, and LINK-SCHEMES is a list of what kinds of
+links may be opened; see *DEFAULT-WINDOW-OPTIONS*."
   (declare (ignore font font-size bold-font italic-font bold-italic-font
                    fallback-fonts system-fallback emoji-font font-features ligatures
                    rows columns backend renderer title window-class profile term
                    theme foreground background cursor-color selection-foreground
-                   selection-background palette scrollbar search-regexp))
+                   selection-background palette scrollbar search-regexp
+                   link-command link-schemes notification-command bell-command
+                   new-window-command))
   (when (member :theme options)
     (dolist (name *color-options*) (remf *configuration* name)))
   (loop for (name value) on options by #'cddr
@@ -42,8 +48,10 @@ SEARCH-REGEXP to have searches begin as regular expressions."
               (loop for (setting setting-value) on settings by #'cddr
                     do (setf (getf (getf *configuration* :settings) setting) setting-value)))
              (:keys (loop for (chord action) on keys by #'cddr do (bind-key chord action)))
-             (t (setf (getf *configuration* name)
-                      (if (member name *color-options*) (parse-color-option name value) value)))))
+             (t (if (window-option-p name)
+                    (set-window-option name value)
+                    (setf (getf *configuration* name)
+                          (if (member name *color-options*) (parse-color-option name value) value))))))
   *configuration*)
 
 (defun configuration-directory ()
@@ -63,7 +71,8 @@ SEARCH-REGEXP to have searches begin as regular expressions."
 which the user writes and so has the last word, from the configuration
 directory. An error in a file is reported and the rest of that file skipped. Return
 whether there was none."
-  (setf *configuration* '() *key-bindings* '() *user-themes* '())
+  (setf *configuration* '() *key-bindings* '() *user-themes* '()
+        *window-options* '())
   (unless (find-package '#:common-term-user)
     (make-package '#:common-term-user :use '(#:cl)))
   (loop with sound-p = t
@@ -208,17 +217,19 @@ entry is also looked for among those built or installed with common-term."
   "A *RELOAD-FUNCTION* for a program started with the command line ARGUMENTS, which
 still have the last word. An error in a file leaves everything as it was."
   (lambda ()
-    (multiple-value-bind (configuration bindings themes settings)
-        (let ((*configuration* '()) (*key-bindings* '()) (*user-themes* '()))
+    (multiple-value-bind (configuration bindings themes window-options settings)
+        (let ((*configuration* '()) (*key-bindings* '()) (*user-themes* '())
+              (*window-options* '()))
           (when (load-configuration)
             (let ((options (launcher-options arguments)))
-              (values *configuration* *key-bindings* *user-themes*
+              (values *configuration* *key-bindings* *user-themes* *window-options*
                       (list :profile (getf options :profile :default)
                             :colors (getf options :colors)
                             :scrollbar (getf options :scrollbar)
                             :search-regexp (getf options :search-regexp))))))
       (when settings
-        (setf *configuration* configuration *key-bindings* bindings *user-themes* themes)
+        (setf *configuration* configuration *key-bindings* bindings *user-themes* themes
+              *window-options* window-options)
         settings))))
 
 (defun reload-on-signal ()
@@ -338,6 +349,9 @@ The shell ends this process with status 1 after a display or close error."
     (setf *reload-function* (configuration-reader arguments)))
   (setf *command-line* arguments)
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
+    (setf *launch-options*
+          (remove "--autolith" (subseq arguments 0 (position "--" arguments :test #'string=))
+                  :test #'string=))
     (unless (eq argv :help)
       (if autolith-p
           (launch-autolith options argv)

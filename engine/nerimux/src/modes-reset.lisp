@@ -53,7 +53,10 @@
         (screen-keep-screen-on-column-change screen) nil
         (screen-saved-modes screen) nil
         (screen-sgr-stack screen) nil
-        (screen-sgr-stack-overflow screen) 0)
+        (screen-sgr-stack-overflow screen) 0
+        (screen-current-hyperlink screen) nil
+        (screen-zone-marks screen) 0
+        (screen-partial-notifications screen) nil)
   (clrhash (screen-soft-charsets screen))
   (reset-graphics screen)
   (change-title-modes screen nil nil)
@@ -111,6 +114,7 @@
   (dotimes (y (screen-height screen))
     (dotimes (x (screen-width screen))
       (setf (screen-cell screen x y) (make-cell :char #\E :marks +mark-occupied+))))
+  (repair-text-blocks screen)
   (%clear-all-line-wrapped screen)
   (reset-left-right-margins screen)
   (setf (screen-scroll-top screen) 0

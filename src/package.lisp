@@ -24,7 +24,7 @@
   (:export #:make-profile #:profile #:profile-names #:profile-setting #:profile-setting-names
            #:parse-profile-setting #:describe-profile-settings #:terminal-name
            #:make-screen #:feed #:reply-octets #:resize #:rows #:columns #:cursor-row
-           #:cursor-column #:cell-at #:cell-character #:cell-width
+           #:cursor-column #:cell-at #:cell-character #:cell-width #:cell-text-block
            #:cell-combining #:cell-glyph #:cell-image #:cursor-shape
            #:change-profile #:parse-color #:set-colors #:default-foreground
            #:default-background #:cursor-color #:cursor-blink-interval
@@ -40,7 +40,11 @@
            #:text-line-wrapped-p #:text-line-columns #:text-line-last-column
            #:own-selection #:owned-selection #:request-selection
            #:release-selection #:take-selection-requests #:discard-selection-reads
-           #:answer-selection-read #:report-mouse-event #:encode-key-event))
+           #:answer-selection-read #:report-mouse-event #:encode-key-event
+           #:cell-hyperlink #:mouse-tracking-p #:wheel-sends-keys-p #:bracketed-paste-p
+           #:consume-bell #:working-directory #:prompt-lines #:last-output
+           #:take-notifications #:live-notifications #:notification-reports-p
+           #:report-notification-activated #:report-notification-closed))
 
 ;;; Opt-in stage tracing for latency measurement, shared by the display,
 ;;; session and window layers. Nothing is timed or allocated while the hook is NIL.

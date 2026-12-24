@@ -120,6 +120,37 @@ gives the underline a colour of its own, as =58:2::R:G:B=, =58;2;R;G;B=,
 =58:5:N= or =58;5;N=, and SGR 59 returns it to the colour of the text. Colour 0
 of the palette cannot be chosen this way; ask for it as red, green and blue.
 
+* Text sizing
+Programs can write text larger or smaller than the cells with the kitty text
+sizing protocol, OSC 66 (https://sw.kovidgoyal.net/kitty/text-sizing-protocol/):
+
+#+begin_src sh
+printf '\e]66;s=2;Double size\a\n\n'
+printf '\e]66;s=3;Triple\a\n\n\n'
+printf 'x\e]66;n=1:d=2:w=1;2\a plus half-size text in one cell\n'
+#+end_src
+
+=s= (1 to 7) is the scale: the text takes that many rows and that many times its
+columns. =w= (1 to 7) puts all the text of one string in that many scaled cells;
+without it every character takes its own. =n= and =d= draw the text at the
+fraction n/d of its size without changing the cells it takes, and =v= and =h=
+(0, 1 or 2) put such text at the top, bottom or middle and at the left, right
+or middle of them. The cursor moves =s= times =w= columns, which is how a
+program finds out that the protocol is there, as the page above describes.
+
+Such a block of cells is whole or gone: writing over its first row, erasing or
+deleting any cell of it, or inserting into it erases all of it, and text written
+on its lower rows goes round it. A block that does not fit on the line moves to
+the next, and one larger than the page is not written. A new window width keeps
+blocks whole: one a single row high moves with its line, one of more rows stays
+where it is, and one the window has become too narrow for is erased. Copying a
+block copies its text once. An outline font draws the text at its real size; a
+bitmap font has its dots resized. A cursor on a block covers one cell of it.
+
+Set =text-sizing= to =nil= in =:settings=, or =--set text-sizing=false=, to have
+the text of OSC 66 ignored, as the =xterm= profile and those of the DEC terminals
+do; with =:profile :xterm= add =:text-sizing t= to have it.
+
 * Configuration
 At startup =common-term= loads =custom.lisp= and then =init.lisp= from
 =~/.config/common-term/= (=$XDG_CONFIG_HOME/common-term/=, or the directory
@@ -324,6 +355,10 @@ count either way.
 | =:scroll-line-up=, =:scroll-line-down=                  |                   |
 | =:scroll-page-up=, =:scroll-page-down=                  |                   |
 | =:scroll-to-top=, =:scroll-to-bottom=                   |                   |
+| =:previous-prompt=, =:next-prompt=                      | =C-S-z=, =C-S-x=    |
+| =:select-last-output=                                 |                   |
+| =:open-link= under the pointer                        |                   |
+| =:new-window= in the shell's directory                | =C-S-n=             |
 | =:reload-configuration=                               | =C-S-F5=            |
 
 Prior and Next are Page Up and Page Down. The setting =scrollback-keys= turns off
@@ -343,6 +378,36 @@ the application gets no keys. Output does not scroll the view meanwhile.
 | =n N=                             | select the next or previous match of the last search |
 | =y= or Return                     | copy the selection to the clipboard and leave  |
 | =q=, Escape or =C-S-Space=        | leave                                          |
+
+* Links, prompts, notifications and the bell
+Hold Control and click a link to open it: one an application made with OSC 8, or a
+URL in the text. The link under the pointer is underlined while Control is held. Hold
+Shift as well where an application has the mouse. Only =http=, =https=, =file= and
+=mailto= links open, and only files on this machine.
+
+With shell integration that sends OSC 133, =C-S-z= and =C-S-x= go to the previous and
+next prompt, and =:select-last-output= selects what the last command that printed
+anything wrote. With one that sends OSC 7, =C-S-n= opens a new window in the shell's
+directory.
+
+OSC 9, OSC 777 and OSC 99 show desktop notifications, at most five at once and then one
+every two seconds. BEL marks a window without the focus as wanting attention. The
+settings =allow-notifications=, =bell-is-urgent=, =visual-bell=, =alternate-scroll=
+(mode 1007 at start) and =allow-paste-controls= change terminal behaviour, with =--set=
+or =:settings=; see =bin/common-term --help=. The programs are options of =configure=:
+
+#+begin_src lisp
+(common-term:configure
+ :link-command '("firefox" "--new-tab")          ; default ("xdg-open")
+ :link-schemes '("http" "https" "gemini")
+ :notification-command '("my-notifier")          ; default notify-send, or gdbus
+ :bell-command '("canberra-gtk-play" "-i" "bell") ; default NIL
+ :new-window-command '("common-term" "--rows" "40"))
+#+end_src
+
+Each is a program and its arguments, or NIL for none, and =C-S-F5= reads them again. No shell reads them. The link, or
+the title and the body of a notification, are added as the last arguments. OSC 99
+reports of a click or of closing need =notify-send=.
 
 * Use inside Autolith
 Load this repository's =scripts/bootstrap.lisp=, then

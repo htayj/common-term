@@ -71,12 +71,13 @@
 (defun reset-profile-state (screen)
   "Return the state the profile seeds, the operating level, the C1 transmission,
    the terminal-id DA1 reports, the cursor style, the width policy, the checksum
-   recipe, the Sixel modes and the keyboard settings, to its configured start.  A
-   hard reset calls this."
+   recipe, the Sixel modes, mode 1007 and the keyboard settings, to its configured
+   start.  A hard reset calls this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)
           (screen-reported-terminal-id screen) (profile-terminal-id profile)
+          (screen-alternate-scroll screen) (profile-alternate-scroll profile)
           (screen-cursor-shape screen) (default-cursor-style profile)))
   (reset-width-policy screen)
   (reset-checksum-extension screen)

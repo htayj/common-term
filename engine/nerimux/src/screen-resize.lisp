@@ -61,6 +61,8 @@
     (%clear-all-line-wrapped screen)
     (setf (screen-alt-wrapped-rows screen) nil
           (screen-rows-below screen) nil)
+    (note-text-blocks screen)
+    (repair-text-blocks screen)
     screen))
 
 (defun %screen-size-parameters (screen)

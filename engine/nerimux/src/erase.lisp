@@ -22,6 +22,7 @@
               (cell-glyph wiped) nil
               (cell-hyperlink wiped) nil
               (cell-image wiped) nil
+              (cell-block wiped) nil
               (cell-width wiped) 1)
         wiped)
       cell))
@@ -49,6 +50,7 @@
                               (%erased-cell screen cell
                                             (logtest spared +mark-protected+))))
              (repair-row screen y)))
+  (repair-text-blocks screen)
   (setf (screen-dirty-p screen) t))
 
 (defun erase-display-region (screen x0 y0 x1 y1 &optional (spared 0))
@@ -160,6 +162,7 @@
                                         (cell-marks (screen-cell screen x y)))
                                 (screen-cell screen x y) erased)))
                (repair-row screen y))
+      (repair-text-blocks screen)
       (setf (screen-dirty-p screen) t))))
 
 (defun %fill-character (screen code)
@@ -184,12 +187,13 @@
                 do (loop for x from l0 to r0
                          do (setf (screen-cell screen x y) cell))
                    (repair-row screen y)))
+        (repair-text-blocks screen)
         (setf (screen-dirty-p screen) t)))))
 
 (defun %whole-cell (cell first-p last-p)
   "CELL, or a blank when it is half of a wide character whose other half lies
    outside a copied rectangle that starts (FIRST-P) or ends (LAST-P) with it."
-  (if (or (and first-p (= (cell-width cell) 0))
+  (if (or (and first-p (wide-tail-p cell))
           (and last-p (= (cell-width cell) 2)))
       (make-cell :bg (cell-bg cell))
       cell))
@@ -216,6 +220,8 @@
         (setf (screen-cell screen tx ty)
               (aref buffer (+ (* ri cols) ci))))
       (repair-row screen ty))
+    (note-text-blocks screen)
+    (repair-text-blocks screen)
     (setf (screen-dirty-p screen) t)))
 
 (defun deccra (screen src-top1

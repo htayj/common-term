@@ -99,6 +99,23 @@ a function from a line number and a column to where their text is now."
 (defun cell-combining (cell)
   "The characters that joined CELL-CHARACTER in its cluster, in order."
   (nerimux/terminal:cell-combining cell))
+(defun cell-text-block (cell)
+  "The sized text (OSC 66) that CELL is one cell of, or NIL: a list of its text as
+clusters, each (STRING . WIDTH) with the width in scaled cells; its scale, which
+is its rows; its columns; the numerator and denominator of the fraction to draw
+it at; its vertical and horizontal alignment; and the column and row of CELL in it."
+  (let* ((part (nerimux/terminal/types:cell-block cell))
+         (block (and part (nerimux/terminal/types:block-part-block part))))
+    (when block
+      (list (nerimux/terminal/types:text-block-clusters block)
+            (nerimux/terminal/types:text-block-scale block)
+            (nerimux/terminal/types:text-block-columns block)
+            (nerimux/terminal/types:text-block-numerator block)
+            (nerimux/terminal/types:text-block-denominator block)
+            (nerimux/terminal/types:text-block-vertical block)
+            (nerimux/terminal/types:text-block-horizontal block)
+            (nerimux/terminal/types:block-part-column part)
+            (nerimux/terminal/types:block-part-row part)))))
 (defun cell-glyph (cell)
   "The downloaded dot matrix that shows CELL, a bit array of rows and columns, or NIL."
   (nerimux/terminal:cell-glyph cell))
@@ -198,6 +215,10 @@ and whether the picture lies below the text."
   (min (nerimux/terminal:text-line-last-column line) (1- (text-line-columns screen line))))
 
 (defun reverse-screen-p (screen) (nerimux/terminal:screen-reverse-screen screen))
+(defun cell-hyperlink (cell)
+  "The URI of the OSC 8 link CELL was written under, or NIL. The cells of one link
+hold the same string."
+  (nerimux/terminal:cell-hyperlink cell))
 (defun cell-blink-p (cell)
   (logtest nerimux/terminal/types:+attr-blink+ (nerimux/terminal:cell-attrs cell)))
 
@@ -254,3 +275,44 @@ NERIMUX/TERMINAL:ENCODE-KEY-EVENT."
 (defun discard-selection-reads (screen) (nerimux/terminal:discard-selection-reads screen))
 (defun answer-selection-read (screen selectors text)
   (nerimux/terminal:answer-selection-read screen selectors text))
+
+(defun mouse-tracking-p (screen)
+  "Whether the application asked for mouse reports."
+  (and (nerimux/terminal:screen-mouse-tracking screen) t))
+(defun wheel-sends-keys-p (screen)
+  "Whether the wheel stands for the cursor keys, as mode 1007 has it."
+  (and (nerimux/terminal:screen-alternate-scroll screen)
+       (nerimux/terminal:screen-alt-cells screen)
+       (not (mouse-tracking-p screen))))
+(defun bracketed-paste-p (screen) (nerimux/terminal:screen-bracketed-paste screen))
+(defun consume-bell (screen)
+  "Whether BEL came since the last call."
+  (nerimux/terminal:screen-consume-bell screen))
+(defun working-directory (screen)
+  "The directory OSC 7 last named, or an empty string, and its host, or NIL."
+  (values (nerimux/terminal:screen-cwd screen) (nerimux/terminal:screen-cwd-host screen)))
+
+(defun prompt-lines (screen)
+  "The numbers of the lines on which OSC 133 had a prompt begin, in ascending order."
+  (nerimux/terminal:screen-prompt-lines screen))
+(defun last-output (screen)
+  "Where the output of the last command that wrote any starts and ends, each as
+(LINE . COLUMN), or NIL."
+  (nerimux/terminal:screen-last-output screen))
+
+(defun take-notifications (screen)
+  "What to do about desktop notifications, oldest first, as plists. See
+engine/nerimux/src/parser-osc-notification.lisp."
+  (nerimux/terminal:take-desktop-notifications screen))
+(defun live-notifications (screen)
+  "The identifiers of the notifications now shown, for the application to ask for."
+  (nerimux/terminal:screen-live-notifications screen))
+(defun (setf live-notifications) (identifiers screen)
+  (setf (nerimux/terminal:screen-live-notifications screen) identifiers))
+(defun (setf notification-reports-p) (value screen)
+  "Record whether the window learns what becomes of a notification it showed."
+  (setf (nerimux/terminal:screen-notification-reports-p screen) value))
+(defun report-notification-activated (screen identifier)
+  (nerimux/terminal:report-notification-activated screen identifier))
+(defun report-notification-closed (screen identifier)
+  (nerimux/terminal:report-notification-closed screen identifier))

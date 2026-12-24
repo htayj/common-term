@@ -17,6 +17,7 @@
   (axis-steps (make-array 2 :initial-element 0))
   (axis-distance (make-array 2 :initial-element 0))
   cursor-shape-manager cursor-shape-device
+  activation (activation-pending-p nil)
   input-serial (focused-p nil) clipboard-device primary-device (transfers nil)
   (repeat-rate 25) (repeat-delay 600) repeat-key repeat-at
   (title "common-term") (app-id "org.autolith.common-term"))
@@ -87,6 +88,9 @@
       ((and (string= interface "wp_cursor_shape_manager_v1")
             (not (wayland-state-cursor-shape-manager state)))
        (setf (wayland-state-cursor-shape-manager state)
+             (registry-bind state name interface 1 (constantly nil))))
+      ((and (string= interface "xdg_activation_v1") (not (wayland-state-activation state)))
+       (setf (wayland-state-activation state)
              (registry-bind state name interface 1 (constantly nil))))
       ((string= interface "wl_output")
        (let ((id (registry-bind state name interface (min 2 version)

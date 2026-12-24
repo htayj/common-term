@@ -9,7 +9,7 @@
           for row from top to bottom
           for first = (if (and stream-p (/= row top)) 0 left)
           for last = (if (and stream-p (/= row bottom)) last-column right)
-          do (when (and (plusp first) (= 0 (cell-width (screen-cell screen first row))))
+          do (when (and (plusp first) (wide-tail-p (screen-cell screen first row)))
                (decf first))
              (when (and (< last last-column) (= 2 (cell-width (screen-cell screen last row))))
                (incf last))
@@ -17,6 +17,7 @@
                    do (setf (screen-cell screen column row)
                             (funcall update (screen-cell screen column row)))))
     (when (<= top bottom)
+      (repair-text-blocks screen)
       (setf (screen-dirty-p screen) t))))
 
 (defun decsera (screen top left bottom right)
