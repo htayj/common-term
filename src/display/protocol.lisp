@@ -41,7 +41,11 @@
   (alpha 255) (resize-increments t)
   geometry-request (geometry-epoch 0) (presentation-generation 0) (metric-generation 0)
   (cleanup-pending-p nil) unavailable-reads
-  owner grid cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
+  owner grid
+  ;; For each row, the cells DRAW-FRAME was last given for it, while the grid still
+  ;; shows them: NIL once anything else has drawn in the row.
+  row-inputs
+  cursor-row cursor-col cursor-visible (cursor-shape :block) cursor-color
   ;; The colour and size of the strip outside the grid as last painted, or NIL.
   margins
   ;; The rectangle the scrollbar was last drawn in, or NIL.

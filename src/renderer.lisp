@@ -390,14 +390,16 @@ drawn, so that every one is seen."
                 ;; The hook sees the very grid that is drawn, under this lock hold.
                 (lispterm.trace:trace-event :draw-start :kind :frame :grid grid)
                 (unless held (ltd:paint-margins display (margin-color screen reverse-p)))
-                (ltd:draw-frame display grid
-                  :cursor-row (first cursor) :cursor-col (second cursor)
-                  :cursor-visible (and (third cursor) (or preedit (first look)) t)
-                  :cursor-shape (fourth cursor)
-                  :cursor-color (second look)
-                  :reverse-screen reverse-p
-                  :scrollbar (frame-scrollbar frame)
-                  :blink-phase phase))
+                ;; Nothing changes the cells of a grid once VIEW-GRID has made it.
+                (let ((ltd:*kept-cells-p* t))
+                  (ltd:draw-frame display grid
+                    :cursor-row (first cursor) :cursor-col (second cursor)
+                    :cursor-visible (and (third cursor) (or preedit (first look)) t)
+                    :cursor-shape (fourth cursor)
+                    :cursor-color (second look)
+                    :reverse-screen reverse-p
+                    :scrollbar (frame-scrollbar frame)
+                    :blink-phase phase)))
               (setf (session-last-frame session) frame))
             (progn
               (lispterm.trace:trace-event :draw-start :kind :cursor)

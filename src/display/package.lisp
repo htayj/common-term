@@ -1,6 +1,6 @@
 (defpackage #:lispterm.display
  (:use #:cl) (:nicknames #:ltd #:common-term.display)
- (:export #:open-display #:close-display #:reopen-display #:display-open-p #:poll-events #:wait-descriptors
+ (:export #:open-display #:close-display #:reopen-display #:display-open-p #:poll-events #:wait-descriptors #:*kept-cells-p*
  #:draw-cells #:draw-frame #:scrollbar-thumb #:scrollbar-width #:set-cursor #:present #:set-title #:display-metrics
  #:make-cell #:cell #:cell-char #:cell-width #:cell-fg #:cell-bg #:cell-bold #:cell-inverse #:cell-underline #:cell-underline-color #:cell-italic #:cell-faint #:cell-strike #:cell-overline #:cell-conceal #:cell-combining #:cell-glyph #:cell-image #:cell-block #:cell-rtl #:cell-fg-default-p #:cell-bg-default-p
  #:make-cell-image #:cell-image-p #:cell-image-pixels #:cell-image-width #:cell-image-height #:cell-image-x #:cell-image-y #:cell-image-below-text
