@@ -138,6 +138,8 @@
    #:screen-scroll-bottom
    #:screen-parser
    #:screen-dirty-p
+   #:screen-mark-rows-dirty
+   #:screen-look-stamp
    #:screen-lock
    #:screen-alt-cells
    #:screen-alt-cursor-x

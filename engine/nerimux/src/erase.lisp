@@ -55,7 +55,7 @@
                            do (setf (svref cells x) blank))))
              (repair-row screen y)))
   (repair-text-blocks screen)
-  (setf (screen-dirty-p screen) t))
+  (screen-mark-rows-dirty screen))
 
 (defun erase-display-region (screen x0 y0 x1 y1 &optional (spared 0))
   "ED restores single width on every completely erased line (VT100 UG ED); a

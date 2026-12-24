@@ -3,7 +3,7 @@
 (declaim (inline %mark-dirty))
 
 (defun %mark-dirty (screen)
-  (setf (screen-dirty-p screen) t))
+  (screen-mark-rows-dirty screen))
 
 (defun %advance-cursor (screen count)
   "Advance by COUNT columns, preserving VT100 deferred-wrap semantics."

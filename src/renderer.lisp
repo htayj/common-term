@@ -12,16 +12,69 @@
   (when (plusp offset)
     (lispterm.engine:text-line screen (+ (- (lispterm.engine:top-line screen) offset) row))))
 
+(defstruct row-cache
+  "The cells shown for the rows of SCREEN when it was last drawn, to be shown again for
+the rows that have the same cells. STAMP is the screen's LOOK-STAMP then."
+  screen stamp (columns 0) (rows (vector)) colors)
+
+(defstruct cached-row
+  "SHOWN are the cells drawn for a row that had the cells CELLS, in the vector SOURCE,
+and the line size LINE-SIZE."
+  source cells line-size shown)
+
+(defvar *row-cache* nil
+  "The ROW-CACHE that SCREEN-GRID may take rows from and keeps rows in, or NIL. The cells
+of a grid made with it are shared with later grids and are not to be changed.")
+
+(defun row-cache-for (cache screen columns)
+  "CACHE, emptied unless what it holds was drawn for SCREEN as it looks now."
+  (unless (and (eq screen (row-cache-screen cache))
+               (eql (lispterm.engine:look-stamp screen) (row-cache-stamp cache))
+               (= columns (row-cache-columns cache)))
+    (setf (row-cache-screen cache) screen
+          (row-cache-stamp cache) (lispterm.engine:look-stamp screen)
+          (row-cache-columns cache) columns
+          (row-cache-rows cache) (vector)))
+  cache)
+
+(defun cached-row-for (cache row source line-size)
+  "The row kept in CACHE for the cells that SOURCE, the vector of ROW, has now. A row
+that scrolling moved keeps its vector, so it is looked for by that."
+  (declare (type simple-vector source))
+  (let* ((rows (row-cache-rows cache))
+         (entry (or (let ((entry (and (< row (length rows)) (svref rows row))))
+                      (and entry (eq source (cached-row-source entry)) entry))
+                    (find source rows :key (lambda (entry) (and entry (cached-row-source entry)))
+                                      :test #'eq))))
+    (when (and entry (eq line-size (cached-row-line-size entry)))
+      (let ((cells (cached-row-cells entry)))
+        (declare (type simple-vector cells))
+        (and (= (length cells) (length source))
+             (loop for index of-type fixnum below (length cells)
+                   always (eq (svref cells index) (svref source index)))
+             entry)))))
+
 (defun screen-grid (screen &optional (offset 0) highlight-start highlight-end highlight-block-p)
   "The cells a view scrolled back by OFFSET shows, with the highlighted text inverted."
-  (let ((grid (make-array (list (lispterm.engine:rows screen)
-                               (lispterm.engine:columns screen))))
-        (top (if highlight-start (- (lispterm.engine:top-line screen) offset) 0))
-        (block-orders (and highlight-block-p (block-orders screen offset))))
+  (let* ((grid (make-array (list (lispterm.engine:rows screen)
+                                 (lispterm.engine:columns screen))))
+         (top (if highlight-start (- (lispterm.engine:top-line screen) offset) 0))
+         (block-orders (and highlight-block-p (block-orders screen offset)))
+         (cache (and *row-cache* (zerop offset) (null highlight-start)
+                     (row-cache-for *row-cache* screen (array-dimension grid 1))))
+         (kept (and cache (make-array (array-dimension grid 0) :initial-element nil))))
     (dotimes (row (array-dimension grid 0))
       (let* ((line (shown-line screen offset row))
              (line-size (if line (lispterm.engine:text-line-size line)
-                            (lispterm.engine:line-size screen row))))
+                            (lispterm.engine:line-size screen row)))
+             (source (and cache (lispterm.engine:row-cells screen row)))
+             (entry (and source (cached-row-for cache row source line-size))))
+       (if entry
+        (let ((shown (cached-row-shown entry)))
+          (declare (type simple-vector shown))
+          (dotimes (column (array-dimension grid 1))
+            (setf (aref grid row column) (svref shown column)))
+          (setf (svref kept row) entry))
         (multiple-value-bind (from to)
             (selected-columns screen (+ top row) highlight-start highlight-end
                               highlight-block-p)
@@ -61,7 +114,15 @@
                       :overline (and first-row-p (lispterm.engine:cell-overline-p cell))
                       :conceal (lispterm.engine:cell-concealed-p cell)
                       :blink (lispterm.engine:cell-blink-p cell)
-                      :line-size line-size)))))))
+                      :line-size line-size))))
+          (when source
+            (let ((shown (make-array (array-dimension grid 1))))
+              (dotimes (column (length shown))
+                (setf (svref shown column) (aref grid row column)))
+              (setf (svref kept row)
+                    (make-cached-row :source source :cells (copy-seq source)
+                                     :line-size line-size :shown shown))))))))
+    (when cache (setf (row-cache-rows cache) kept))
     grid))
 
 (defun cell-blinks-p (cell)
@@ -146,16 +207,35 @@ the window in the end."
                                (ltd:cell-bg-default-p cell) nil)))))))
     grid))
 
+(defun session-row-cache-for-frame (session orders)
+  "The cache of rows for a frame of SESSION, or NIL when the frame changes cells after
+they are made: for a search, a link under the pointer or text that reads right to
+left, whose ORDERS say so. A frame that is forced and new colours empty the cache."
+  (let ((view (session-view session)) (screen (session-screen session))
+        (cache (or (session-row-cache session)
+                   (setf (session-row-cache session) (make-row-cache)))))
+    (when (or (session-force-frame session)
+              (not (eq (session-colors session) (row-cache-colors cache))))
+      (setf (row-cache-rows cache) (vector)
+            (row-cache-colors cache) (session-colors session)))
+    (and (not (session-force-frame session))
+         (not (view-search view))
+         (notany #'identity orders)
+         (null (nth-value 1 (view-link view screen)))
+         cache)))
+
 (defun view-grid (session)
   (let* ((view (session-view session)) (screen (session-screen session))
+         (orders (lispterm.engine:line-orders screen (view-first-line view screen)
+                                              (lispterm.engine:rows screen)))
+         (*row-cache* (session-row-cache-for-frame session orders))
          (grid (color-highlight
                 session
                 (underline-link (multiple-value-call #'screen-grid screen (view-offset view screen)
                                   (view-highlight view screen))
                                 view screen))))
     (reorder-grid (if (view-search view) (draw-search view screen grid) grid)
-                  (lispterm.engine:line-orders screen (view-first-line view screen)
-                                               (lispterm.engine:rows screen))
+                  orders
                   (and (view-search view) (search-prompt-row view screen)))))
 
 (defun view-cursor-state (session)

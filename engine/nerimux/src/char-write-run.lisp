@@ -174,8 +174,8 @@
                                    (return))))
                         (unless (and (< index end) (%printable-ascii-p (aref bytes index)))
                           (return))))
-                    (setf (screen-cursor-x screen) x
-                          (screen-dirty-p screen) t)))))
+                    (setf (screen-cursor-x screen) x)
+                    (screen-mark-rows-dirty screen)))))
       ;; A carriage return or a line feed ends the cluster before anything reads
       ;; it, so a run that one of them follows need not record its last character.
       (if (and last-row (< index end) (member (aref bytes index) '(#x0A #x0D #x0B #x0C)))
