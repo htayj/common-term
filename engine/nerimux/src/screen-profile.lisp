@@ -43,6 +43,16 @@
   (setf (screen-checksum-extension screen)
         (profile-checksum-extension (screen-profile screen))))
 
+(defun reset-sixel-color-registers (screen)
+  (setf (screen-sixel-color-registers screen)
+        (profile-sixel-color-registers (screen-profile screen))))
+
+(defun reset-sixel-state (screen)
+  (let ((profile (screen-profile screen)))
+    (setf (screen-sixel-display-mode screen) (not (profile-sixel-scrolling profile))
+          (screen-sixel-scrolls-right screen) (profile-sixel-scrolls-right profile)))
+  (reset-sixel-color-registers screen))
+
 (defun screen-protected-p (screen)
   "True while DECSCA marks the characters being written as protected from
    selective erase: what DECRQSS and DECCIR report."
@@ -50,8 +60,9 @@
 
 (defun reset-profile-state (screen)
   "Return the state the profile seeds, the operating level, the C1 transmission,
-   the terminal-id DA1 reports, the width policy, the checksum recipe, mode 1007
-   and the keyboard settings, to its configured start.  A hard reset calls this."
+   the terminal-id DA1 reports, the width policy, the checksum recipe, the Sixel
+   modes, mode 1007 and the keyboard settings, to its configured start.  A hard
+   reset calls this."
   (let ((profile (screen-profile screen)))
     (setf (screen-operating-level screen) (profile-initial-level profile)
           (screen-c1-transmission screen) (profile-c1-transmission profile)
@@ -59,6 +70,7 @@
           (screen-alternate-scroll screen) (profile-alternate-scroll profile)))
   (reset-width-policy screen)
   (reset-checksum-extension screen)
+  (reset-sixel-state screen)
   (reset-keyboard-state screen))
 
 (defun screen-setting (screen setting)

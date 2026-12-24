@@ -77,9 +77,12 @@
           (cluster-end-pending-wrap cluster) (screen-pending-wrap screen))))
 
 (defun %write-cluster-cell (screen x cell)
-  "Place CELL at column X of the cursor row and leave the cursor after it."
+  "Place CELL at column X of the cursor row and leave the cursor after it.  A line
+   whose last character is replaced continues on the next only if it wraps again."
   (let ((y (screen-cursor-y screen)))
     (%place-cell screen x y cell)
+    (when (>= (+ x (cell-width cell) -1) (rightmost-column screen x))
+      (%clear-line-wrapped screen y))
     (setf (screen-cursor-x screen) x
           (screen-pending-wrap screen) nil)
     (%advance-cursor screen (cell-width cell))
@@ -105,6 +108,9 @@
   (cursor-down/scroll screen)
   (setf (screen-cursor-x screen) (screen-left-margin screen)))
 
+(defun %wrap-padding-cell ()
+  (make-cell :marks +mark-wrap-padding+))
+
 (defun %widen-cluster (screen cell x)
   "Replace the one-column cluster at X by CELL over two columns, moving it to the
    next line when it no longer fits.  Without autowrap it stays one column wide."
@@ -114,7 +120,7 @@
          (setf (cell-width cell) 2)
          (%write-cluster-cell screen x cell))
         ((and (screen-autowrap screen) (> x (leftmost-column screen x)))
-         (%place-cell screen x (screen-cursor-y screen) (blank-cell))
+         (%place-cell screen x (screen-cursor-y screen) (%wrap-padding-cell))
          (%wrap-line screen)
          (when (screen-insert-mode screen)
            (insert-chars screen 2))
@@ -188,7 +194,7 @@
     (when (>= (screen-cursor-x screen) last)
       (cond ((screen-autowrap screen)
              (%place-cell screen (screen-cursor-x screen) (screen-cursor-y screen)
-                          (blank-cell))
+                          (%wrap-padding-cell))
              (%wrap-line screen))
             (t (setf (screen-cursor-x screen) (max 0 (1- last))))))))
 

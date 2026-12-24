@@ -48,9 +48,13 @@ copy, and OVERRIDES is a plist of setting keywords and values."
   "The bytes to send the application for REPLY, one entry of the response queue.
 Mouse reports are queued as octets, every other reply as text."
   (if (stringp reply) (text-reply-octets reply) reply))
-(defun resize (screen rows columns)
+(defun resize (screen rows columns &key (window-p t))
+  "Give SCREEN a new size, wrapping its lines again if the profile says so and the
+window changed, rather than the application asking for the size. Return NIL, or
+a function from a line number and a column to where their text is now."
   (check-type rows (integer 1)) (check-type columns (integer 1))
-  (nerimux/terminal:screen-resize screen columns rows))
+  (cond (window-p (nerimux/terminal:resize-screen-window screen columns rows))
+        (t (nerimux/terminal:screen-resize screen columns rows) nil)))
 (defun rows (screen) (nerimux/terminal:screen-height screen))
 (defun columns (screen) (nerimux/terminal:screen-width screen))
 (defun cursor-row (screen) (nerimux/terminal:screen-cursor-y screen))
@@ -109,6 +113,26 @@ and whether the picture lies below the text."
 (defun cell-bold-p (cell) (logtest nerimux/terminal/types:+attr-bold+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-inverse-p (cell) (logtest nerimux/terminal/types:+attr-reverse+ (nerimux/terminal:cell-attrs cell)))
 (defun cell-underline-p (cell) (logtest nerimux/terminal/types:+attr-underline+ (nerimux/terminal:cell-attrs cell)))
+(defun cell-italic-p (cell) (logtest nerimux/terminal/types:+attr-italic+ (nerimux/terminal:cell-attrs cell)))
+(defun cell-faint-p (cell) (logtest nerimux/terminal/types:+attr-dim+ (nerimux/terminal:cell-attrs cell)))
+(defun cell-concealed-p (cell) (logtest nerimux/terminal/types:+attr-conceal+ (nerimux/terminal:cell-attrs cell)))
+(defun cell-strikethrough-p (cell)
+  (logtest nerimux/terminal/types:+attr-strikethrough+ (nerimux/terminal:cell-attrs cell)))
+(defun cell-overline-p (cell)
+  (logtest nerimux/terminal/types:+attr2-overline+ (nerimux/terminal:cell-attrs2 cell)))
+(defun cell-underline-style (cell)
+  "How CELL is underlined: NIL, :SINGLE, :DOUBLE, :CURLY, :DOTTED or :DASHED."
+  (let ((attrs2 (nerimux/terminal:cell-attrs2 cell)))
+    (cond ((logtest nerimux/terminal/types:+attr2-curly-underline+ attrs2) :curly)
+          ((logtest nerimux/terminal/types:+attr2-dotted-underline+ attrs2) :dotted)
+          ((logtest nerimux/terminal/types:+attr2-dashed-underline+ attrs2) :dashed)
+          ((logtest nerimux/terminal/types:+attr2-double-underline+ attrs2) :double)
+          ((cell-underline-p cell) :single))))
+(defun cell-underline-color (cell &optional screen)
+  "The colour SGR 58 gave the underline of CELL, or NIL for that of its text."
+  (let ((value (nerimux/terminal:cell-ul-color cell)))
+    (unless (zerop value)
+      (resolve-color value screen nil))))
 (defun dirty-p (screen) (nerimux/terminal/types:screen-dirty-p screen))
 (defun clear-damage (screen) (nerimux/terminal:screen-clear-dirty screen))
 

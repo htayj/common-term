@@ -507,6 +507,33 @@ that is in view, and return its text, or NIL for none."
            (:top (cons (lispterm.engine:first-line screen) 0))
            (:bottom (cons (last-line screen) 0))))))))
 
+;;; Resizing
+
+(defun move-view (view screen move)
+  "Keep VIEW and the selection on their text after lines were wrapped again. MOVE is
+what LISPTERM.ENGINE:RESIZE returned. A rectangle covers other text now, so it goes."
+  (flet ((moved (point)
+           (multiple-value-bind (number column) (funcall move (car point) (cdr point))
+             (let ((line (lispterm.engine:text-line screen number)))
+               (when line
+                 (cons number (min column (lispterm.engine:text-line-columns screen line))))))))
+    (when (view-top view)
+      (setf (view-top view) (values (funcall move (view-top view) 0))))
+    (when (zerop (view-offset view screen)) (setf (view-top view) nil))
+    (when (view-keyboard-cursor view)
+      (setf (view-keyboard-cursor view) (or (moved (view-keyboard-cursor view))
+                                            (cons (last-line screen) 0))))
+    (let ((selection (view-selection view)))
+      (when selection
+        (let ((anchor (moved (selection-anchor selection)))
+              (head (moved (selection-head selection))))
+          (cond ((or (selection-block-p selection) (null anchor) (null head))
+                 (setf (view-selection view) nil))
+                (t (setf (selection-anchor selection) anchor
+                         (selection-head selection) head
+                         (selection-columns selection) (lispterm.engine:columns screen))
+                   (update-selection selection screen))))))))
+
 ;;; Output
 
 (defun call-with-view-kept (view screen feed)

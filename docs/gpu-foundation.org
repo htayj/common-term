@@ -31,16 +31,24 @@ quiesces the window owner and destroys graphical resources before checkpoint
 fork; reopening constructs fresh resources from logical session state.
 
 * Composition
-The display layer supplies raw glyph masks and resolved foreground/background
-colors. The bounded R8 atlas stores binary masks, keyed by copied
-grapheme/bold/span values. =atlas-begin-frame= protects the new frame's glyphs
+The display layer supplies glyph coverage and resolved foreground/background
+colors. It has already chosen the face and struck the glyph twice or slanted it
+where there is no bold or italic face, and gives a wide glyph as two cells, each
+with its own record, so that the renderer composes and never shapes. The bounded
+R8 atlas stores one cell of coverage, keyed by copied grapheme/style/cell values:
+the style is NIL, T for bold, =:italic= or =:bold-italic=, and the cell is 1, or
+2 for the second cell of a wide glyph. =atlas-begin-frame= protects the new frame's glyphs
 before eviction. Slot epochs invalidate stale instance mappings; successful
 uploads acknowledge pending atlas changes.
 
 Each packed instance is 32 bytes: eight little-endian unsigned 32-bit words
 for column, row, atlas slot, flags, foreground, background, span and line code.
-Flags represent bold, underline, hidden text and the underline and bar cursors; line codes cover single,
-double-width and the two double-height halves. Lisp shader ASTs from
+Flags represent bold, underline, hidden text, the underline and bar cursors
+(bits 0 to 4), strike (32) and overline (64), three bits from bit 7 for the kind
+of underline (single, double, curly, dotted, dashed) and bit 10 for an underline
+colour, which is then the 24 bits above the span. Line codes cover single,
+double-width and the two double-height halves. Faint text is a foreground the
+display layer has mixed already; concealed text is hidden text. Lisp shader ASTs from
 =shader-form= are emitted by =emit-shader= as transient GLSL ES 3 strings.
 Instanced triangles sample masks and compose into an RGBA8 framebuffer.
 Overlapping wide cells retain uncovered fragments through scissored draws.
@@ -51,7 +59,9 @@ Dirty atlas and instance ranges determine uploads.
   renderer using positive logical pixel sizes. The caller owns the context.
 - =renderer-resize renderer width height cell-width cell-height= changes sizes.
 - =renderer-write-cell renderer column row= accepts =:glyph-key :mask
-  :foreground :background :bold :underline :hidden :span :line-size :cursor=.
+  :foreground :background :bold :underline :hidden :span :line-size :cursor
+  :strike :overline :underline-color=. Underline is NIL, T or =:single=,
+  =:double=, =:curly=, =:dotted=, =:dashed=.
   Cursor is NIL, =:underline= or =:bar=; a block cursor is swapped colors.
   Colors are resolved =#xRRGGBB=; span is 1 or 2. Line sizes are =:single=,
   =:double-width=, =:double-height-top= and =:double-height-bottom=.

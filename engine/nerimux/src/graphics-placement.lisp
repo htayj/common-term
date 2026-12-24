@@ -95,8 +95,10 @@
           (loop for row across rows
                 do (loop for column across columns
                          for start of-type fixnum = (+ row column)
-                         do (replace pixels source :start1 target
-                                                   :start2 start :end2 (+ start 4))
+                         do (macrolet ((copy (channel)
+                                         `(setf (aref pixels (+ target ,channel))
+                                                (aref source (+ start ,channel)))))
+                              (copy 0) (copy 1) (copy 2) (copy 3))
                             (incf target 4)))
           pixels))))
 
@@ -115,30 +117,34 @@
                       :y (- (* row cell-height) (layout-offset-y layout)))
                      (screen-cell screen x line) cell)))))
 
-(defun %show-placement (screen placement layout move-cursor-p)
-  "Show PLACEMENT from the cursor position on.  With MOVE-CURSOR-P the cursor ends
-   right of and below it, the screen scrolling as for line feeds; otherwise the
-   rows beyond the last line are not shown."
+(defun %show-placement (screen placement layout ending)
+  "Show PLACEMENT from the cursor position on.  With an ENDING of :STAY the cursor
+   does not move and the rows beyond the last line are not shown.  Otherwise the
+   screen scrolls as for line feeds and the cursor ends in the first column of the
+   picture, on its last line for :LAST-LINE and below that for :NEXT-LINE."
   (let ((column (screen-cursor-x screen))
         (line (screen-cursor-y screen))
-        (last-line (1- (screen-height screen))))
-    (dotimes (row (layout-rows layout))
+        (last-line (1- (screen-height screen)))
+        (rows (layout-rows layout)))
+    (dotimes (row rows)
       (%show-placement-row screen placement layout column row)
-      (let ((stuck-p (if (= (screen-cursor-y screen) (screen-scroll-bottom screen))
-                         (not (column-in-margins-p screen))
-                         (= (screen-cursor-y screen) last-line))))
-        (cond (move-cursor-p
-               (when stuck-p (return))
-               (cursor-lf screen))
-              ((< (screen-cursor-y screen) last-line)
-               (incf (screen-cursor-y screen)))
-              (t (return)))))
-    (if move-cursor-p
-        (set-cursor screen
-                    (min (rightmost-column screen) (+ column (layout-columns layout)))
-                    (screen-cursor-y screen))
-        (setf (screen-cursor-y screen) line))
+      (cond ((eq ending :stay)
+             (when (= (screen-cursor-y screen) last-line) (return))
+             (incf (screen-cursor-y screen)))
+            ((or (and (eq ending :last-line) (= row (1- rows)))
+                 (if (= (screen-cursor-y screen) (screen-scroll-bottom screen))
+                     (not (column-in-margins-p screen))
+                     (= (screen-cursor-y screen) last-line)))
+             (return))
+            (t (cursor-lf screen))))
+    (when (eq ending :stay)
+      (setf (screen-cursor-y screen) line))
     (setf (screen-dirty-p screen) t)))
+
+(defun move-cursor-right-of-picture (screen column layout)
+  "Put the cursor right of a picture that starts in COLUMN, or in the last column."
+  (set-cursor screen (min (rightmost-column screen) (+ column (layout-columns layout)))
+              (screen-cursor-y screen)))
 
 (defun check-placement-keys (keys)
   "Refuse the ways of placing an image that are not supported."
@@ -147,25 +153,33 @@
   (when (or (plusp (graphics-key keys #\P)) (plusp (graphics-key keys #\Q)))
     (graphics-fail "EINVAL" "relative placements are not supported")))
 
+(defun add-graphics-placement (screen image layout ending &key (id 0) (z 0))
+  "Show IMAGE at the cursor as LAYOUT says; ENDING is where that leaves the cursor."
+  (make-graphics-room screen (* 4 (layout-width layout) (layout-height layout)) image)
+  (let ((store (screen-graphics screen))
+        (placement (make-graphics-placement
+                    :image image :id id :z z :below-text-p (minusp z)
+                    :width (layout-width layout) :height (layout-height layout)
+                    :pixels (%drawn-pixels image layout))))
+    (%show-placement screen placement layout ending)
+    (push placement (graphics-store-placements store))
+    (when (> (length (graphics-store-placements store)) (graphics-store-prune-at store))
+      (prune-graphics screen))))
+
 (defun place-graphics-image (screen keys image)
   "Show IMAGE at the cursor as KEYS say.  A placement with the same nonzero id of
    the same image is replaced."
   (check-placement-keys keys)
-  (let* ((store (screen-graphics screen))
-         (id (if (zerop (graphics-image-id image)) 0 (graphics-key keys #\p)))
-         (z (graphics-key keys #\z))
+  (let* ((id (if (zerop (graphics-image-id image)) 0 (graphics-key keys #\p)))
          (layout (lay-out-graphics screen keys image))
+         (column (screen-cursor-x screen))
+         (stay-p (= 1 (graphics-key keys #\C)))
          (replaced (and (plusp id)
                         (find id (image-placements screen image)
                               :key #'graphics-placement-id))))
     (when replaced
       (remove-graphics-placement screen replaced))
-    (make-graphics-room screen (* 4 (layout-width layout) (layout-height layout)) image)
-    (let ((placement (make-graphics-placement
-                      :image image :id id :z z :below-text-p (minusp z)
-                      :width (layout-width layout) :height (layout-height layout)
-                      :pixels (%drawn-pixels image layout))))
-      (%show-placement screen placement layout (/= 1 (graphics-key keys #\C)))
-      (push placement (graphics-store-placements store))
-      (when (> (length (graphics-store-placements store)) (graphics-store-prune-at store))
-        (prune-graphics screen)))))
+    (add-graphics-placement screen image layout (if stay-p :stay :next-line)
+                            :id id :z (graphics-key keys #\z))
+    (unless stay-p
+      (move-cursor-right-of-picture screen column layout))))

@@ -172,7 +172,7 @@
 
   (it "reports what is wrong with a chunked image once, at its end"
     (with-screen (s 80 24)
-      (check-replies s '("Ga=t,f=100,i=5,m=1;AAAA" "Gm=1;AAAA" "Gm=0;AAAA") '("Gi=5;EINVAL:*"))
+      (check-replies s '("Ga=t,f=100,i=5,m=1;AAAA" "Gm=1;AAAA" "Gm=0;AAAA") '("Gi=5;EBADPNG:*"))
       (check-replies s '("Ga=t,f=24,s=2,v=2,i=5,m=1;/wAA" "Gm=0;/wAA") '("Gi=5;EINVAL:*"))
       (check-replies s '("Ga=t,f=24,s=2,v=1,i=5,m=1;/w!A" "Gm=0;/wAA") '("Gi=5;EINVAL:*"))
       (expect (null (stored-ids s)))))
@@ -191,10 +191,12 @@
       (dolist (body '("Ga=q,i=1,f=24,s=2,v=1;/wAA" "Ga=q,i=1,f=24,s=1,v=1;/wAA/wAA"
                       "Ga=q,i=1,f=24,s=1,v=1" "Ga=q,i=1,f=24;/wAA" "Ga=q,i=1,f=24,s=1,v=1;/wA*"
                       "Ga=q,i=1,f=24,s=1,v=1;/wAAA" "Ga=q,i=1,f=24,s=10001,v=1;/wAA"
-                      "Ga=q,i=1,f=8,s=1,v=1;AA==" "Ga=q,i=1,f=100;iVBO"
-                      "Ga=q,i=1,f=24,s=1,v=1,o=z;/wAA" "Ga=q,i=1,f=24,s=1,v=1,t=s;/wAA"
+                      "Ga=q,i=1,f=8,s=1,v=1;AA=="
+                      "Ga=q,i=1,f=24,s=1,v=1,o=z;/wAA" "Ga=q,i=1,f=24,s=1,v=1,o=y;/wAA"
+                      "Ga=q,i=1,f=24,s=1,v=1,t=s;/wAA"
                       "Ga=q,i=1,f=24,s=1,v=1,t=z;/wAA"))
-        (check-replies s (list body) '("Gi=1;EINVAL:*")))))
+        (check-replies s (list body) '("Gi=1;EINVAL:*")))
+      (check-replies s '("Ga=q,i=1,f=100;iVBO") '("Gi=1;EBADPNG:*"))))
 
   (it "answers an error to what is not supported"
     (with-screen (s 80 24)

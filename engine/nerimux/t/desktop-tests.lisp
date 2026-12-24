@@ -139,6 +139,36 @@
               (expect (equal output
                              (multiple-value-list (nerimux/terminal:screen-last-output s))))))))))
 
+  (it "wrapping lines again for a new width keeps each prompt and the last output"
+    (for-each-seed (seed 200)
+      (with-screen (s 40 (+ 3 (random 8)))
+        (let ((commands (1+ (random 6))) (text ""))
+          (loop for command below commands
+                do (feed s (osc "133;A"))
+                   (feed s (format nil "prompt~D> " command))
+                   (feed s (osc "133;B"))
+                   (feed s "a command")
+                   (feed s (newline-text))
+                   (feed s (osc "133;C"))
+                   (setf text (format nil "output ~D that is long enough to wrap" command))
+                   (feed s text)
+                   (feed s (osc "133;D"))
+                   (feed s (newline-text)))
+          (loop repeat 3 do (lispterm.engine:resize s (+ 3 (random 8)) (+ 8 (random 40)) :window-p t))
+          (flet ((text-from (point count)
+                   (let ((out '()))
+                     (loop for number from (car point) while (< (length out) count)
+                           for line = (nerimux/terminal:screen-text-line s number)
+                           do (loop for column from (if (= number (car point)) (cdr point) 0)
+                                      to (nerimux/terminal:text-line-last-column line)
+                                    do (push (cell-char (nerimux/terminal:text-line-cell line column)) out)))
+                     (subseq (coerce (reverse out) 'string) 0 count))))
+            (expect (equal (loop for command below commands collect (format nil "prompt~D" command))
+                           (loop for number in (nerimux/terminal:screen-prompt-lines s)
+                                 collect (text-from (cons number 0) 7))))
+            (let ((start (nerimux/terminal:screen-last-output s)))
+              (expect (equal text (text-from start (length text))))))))))
+
   (it "random output leaves zones that lie on their marks"
     (for-each-seed (seed 400)
       (with-screen (s (+ 1 (random 20)) (+ 1 (random 6)))

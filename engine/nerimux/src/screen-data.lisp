@@ -33,6 +33,9 @@
   (alt-cells nil)
   (alt-cursor-x 0 :type fixnum)
   (alt-cursor-y 0 :type fixnum)
+  ;; LINE-SIZES and WRAPPED-ROWS of the primary screen while the other is in view.
+  (alt-line-sizes (make-hash-table) :type hash-table)
+  (alt-wrapped-rows nil :type (or null hash-table))
   (saved-cursor nil :type list)
   (copy-mode-p  nil  :type boolean)
   (copy-hide-position nil :type boolean)
@@ -40,6 +43,9 @@
   (scrollback   nil  :type list)
   (scrollback-wrapped nil :type list)
   (scrollback-sizes nil :type list)
+  ;; Lines of the primary screen that a resize left no room for below the cursor,
+  ;; kept until the application writes.
+  (rows-below nil :type list)
   (prompt-marks nil :type list)
   (history-trimmed 0 :type integer)
   (line-sizes (make-hash-table) :type hash-table)
@@ -129,6 +135,9 @@
   (soft-charsets (make-hash-table :test 'equal) :type hash-table)
   (supplemental-set :dec-supplemental :type (member :dec-supplemental :latin-1))
   (graphics (make-graphics-store) :type graphics-store)
+  (sixel-display-mode nil :type boolean)
+  (sixel-scrolls-right nil :type boolean)
+  (sixel-color-registers 1024 :type (integer 2 1024))
   (single-shift nil :type (member nil :g2 :g3))
   (tab-stops :default)
   (cur-ul-color 0 :type (unsigned-byte 25))

@@ -59,6 +59,11 @@
    #:assign-supplemental-set
    #:enqueue-supplemental-set-reply
    #:execute-graphics-command
+   #:begin-sixel-picture
+   #:feed-sixel
+   #:finish-sixel-picture
+   #:graphics-attribute
+   #:show-inline-file
    #:reset-graphics
    #:delete-chars
    #:insert-chars
@@ -141,6 +146,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:set-cursor-shape
    #:set-bell-pending
    #:%control-char-p
@@ -179,6 +185,10 @@
                 #:+attr-strikethrough+
                 #:+attr2-double-underline+
                 #:+attr2-overline+
+                #:+attr2-curly-underline+
+                #:+attr2-dotted-underline+
+                #:+attr2-dashed-underline+
+                #:+attr2-underline-styles+
                 #:+true-color-flag+
                 #:+default-color+
                 #:screen
@@ -330,6 +340,7 @@
    #:text-line-wrapped-p
    #:text-line-cell
    #:text-line-last-column
+   #:resize-screen-window
    #:screen-copy-mode-p
    #:screen-copy-hide-position
    #:screen-copy-offset

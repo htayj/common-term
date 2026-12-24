@@ -55,10 +55,11 @@ when the owner is supervising a display retained by failed startup."
 
 (defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
                   (window-class "common-term") (rows 24) (columns 80) profile
-                  font font-size)
+                  font font-size bold-font italic-font bold-italic-font)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
 PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
-the path of a font file and FONT-SIZE its height in pixels; NIL is the default."
+the path of a font file and FONT-SIZE its height in pixels; NIL is the default.
+BOLD-FONT, ITALIC-FONT and BOLD-ITALIC-FONT are the files of those faces."
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
@@ -79,7 +80,13 @@ the path of a font file and FONT-SIZE its height in pixels; NIL is the default."
                                                :display-name ,display-name :title ,title
                                                :window-class ,window-class
                                                ,@(when font (list :font-path font))
-                                               ,@(when font-size (list :font-size font-size)))))
+                                               ,@(when font-size (list :font-size font-size))
+                                               ,@(when (or bold-font italic-font bold-italic-font)
+                                                   `(:font-faces
+                                                     (,@(when bold-font (list :bold bold-font))
+                                                      ,@(when italic-font (list :italic italic-font))
+                                                      ,@(when bold-italic-font
+                                                          (list :bold-italic bold-italic-font))))))))
          (startup (make-host-command
                    :operation :startup
                    :argument (when created-p

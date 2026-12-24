@@ -60,6 +60,7 @@
         do (when (and (not (logtest spared +mark-protected+))
                       (zerop first) (>= last (1- (row-columns screen row))))
              (remhash row (screen-line-sizes screen))
+             (when (= row y0) (%end-line-above screen row))
              (setf last (1- (screen-width screen))))
            (erase-region screen first row last row spared)))
 
