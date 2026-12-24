@@ -37,6 +37,18 @@
     (58
      #'(setf screen-cur-ul-color))))
 
+(defun %apply-underline-style (screen style)
+  "Apply SGR 4:STYLE: no underline, or exactly one of the five kinds."
+  (when (<= 0 style 5)
+    (attr-off screen +attr-underline+)
+    (attr2-off screen +attr2-underline-styles+)
+    (case style
+      (1 (attr-on screen +attr-underline+))
+      (2 (attr2-on screen +attr2-double-underline+))
+      (3 (attr2-on screen +attr2-curly-underline+))
+      (4 (attr2-on screen +attr2-dotted-underline+))
+      (5 (attr2-on screen +attr2-dashed-underline+)))))
+
 (defun %apply-sgr-group (screen group)
   "Apply one colon-delimited SGR parameter GROUP to SCREEN."
   (let ((lead (first group))
@@ -50,6 +62,7 @@
                   screen)))
       ((and setter (eql kind 5) (>= (length group) 3))
        (funcall setter (clamp (or (car (last group)) 0) 0 255) screen))
+      ((and (eql lead 4) kind) (%apply-underline-style screen kind))
       (t (%dispatch-sgr-code screen lead)))))
 
 (defun %apply-sgr-color-arm (screen tail)

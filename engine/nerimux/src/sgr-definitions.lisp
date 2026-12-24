@@ -39,7 +39,12 @@
                   ((= p 1) (attr-on screen +attr-bold+))
                   ((= p 2) (attr-on screen +attr-dim+))
                   ((= p 3) (attr-on screen +attr-italic+))
-                  ((= p 4) (attr-on screen +attr-underline+))
+                  ((= p 4)
+                   (progn
+                     (attr-on screen +attr-underline+)
+                     (attr2-off screen (logior +attr2-curly-underline+
+                                               +attr2-dotted-underline+
+                                               +attr2-dashed-underline+))))
                   ((= p 5) (attr-on screen +attr-blink+))
                   ((= p 6) (attr-on screen +attr-blink+))
                   ((= p 7) (attr-on screen +attr-reverse+))
@@ -56,7 +61,7 @@
                   ((= p 24)
                    (progn
                      (attr-off screen +attr-underline+)
-                     (attr2-off screen +attr2-double-underline+)))
+                     (attr2-off screen +attr2-underline-styles+)))
                   ((= p 25) (attr-off screen +attr-blink+))
                   ((= p 27) (attr-off screen +attr-reverse+))
                   ((= p 28) (attr-off screen +attr-conceal+))

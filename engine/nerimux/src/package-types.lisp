@@ -25,6 +25,10 @@
    #:+attr-strikethrough+
    #:+attr2-double-underline+
    #:+attr2-overline+
+   #:+attr2-curly-underline+
+   #:+attr2-dotted-underline+
+   #:+attr2-dashed-underline+
+   #:+attr2-underline-styles+
    #:+mark-occupied+
    #:+mark-protected+
    #:+mark-guarded+
