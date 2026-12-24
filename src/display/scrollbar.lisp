@@ -30,8 +30,8 @@ lines with ABOVE lines over them. It is never too small to take hold of."
       (when old
         (destructuring-bind (x top width height) old
           (declare (ignore x width))
+          (decf top (display-origin-y d))
           (loop with cell-height = (font-height (display-font d))
-                initially (decf top (display-origin-y d))
                 for row from (floor top cell-height)
                   below (min (display-rows d) (ceiling (+ top height) cell-height))
                 do (setf (aref (display-grid d) row 0) nil))))

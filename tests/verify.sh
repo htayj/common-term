@@ -47,6 +47,7 @@ case $gate in
   scripts/sbcl --script tests/run-key-event-tests.lisp
   scripts/sbcl --script tests/run-mouse-input-tests.lisp
   scripts/sbcl --script tests/run-platform-tests.lisp
+  scripts/sbcl --script tests/run-chrome-tests.lisp
   scripts/sbcl --script tests/run-view-tests.lisp
   scripts/sbcl --script tests/run-search-tests.lisp
   scripts/sbcl --script tests/run-bidi-conformance-tests.lisp
@@ -84,6 +85,8 @@ case $gate in
   grep -q ':OWN-FDS :OK T' "$log" ;;
  x11) exec tests/x11-gate.sh "$@" ;;
  x11-mouse) exec scripts/sbcl --script tests/x11-mouse-gate.lisp ;;
+ chrome) exec scripts/sbcl --script tests/run-chrome-tests.lisp ;;
+ chrome-window) exec scripts/sbcl --script tests/run-chrome-gate.lisp "$@" ;;
  x11-drop) exec scripts/sbcl --script tests/run-x11-drop-gate.lisp ;;
  x11-selection) exec scripts/sbcl --script tests/x11-selection-gate.lisp ;;
  x11-keyboard) exec tests/x11-keyboard-gate.sh ;;
