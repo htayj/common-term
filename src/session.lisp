@@ -307,7 +307,7 @@ read first, then PTY reads for as long as each is large. Return the bytes first
 fed, or :EOF or NIL when there were none."
   (session-flush-input session)
   (unless (session-queue-responses session) (return-from session-read-output nil))
-  (let ((pty (session-pty session)) (result nil)
+  (let ((pty (session-pty session)) (result nil) (fed 0)
         (deadline (+ (funcall *read-clock*) (* *read-slice* internal-time-units-per-second))))
     (loop
       (let* ((saved (session-output-bytes session))
@@ -334,6 +334,7 @@ fed, or :EOF or NIL when there were none."
                      (setf (session-geometry-paused-p session) paused-p
                            (session-output-bytes session) (and (< next (length bytes)) bytes)
                            (session-output-offset session) (if (session-output-bytes session) next 0))
+                     (incf fed (- next start))
                      (lispterm.trace:trace-event :feed-done :bytes (- next start)
                        :screen (session-screen session))))
                  (session-observe-geometry session)
@@ -345,16 +346,16 @@ fed, or :EOF or NIL when there were none."
         (unless (vectorp result) (setf result bytes))
         (let* ((size (session-read-size session))
                (full-p (and (vectorp bytes) (>= (length bytes) size)))
-               (left (and (session-output-bytes session)
-                          (- (length bytes) (session-output-offset session))))
+               (left-p (and (session-output-bytes session) t))
                (time-p (< (funcall *read-clock*) deadline)))
           ;; Ask for no more than a slice feeds, so that what is read but not yet shown
           ;; stays a matter of milliseconds whatever the speed of the engine.
-          (cond ((and left (not (session-geometry-paused-p session)))
-                 (setf (session-read-size session) (max *least-read* (- size left))))
+          (cond ((and left-p (not (session-geometry-paused-p session)))
+                 (setf (session-read-size session)
+                       (max *least-read* (min fed lispterm.pty:*read-size*))))
                 ((and full-p time-p)
                  (setf (session-read-size session) (min lispterm.pty:*read-size* (* 2 size)))))
-          (unless (and (session-queue-responses session) full-p time-p (not left)
+          (unless (and (session-queue-responses session) full-p time-p (not left-p)
                        (not (session-geometry-paused-p session)))
             (return result)))))))
 
