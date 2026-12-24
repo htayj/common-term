@@ -248,7 +248,12 @@ tiles of the atlas side by side."
 
 (defun same-cell-p (a b)
   "Compare EVERY visible CELL field, using case-sensitive character equality."
+  (and (same-content-p a b) (same-shape-p (cell-shape a) (cell-shape b))))
+
+(defun same-content-p (a b)
+  "Whether the cells A and B were given alike, however shaping has them drawn."
   (and a b
+       (eq (not (cell-rtl a)) (not (cell-rtl b)))
        (eql (cell-char a) (cell-char b)) (eql (cell-width a) (cell-width b))
        (eql (cell-fg a) (cell-fg b)) (eql (cell-bg a) (cell-bg b))
        (eql (cell-bold a) (cell-bold b)) (eql (cell-inverse a) (cell-inverse b))
@@ -265,13 +270,15 @@ tiles of the atlas side by side."
 
 (defun draw-cells (d row column cells)
   (assert-owner d)
-  (loop with cells = (coerce cells 'vector) with cell-width = (font-width (display-font d))
+  (multiple-value-setq (column cells) (cells-with-shapes d row column (coerce cells 'vector)))
+  (loop with cell-width = (font-width (display-font d))
         for index below (length cells) for col from column
-        for cell = (wide-cell-with-second-image
-                    (aref cells index)
-                    (when (< (1+ index) (length cells)) (aref cells (1+ index)))
-                    cell-width)
-        when (and (<= 0 row) (< row (display-rows d)) (<= 0 col)
+        for cell = (and (aref cells index)
+                        (wide-cell-with-second-image
+                         (aref cells index)
+                         (when (< (1+ index) (length cells)) (aref cells (1+ index)))
+                         cell-width))
+        when (and cell (<= 0 row) (< row (display-rows d)) (<= 0 col)
                   (< col (max 1 (floor (display-columns d) (cell-x-scale cell)))))
         do (unless (same-cell-p cell (aref (display-grid d) row col))
              ;; Publish cache success only after the selected renderer accepts the cell.
@@ -300,6 +307,7 @@ that of the text. On either half of a wide cell it covers both."
     (setf (display-cursor-row d) row (display-cursor-col d) col
           (display-cursor-visible d) visible (display-cursor-shape d) shape
           (display-cursor-color d) color)
+    (reshape-cursor-rows d old-row old-col)
     (when (and visible row col (<= 0 row) (< row (display-rows d))
                (<= 0 col) (< col (display-columns d)))
       (let ((cell (aref (display-grid d) row col)))

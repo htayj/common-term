@@ -171,10 +171,12 @@
     (assert-owner display))
   (setf (display-framebuffer-storage display) pixels))
 
-(defun load-display-font (display path size faces fallbacks system-fallback emoji-font shown-size)
+(defun load-display-font (display path size faces fallbacks system-fallback emoji-font shown-size
+                          &key font-features (ligatures :cursor))
   (let ((font (apply #'load-font path size
                      :fallbacks fallbacks :system-fallback system-fallback
                      :emoji-font emoji-font
+                     :features font-features :ligatures (or ligatures :cursor)
                      :on-open (lambda (font) (record-loaded-font font (display-title display)))
                      faces)))
     (if (or (null shown-size) (eql shown-size (font-size font)))
@@ -202,11 +204,12 @@ Return the event of the new grid. On an error the old font stays."
                (close-font font))))))
 
 (defun change-font (display &key font-path font-size font-faces fallback-fonts system-fallback
-                              emoji-font)
+                              emoji-font font-features ligatures)
   "Draw with another font, named as OPEN-DISPLAY takes it, as REPLACE-FONT does."
   (assert-owner display)
   (let ((font (load-display-font display font-path font-size font-faces fallback-fonts
-                                 system-fallback emoji-font nil)))
+                                 system-fallback emoji-font nil
+                                 :font-features font-features :ligatures ligatures)))
     (record-loaded-font font (display-title display))
     (replace-font display font)))
 
@@ -227,11 +230,15 @@ the window would hold too many cells of it."
                           (window-class "common-term")
                           (columns 80) (rows 24) font-path font-size font-faces
                           fallback-fonts system-fallback emoji-font shown-font-size
+                          font-features (ligatures :cursor)
                           (renderer :auto))
   "FONT-FACES is a plist of the fonts for :BOLD, :ITALIC and :BOLD-ITALIC text.
 FALLBACK-FONTS lists the fonts for what the font lacks, and with SYSTEM-FALLBACK
 those of the system come last. EMOJI-FONT is the font of coloured emoji. A font is a file or a family. With SHOWN-FONT-SIZE
-the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to."
+the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns to.
+FONT-FEATURES are strings that turn OpenType features on or off, as \"ss01\" or \"-liga\",
+and LIGATURES is :NEVER, :ALWAYS, or :CURSOR to join characters in the ligatures of the
+font except under the cursor."
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))
   (check-type columns (integer 1 10000))
@@ -250,12 +257,14 @@ the window opens in that size, and FONT-SIZE is the one CHANGE-FONT-SIZE returns
                                  :font-path font-path :font-size font-size
                                  :font-faces font-faces :fallback-fonts fallback-fonts
                                  :system-fallback system-fallback :emoji-font emoji-font
+                                 :font-features font-features :ligatures ligatures
                                  :shown-font-size shown-font-size :renderer renderer))))
     (handler-case
         (progn
           (setf (display-font display)
                 (load-display-font display font-path font-size font-faces fallback-fonts
-                                   system-fallback emoji-font shown-font-size))
+                                   system-fallback emoji-font shown-font-size
+                                   :font-features font-features :ligatures ligatures))
           (record-loaded-font (display-font display) title)
           (resize-display display
                           (* columns (font-width (display-font display)))

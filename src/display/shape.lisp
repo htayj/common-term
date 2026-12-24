@@ -34,8 +34,28 @@
 (cffi:defcfun ("hb_shape" %hb-shape) :void
   (font :pointer) (buffer :pointer) (features :pointer) (count :unsigned-int))
 
+(cffi:defcfun ("hb_buffer_set_script" %hb-buffer-set-script) :void
+  (buffer :pointer) (script :uint32))
+(cffi:defcfun ("hb_script_from_string" %hb-script-from-string) :uint32
+  (text :string) (length :int))
+(cffi:defcfun ("hb_font_get_face" %hb-font-face) :pointer (font :pointer))
+(cffi:defcfun ("hb_font_get_nominal_glyph" %hb-nominal-glyph) :int
+  (font :pointer) (code :uint32) (glyph :pointer))
+(cffi:defcfun ("hb_ot_layout_has_substitution" %hb-has-substitution) :int (face :pointer))
+(cffi:defcfun ("hb_set_create" %hb-set-create) :pointer)
+(cffi:defcfun ("hb_set_destroy" %hb-set-destroy) :void (set :pointer))
+(cffi:defcfun ("hb_set_next" %hb-set-next) :int (set :pointer) (code :pointer))
+(cffi:defcfun ("hb_ot_layout_collect_lookups" %hb-collect-lookups) :void
+  (face :pointer) (table :uint32) (scripts :pointer) (languages :pointer) (features :pointer)
+  (lookups :pointer))
+(cffi:defcfun ("hb_ot_layout_lookup_collect_glyphs" %hb-lookup-glyphs) :void
+  (face :pointer) (table :uint32) (lookup :unsigned-int) (before :pointer) (input :pointer)
+  (after :pointer) (output :pointer))
+
 (defconstant +hb-remove-default-ignorables+ 8)
 (defconstant +hb-left-to-right+ 4)
+(defconstant +hb-right-to-left+ 5)
+(defconstant +hb-no-code+ #xffffffff)
 ;;; Octets of hb_glyph_info_t, hb_glyph_position_t and hb_feature_t.
 (defconstant +hb-glyph-size+ 20)
 (defconstant +hb-feature-size+ 16)
@@ -89,10 +109,22 @@ shows. The advances and offsets are pixels, as rationals, with y upwards."
                        :x-advance (measure 0) :y-advance (measure 4)
                        :x-offset (measure 8) :y-offset (measure 12)))))))
 
-(defun shape-text (shaper text &key features)
+(defun feature-setting (feature)
+  "The tag of the font feature that the string FEATURE names, as a number, and whether
+the string turns it on."
+  (ensure-harfbuzz)
+  (cffi:with-foreign-object (setting :uint8 +hb-feature-size+)
+    (when (zerop (%hb-feature-from-string feature -1 setting))
+      (error "~S is not a font feature" feature))
+    (values (cffi:mem-ref setting :uint32 0) (plusp (cffi:mem-ref setting :uint32 4)))))
+
+(defun shape-text (shaper text &key features (direction :ltr) script)
   "The glyphs that show TEXT, from left to right, as SHAPED-GLYPHs. A character the font
 lacks is glyph 0, and one that shows nothing may have none. FEATURES are strings that
-turn features of the font on or off, as \"-liga\" or \"ss01\"."
+turn features of the font on or off, as \"-liga\" or \"ss01\". TEXT is in the order it is
+read in. With DIRECTION :RTL it is a run read from right to left, so the glyph of its
+first character comes last. SCRIPT is its four letters of ISO 15924, as \"Arab\", or
+NIL to take the script of its first character that has one."
   (let ((buffer (shaper-buffer shaper)) (length (length text)) (count (length features)))
     (%hb-buffer-reset buffer)
     (%hb-buffer-set-flags buffer +hb-remove-default-ignorables+)
@@ -105,7 +137,54 @@ turn features of the font on or off, as \"-liga\" or \"ss01\"."
                  (error "~S is not a font feature" feature)))
       (%hb-buffer-add buffer codes length 0 length)
       (%hb-buffer-guess buffer)
-      (%hb-buffer-set-direction buffer +hb-left-to-right+)
+      (when script (%hb-buffer-set-script buffer (%hb-script-from-string script -1)))
+      (%hb-buffer-set-direction buffer (ecase direction
+                                         (:ltr +hb-left-to-right+)
+                                         (:rtl +hb-right-to-left+)))
       (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :inexact)
         (%hb-shape (shaper-font shaper) buffer settings count)))
     (shaped-glyphs buffer)))
+
+(defun shaper-substitutes-p (shaper)
+  "Whether the font has a table of glyphs to put in place of others, which is GSUB."
+  (plusp (%hb-has-substitution (%hb-font-face (shaper-font shaper)))))
+
+(defun shaper-glyph (shaper char)
+  "The glyph the font shows CHAR with when nothing changes it, or 0."
+  (cffi:with-foreign-object (glyph :uint32)
+    (if (plusp (%hb-nominal-glyph (shaper-font shaper) (char-code char) glyph))
+        (cffi:mem-ref glyph :uint32)
+        0)))
+
+(defparameter *usual-substitutions*
+  '("rvrn" "ltra" "ltrm" "ccmp" "locl" "rlig" "liga" "clig" "calt" "rclt" "rand")
+  "The features HarfBuzz applies to text from left to right when none is asked for.")
+
+(defun substituted-glyphs (shaper features)
+  "A table of the glyphs that the substitutions of the font may change, when FEATURES
+are turned on or off beside the usual ones."
+  (let ((tags (mapcar #'feature-setting *usual-substitutions*))
+        (glyphs (make-hash-table))
+        (face (%hb-font-face (shaper-font shaper)))
+        (table (feature-setting "GSUB")))
+    (dolist (feature features)
+      (multiple-value-bind (tag on-p) (feature-setting feature)
+        (setf tags (if on-p (adjoin tag tags) (remove tag tags)))))
+    (let ((lookups (%hb-set-create)) (input (%hb-set-create)))
+      (unwind-protect
+           (cffi:with-foreign-objects ((wanted :uint32 (1+ (length tags))) (code :uint32))
+             (loop for tag in tags for index from 0
+                   do (setf (cffi:mem-aref wanted :uint32 index) tag))
+             (setf (cffi:mem-aref wanted :uint32 (length tags)) 0)
+             (%hb-collect-lookups face table (cffi:null-pointer) (cffi:null-pointer) wanted lookups)
+             (setf (cffi:mem-ref code :uint32) +hb-no-code+)
+             (loop while (plusp (%hb-set-next lookups code))
+                   do (%hb-lookup-glyphs face table (cffi:mem-ref code :uint32)
+                                         (cffi:null-pointer) input
+                                         (cffi:null-pointer) (cffi:null-pointer)))
+             (setf (cffi:mem-ref code :uint32) +hb-no-code+)
+             (loop while (plusp (%hb-set-next input code))
+                   do (setf (gethash (cffi:mem-ref code :uint32) glyphs) t)))
+        (%hb-set-destroy lookups)
+        (%hb-set-destroy input)))
+    glyphs))

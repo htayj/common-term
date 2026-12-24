@@ -6,10 +6,14 @@
   "COMBINING lists the characters that joined CHAR in one cluster.  GLYPH, when set,
 is a bit array of rows and columns, a whole cell's dots, to draw in place of CHAR.
 UNDERLINE is NIL, :SINGLE (or T), :DOUBLE, :CURLY, :DOTTED or :DASHED, and is drawn
-in UNDERLINE-COLOR, or without one in the colour of the text."
+in UNDERLINE-COLOR, or without one in the colour of the text.  RTL is true of a cell
+in a run that is read from right to left and whose cells are given as they are seen,
+so that the cell to its right holds the character before it; such cells are shaped
+together.  SHAPE is set by the display alone: the TILE that shows the cell when
+shaping changes its glyph."
   (char #\ ) (width 1) fg bg bold inverse underline blink
   (line-size :single) combining glyph image
-  italic faint strike overline conceal underline-color)
+  italic faint strike overline conceal underline-color rtl shape)
 
 (defun cell-underline-style (cell)
   (let ((underline (cell-underline cell)))
