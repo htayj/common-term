@@ -39,6 +39,15 @@ text they select in units of UNIT, END excluded."
 
 (defun half-page (screen) (max 1 (floor (lispterm.engine:rows screen) 2)))
 
+(defparameter *wheel-lines* 3
+  "How many lines one click of the mouse wheel scrolls.")
+
+(defun wheel-lines (button)
+  "How far wheel BUTTON scrolls back, or NIL for another button."
+  (case button
+    (4 *wheel-lines*)
+    (5 (- *wheel-lines*))))
+
 (defun plain-shift-p (modifiers)
   (equal '(:shift) (set-difference modifiers '(:caps-lock :num-lock))))
 

@@ -278,8 +278,8 @@ window size already updated."
         (lispterm.engine:request-selection screen :primary :paste))))
 
 (defun session-select (session event)
-  "Use a mouse event no tracking mode claims: the left button selects and the
-middle one pastes, as in xterm."
+  "Use a mouse event no tracking mode claims: the left button selects, the
+middle one pastes and the wheel scrolls through the scrollback, as in xterm."
   (let* ((view (session-view session)) (screen (session-screen session))
          (action (ltd:mouse-event-action event)) (button (ltd:mouse-event-button event))
          (point (view-point view screen (ltd:mouse-event-x event) (ltd:mouse-event-y event)
@@ -291,7 +291,9 @@ middle one pastes, as in xterm."
           ((and (eq action :release) (eql button 1) (view-dragging-p view))
            (let ((text (end-selection view screen point now)))
              (when text (lispterm.engine:own-selection screen :primary text))))
-          ((and (eq action :release) (eql button 2)) (session-paste-primary session)))))
+          ((and (eq action :release) (eql button 2)) (session-paste-primary session))
+          ((and (eq action :press) (wheel-lines button))
+           (scroll-view view screen (wheel-lines button))))))
 
 (defun session-report-mouse (session event)
   "Report EVENT if a mouse tracking mode claims it, and return whether one does."

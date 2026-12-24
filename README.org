@@ -37,7 +37,9 @@ An explicit GPU request reports unavailability instead of silently selecting
 CPU. GPU rendering requires OpenGL ES 3 and an EGL context associated with an
 accessible DRM render node. See [[file:docs/gpu-foundation.org][GPU architecture and verification]].
 
-Shift with Page Up and Page Down scrolls through the scrollback by half a window.
+Shift with Page Up and Page Down scrolls through the scrollback by half a window,
+and the mouse wheel by three lines. An application that tracks the mouse gets the
+wheel instead; hold Shift to scroll the window then.
 Output, or a key that sends something, returns to the bottom. Drag with the left
 button to select text, double-click for a word and triple-click for a line; the
 middle button or Shift+Insert pastes the primary selection. Hold Shift to select
