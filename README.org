@@ -134,6 +134,11 @@ A chord is any of =C-= (Control), =S-= (Shift), =M-= (Alt), =s-= (Super) and =H-
 that needs Shift can be named by itself (=C-+=) or by its key (=C-S-==).
 =(common-term:key-bindings)= lists the bindings in force.
 
+The setting =default-keys= limits the default bindings without naming each:
+=--set default-keys=paste-only= keeps only Shift+Insert, as xterm has it, and
+=--set default-keys=none= gives every key to the application. Your own bindings
+count either way.
+
 | Action                                              | Default key       |
 |-----------------------------------------------------+-------------------|
 | =:copy= the selected text to the clipboard            | =C-S-c=             |
