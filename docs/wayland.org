@@ -6,7 +6,7 @@ The internal =lispterm/display-wayland= ASDF system implements the backend contr
 Wayland. The backend owns its AF_UNIX connection, protocol object table, shared
 memory buffers and keyboard state on the display's caller thread.
 The default window title is =common-term=; the Wayland app-id is
-=org.autolith.common-term=.
+the window class, =common-term= by default, which is the name of the desktop entry.
 
 The transport is Common Lisp with CFFI bindings to Linux libc. It does not use
 libwayland callbacks, a foreign event-loop thread, Xlib, Xwayland, or =DISPLAY=.
@@ -17,7 +17,10 @@ The implemented protocol subset is =wl_display=, =wl_registry=,
 =wl_compositor= version 4, =wl_surface= version 4, =wl_shm= version 1,
 =wl_shm_pool=, =wl_buffer=, =wl_callback=, =wl_seat= up to version 5,
 =wl_keyboard= up to version 5, =wl_output= up to version 2 and =xdg_wm_base= /
-=xdg_surface= / =xdg_toplevel= version 1. Opcode layouts follow the core Wayland
+=xdg_surface= / =xdg_toplevel= version 1. Used when the compositor has them:
+=wl_data_device_manager= up to version 3, =zwp_primary_selection_device_manager_v1=,
+=wp_cursor_shape_manager_v1=, =wp_fractional_scale_manager_v1=, =wp_viewporter=,
+=wl_subcompositor= and =zxdg_decoration_manager_v1=, all version 1. Opcode layouts follow the core Wayland
 XML and wayland-protocols stable xdg-shell XML. Object IDs increase monotonically
 and are not reused during a connection.
 
@@ -41,10 +44,41 @@ and are not reused during a connection.
    and 256 MiB of SHM storage across all generations. Throttle submissions with
    frame callbacks; coalesce unsent damage to the latest framebuffer.
 
-Dimensions are logical pixels. For each entered output, use its announced
-integer scale; use the maximum scale when spanning outputs. Scale the SHM image
-by integer nearest-neighbour replication and send =wl_surface.set_buffer_scale=.
-The CPU glyph rasterizer continues to use logical pixels.
+* Scale
+The size of the surface is logical. The scale is =wp_fractional_scale_v1.preferred_scale=
+in 120ths, if the compositor has that protocol and =wp_viewporter=; else the largest
+whole scale of the outputs the surface is on.
+
+The /density/ is how many framebuffer pixels there are for a logical pixel
+(=font-for-scale=). With an outline font it is the scale: the font is loaded at its
+size times the scale and the framebuffer has the pixels of the buffer. With a bitmap
+font at a whole scale it is 1, and each framebuffer pixel is repeated in the buffer.
+At any other scale the glyphs of a bitmap font are fitted to the scaled cell, each
+pixel having the mean ink of the dots under it, and the density is again the scale.
+Both renderers draw the same framebuffer, and the GPU presents it directly unless
+pixels have to be repeated.
+
+A length is multiplied by the scale and halves are rounded up, as the protocol says.
+A window that chooses its own size takes the smallest logical size whose framebuffer
+holds the grid, so a change of scale keeps the grid; one whose size the compositor
+chose keeps that size. With a viewport the buffer scale is 1 and the destination the
+logical size; without, =wl_surface.set_buffer_scale= is the scale. =display-metrics=
+gives =:output-scale=, and =:buffer-scale= for the repetition. Cell sizes reported to
+applications are in buffer pixels.
+
+* Decorations
+Server-side decorations are requested. If the compositor answers with client-side
+mode, or has no decoration protocol, the title bar is drawn on a subsurface above the
+terminal's surface, and three clear subsurfaces beside and below it take the pointer
+for resizing. They are synchronized subsurfaces: they change with the commit of the
+terminal's surface, which they never touch. The window geometry includes the title bar
+and not the margin. Fullscreen has no bar and maximised no margin.
+
+* Drag and drop
+A drag that offers =text/uri-list= or text is accepted, as a copy. On the drop it is
+read through a pipe by the poll loop, as a selection is, and delivered as a paste
+event. =uri-list-words= in =dropped.lisp= turns a list of files into shell words; the
+X11 backend uses it too.
 
 * Keyboard
 Read ancillary descriptors with =recvmsg(MSG_CMSG_CLOEXEC)=. Each
@@ -78,9 +112,8 @@ Close disconnects the socket first, closes queued ancillary descriptors, unmaps
 all SHM storage and unreferences all xkbcommon objects. It is idempotent. No
 terminal process, Lisp image or other display connection is terminated.
 
-The current backend does not implement clipboard/data-device transfer, pointer
-selection, IME/text-input protocols, fractional scaling, client decorations or
-Wayland protocol extensions beyond the subset above. Font shaping belongs to the
+The current backend does not implement IME/text-input protocols or Wayland protocol
+extensions beyond the subset above. Font shaping belongs to the
 shared display layer. This transport currently targets Linux x86-64.
 
 * Isolated compositor harness
@@ -98,6 +131,10 @@ input, compositor-requested resize, integer scale 2, compositor screenshot,
 connection loss, reopen against a restarted compositor and file-descriptor cleanup.
 The screenshot and machine-readable evidence are under
 =.git/autolith-tests/wayland/= by default.
+
+Run =tests/verify.sh wayland-platform [scale] [frame] [drop]= for scales 1 to 2 with
+both renderers, both kinds of font and both of Sway's renderers, for the title bar under
+a virtual pointer, and for drops from a second client.
 
 For later terminal/Fastfetch captures:
 

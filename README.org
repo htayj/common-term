@@ -82,7 +82,7 @@ command line overrides both.
 
 =configure= takes =:font=, =:font-size=, =:bold-font=, =:italic-font=,
 =:bold-italic-font=, =:rows=, =:columns=, =:backend=,
-=:renderer=, =:title=, =:window-class=, =:profile=, =:settings=, a list of the
+=:renderer=, =:title=, =:window-class=, =:decorations=, =:profile=, =:settings=, a list of the
 profile settings that =--help= describes, =:keys=, described under [[*Keys][Keys]], and
 =:term=. =:term "common-term"= makes the shell's =TERM= name common-term's own
 terminfo entry, where the default is =xterm-256color=; a remote host then needs
@@ -98,6 +98,28 @@ An explicit GPU request reports unavailability instead of silently selecting
 CPU. GPU rendering requires OpenGL ES 3 and an EGL context associated with an
 accessible DRM render node. See [[file:docs/gpu-foundation.org][GPU architecture and verification]].
 
+* The window
+=--class NAME= or =:window-class= is the window class on X11 and the app-id on
+Wayland. The default, =common-term=, is the name of the installed desktop entry, by
+which a desktop finds the icon.
+
+On Wayland the text is drawn at the true pixels of the output at any scale, 1.25 as
+well as 2, if the compositor has =wp_fractional_scale_v1= and =wp_viewporter=, and at
+the whole scale of the output otherwise. That needs an outline font. A bitmap font
+such as the default Terminus keeps its dots: a whole scale enlarges them, and any
+other blends them into cells of the right size.
+
+A Wayland compositor is asked to draw the title bar. Where it does not, as in GNOME,
+common-term draws a plain one: drag it to move the window, drag the edges just
+outside the window to resize it, and click the cross to close it.
+=:decorations :client=, or =--decorations client=, always draws this one, and
+=:decorations :none= has no title bar at all. The setting does nothing on X11.
+
+Files dropped on the window are pasted as their paths, quoted for the shell where they
+need it and with spaces between; a name with control characters is written as
+=$'...'=, which bash, zsh and ksh read. Dropped text is pasted as it is.
+
+* Scrolling and selecting
 Shift with Page Up and Page Down scrolls through the scrollback by half a window,
 and the mouse wheel by three lines. An application that tracks the mouse gets the
 wheel instead; hold Shift to scroll the window then.
@@ -213,7 +235,9 @@ scripts/bootstrap-deps --tests
 tests/verify.sh deps
 tests/verify.sh unit
 tests/verify.sh x11
+tests/verify.sh x11-drop
 tests/verify.sh wayland
+tests/verify.sh wayland-platform
 tests/verify.sh modern-modes x11
 tests/verify.sh modern-modes wayland
 tests/verify.sh same-heap wayland
