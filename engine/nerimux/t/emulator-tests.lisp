@@ -199,7 +199,7 @@
   (flet ((text (string) (coerce (way-utf-8 string) 'list))
          (control (format &rest arguments)
            (coerce (way-utf-8 (format nil "~C[~?" #\Escape format arguments)) 'list)))
-    (case (way-below 22)
+    (case (way-below 24)
       ((0 1 2) (loop repeat (1+ (way-below 30)) collect (+ 32 (way-below 95))))
       ((3 4) (text (coerce (loop repeat (1+ (way-below 12))
                                  collect (way-pick "漢字かな한글😀👍éàßλж★→─ａ１、©"))
@@ -228,7 +228,11 @@
       (19 (coerce (way-utf-8 (format nil "~C[1;~C2H~C[3~C[K" #\Escape #\Return #\Escape #\Escape))
                   'list))
       (20 (list 8))
-      (t (list 9)))))
+      (21 (list 9))
+      (t (text (format nil "~C[?69h~C[~D;~Ds~C[?7~A~C[~A~A漢a字~A"
+                       #\Escape #\Escape (1+ (way-below 6)) (+ 2 (way-below 40))
+                       #\Escape (way-pick "llh") #\Escape (way-pick '("999C" "99C2D" "40G" "3G"))
+                       (way-pick '("" "x" "한")) (way-pick '("" "b" "글글"))))))))
 
 (defun way-screen-state (screen)
   (flet ((cell-state (cell)
@@ -257,7 +261,7 @@
 
   (it "leaves the same screen whether the octets come whole, one at a time or through the parser alone"
     (let ((seed 20261224))
-      (dotimes (index 400)
+      (dotimes (index 1200)
         (setf *way-state* (+ seed (* 7919 index)))
         (let* ((width (+ 2 (way-below 40)))
                (height (+ 1 (way-below 10)))
