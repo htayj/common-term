@@ -18,7 +18,9 @@ Backends own transport, window handles and input translation.
 - reopen-display display returns a new display with the saved configuration.
 - poll-events display &key timeout returns a list of events (timeout seconds).
 - draw-cells display row column cells; draw-frame display grid &key cursor-row
-  cursor-col cursor-visible cursor-shape. Grid is a rank-two array indexed [row,column].
+  cursor-col cursor-visible cursor-shape scrollbar. Scrollbar is a list of the lines
+  above those shown, those shown and all there are, or NIL; the thumb is drawn over
+  the last pixels of the grid. Grid is a rank-two array indexed [row,column].
 - set-cursor display row column &key visible shape (:block, :underline or :bar); present display submits damage.
 - set-title display title; set-icon-name display name names the minimised window
   where the window system has such a name (X11). display-iconified-p display is
