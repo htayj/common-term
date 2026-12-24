@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 root=$PWD
 # The X11 harness invokes packaged sbcl directly; avoid inherited wrapper state.
 unset CL_SOURCE_REGISTRY ASDF_OUTPUT_TRANSLATIONS
+# The user's init files and font must not decide what the gates see.
+export COMTERM_NO_INIT=1
+unset COMTERM_FONT COMTERM_FONT_SIZE
 export LISPTERM_SBCL=${LISPTERM_SBCL:-$root/.build/deps/bin/sbcl}
 if [[ -d $root/.build/test-tools/bin ]]; then
  export PATH="$root/.build/test-tools/bin:$PATH"

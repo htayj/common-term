@@ -2,16 +2,29 @@
 
 (in-package #:lispterm.display)
 
+(defun configured-font-size ()
+  (let ((text (uiop/os:getenv "COMTERM_FONT_SIZE")))
+    (and text (plusp (length text))
+         (or (ignore-errors (let ((size (parse-integer text))) (and (plusp size) size)))
+             (error "COMTERM_FONT_SIZE must be a positive number of pixels, not ~S" text)))))
+
 (defun load-font (path size)
-  (read-otb
-   (or path
-       (let ((public (uiop/os:getenv "COMTERM_FONT")))
-         (and public (plusp (length public)) public))
-       (uiop/os:getenv "LISPTERM_FONT")
-       (first
-        (directory
-         (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb" size)))
-       (error "Set COMTERM_FONT (or LISPTERM_FONT) to a Terminus OpenType bitmap font"))))
+  "The font in the file PATH, or the configured one, SIZE pixels high, or as high
+as COMTERM_FONT_SIZE says, or 16. A Terminus OpenType bitmap font is read here;
+FreeType reads every other kind."
+  (let ((size (or size (configured-font-size) 16))
+        (path (or path
+                  (let ((public (uiop/os:getenv "COMTERM_FONT")))
+                    (and public (plusp (length public)) public))
+                  (uiop/os:getenv "LISPTERM_FONT")
+                  (first
+                   (directory
+                    (format nil "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u~dn.otb"
+                            size)))
+                  (error "Set COMTERM_FONT (or LISPTERM_FONT) to a font file"))))
+    (if (equalp "otb" (pathname-type (pathname path)))
+        (read-otb path)
+        (read-freetype-font path size))))
 
 (defvar *loaded-font-sequence* 0
   "Process-local number of the last loaded-font evidence record attempted.")
@@ -50,8 +63,8 @@ or nil when unset or on any error."
                  (base (uiop:ensure-directory-pathname
                         (uiop:parse-native-namestring directory)))
                  (name (format nil "load-~d" n))
-                 (bytes (bitmap-font-bytes font))
-                 (path (bitmap-font-path font)))
+                 (bytes (font-bytes font))
+                 (path (font-path font)))
             (let ((s (create-loaded-font-file
                       (make-pathname :name name :type "octets" :defaults base)
                       '(unsigned-byte 8))))
@@ -61,17 +74,29 @@ or nil when unset or on any error."
              (list :kind :lispterm-loaded-font :version 1 :sequence n :title title
                    :configured (uiop:getenv "LISPTERM_FONT") :path path
                    :truename (and path (ignore-errors (namestring (truename path))))
-                   :length (length bytes) :width (bitmap-font-width font)
-                   :height (bitmap-font-height font) :ascent (bitmap-font-ascent font)))
+                   :length (length bytes) :width (font-width font)
+                   :height (font-height font) :ascent (font-ascent font)))
             n)
         (error () nil)))))
 
 (defun glyph-bitmap (font char)
-  (or (gethash char (bitmap-font-cache font))
-      (setf (gethash char (bitmap-font-cache font)) (otb-glyph font char))))
+  "The dots of CHAR in one cell of FONT, by rows: bits, or octets of coverage from
+a font that is drawn antialiased."
+  (or (gethash char (font-cache font))
+      (setf (gethash char (font-cache font))
+            (etypecase font
+              (bitmap-font (otb-glyph font char))
+              (freetype-font (freetype-glyph font char))))))
+
+(defun coverage (glyph index)
+  "How much of pixel INDEX of GLYPH is ink, from 0 to 255."
+  (let ((value (aref glyph index)))
+    (if (typep glyph 'bit-vector) (* 255 value) value)))
 
 (defun font-draws-p (font char)
-  (plusp (font-glyph-index font (char-code char))))
+  (etypecase font
+    (bitmap-font (plusp (font-glyph-index font (char-code char))))
+    (freetype-font (freetype-draws-p font char))))
 
 (defun mark-p (char)
   "Whether CHAR is drawn over the character before it."
@@ -89,7 +114,10 @@ Joined letters and pictographs need shapes a character bitmap font does not have
                 when (and (mark-p mark) (font-draws-p font mark)) collect mark))))
 
 (defun overstrike (font characters)
-  (reduce #'bit-ior (mapcar (lambda (char) (glyph-bitmap font char)) characters)))
+  (let ((glyphs (mapcar (lambda (char) (glyph-bitmap font char)) characters)))
+    (if (typep (first glyphs) 'bit-vector)
+        (reduce #'bit-ior glyphs)
+        (apply #'map '(vector (unsigned-byte 8)) #'max glyphs))))
 
 (defun scale-glyph (font glyph)
   "Fit the dot matrix GLYPH to a cell of FONT.  Shrinking keeps every dot, so that a

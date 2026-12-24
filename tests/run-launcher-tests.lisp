@@ -64,6 +64,53 @@
     (check :child-class-argument-passthrough (equal argv '("cmd" "--class" "child"))))
   (check :no-profile-option-by-default
          (null (getf (lispterm::launcher-options nil) :profile)))
+  (let ((options (lispterm::launcher-options (list "--font" "/fonts/a.ttf" "--font-size" "18"))))
+    (check :font-options
+           (and (equal "/fonts/a.ttf" (getf options :font)) (= 18 (getf options :font-size)))))
+  (check :no-font-option-by-default
+         (null (getf (lispterm::launcher-options (list "--no-init")) :font)))
+  (let ((directory (uiop:ensure-directory-pathname
+                    (uiop:run-program '("mktemp" "-d") :output '(:string :stripped t))))
+        (saved (uiop:getenv "COMTERM_CONFIG_DIR")))
+    (flet ((write-file (name text)
+             (with-open-file (out (merge-pathnames name directory) :direction :output
+                                                                  :if-exists :supersede)
+               (write-string text out))))
+      (unwind-protect
+           (progn
+             (setf (uiop:getenv "COMTERM_CONFIG_DIR") (namestring directory))
+             (write-file "custom.lisp"
+                         "(common-term:configure :font \"/fonts/saved.pcf\" :rows 40 :settings '(:scroll-on-key nil))")
+             (write-file "init.lisp"
+                         "(common-term:configure :font \"/fonts/mine.ttf\" :font-size 20 :profile :vt220 :settings '(:scroll-on-output nil))")
+             (lispterm::load-configuration)
+             (let* ((options (lispterm::launcher-options nil))
+                    (profile (getf options :profile)))
+               (check :init-file-has-the-last-word (equal "/fonts/mine.ttf" (getf options :font)))
+               (check :custom-file-is-kept-where-init-is-silent (= 40 (getf options :rows)))
+               (check :init-file-sets-other-options (= 20 (getf options :font-size)))
+               (check :init-file-names-a-profile
+                      (= 220 (lispterm.engine:profile-setting profile :terminal-id)))
+               (check :settings-of-both-files-apply
+                      (not (or (lispterm.engine:profile-setting profile :scroll-on-key)
+                               (lispterm.engine:profile-setting profile :scroll-on-output)))))
+             (let* ((options (lispterm::launcher-options
+                              (list "--font" "/fonts/now.otb" "--rows" "12" "--profile" "vt100"
+                                    "--set" "scroll-on-key=true")))
+                    (profile (getf options :profile)))
+               (check :command-line-overrides-the-init-files
+                      (and (equal "/fonts/now.otb" (getf options :font)) (= 12 (getf options :rows))
+                           (= 100 (lispterm.engine:profile-setting profile :terminal-id))
+                           (lispterm.engine:profile-setting profile :scroll-on-key)
+                           (not (lispterm.engine:profile-setting profile :scroll-on-output)))))
+             (write-file "init.lisp" "(common-term:configure :rows 50) (error \"broken\")")
+             (let ((*error-output* (make-broadcast-stream)))
+               (lispterm::load-configuration))
+             (check :error-in-an-init-file-keeps-what-came-before
+                    (= 50 (getf (lispterm::launcher-options nil) :rows))))
+        (setf lispterm::*configuration* '())
+        (setf (uiop:getenv "COMTERM_CONFIG_DIR") (or saved ""))
+        (uiop:delete-directory-tree directory :validate t))))
   (let ((profile (getf (lispterm::launcher-options
                         (list "--profile" "vt220" "--set" "c1-transmission=8bit"
                               "--set" "disallowed-window-ops=none"))

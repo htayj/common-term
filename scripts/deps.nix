@@ -9,15 +9,17 @@ let
   ]);
 in pkgs.symlinkJoin {
   name = if verification then "lispterm-test-tools" else "lispterm-runtime";
-  paths = [ lisp pkgs.terminus_font pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
+  paths = [ lisp pkgs.terminus_font pkgs.unscii pkgs.freetype pkgs.libxkbcommon pkgs.libglvnd pkgs.libgbm pkgs.mesa ]
     ++ pkgs.lib.optionals verification (with pkgs; [
       xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
-      bash coreutils git util-linux procps jq
+      bash coreutils git util-linux procps jq dejavu_fonts
     ]);
   # Stable runtime paths consumed by scripts/sbcl, independent of store hashes.
   postBuild = ''
     test -f "$out/share/fonts/terminus/ter-u16n.otb"
     test -f "$out/lib/libxkbcommon.so.0"
+    test -f "$out/lib/libfreetype.so.6"
+    test -f "$out/share/fonts/misc/unscii-16-full.pcf.gz"
     test -f "$out/lib/libEGL.so.1"
     test -f "$out/lib/libGLESv2.so.2"
     test -f "$out/lib/libgbm.so.1"

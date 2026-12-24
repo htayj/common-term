@@ -1,9 +1,9 @@
 (in-package #:lispterm.gpu.tests)
 
-(defun parity-display (width height)
+(defun parity-display (width height &optional (font (lispterm.display::load-font nil 16)))
   (let ((d (lispterm.display::make-display
             :renderer-request :cpu
-            :font (lispterm.display::load-font nil 16) :owner sb-thread:*current-thread*)))
+            :font font :owner sb-thread:*current-thread*)))
     (lispterm.display::resize-display d width height)
     d))
 
@@ -451,6 +451,56 @@ the shapes differ from one another on a blank."
                                       :cursor-shape (lispterm.engine:cursor-shape screen))))
     (copy-seq (assert-parity cpu renderer (format nil "SCENE ~A ~S style ~D" name position style)))))
 
+(defun outline-test-font (size)
+  (lispterm.display::load-font
+   (asdf:system-relative-pathname "lispterm" ".build/test-tools/share/fonts/truetype/DejaVuSansMono.ttf")
+   size))
+
+(defun blended-pixel-p (pixel foreground background)
+  (and (/= (logand pixel #xffffff) foreground) (/= (logand pixel #xffffff) background)))
+
+(defun check-antialiased-scenes (context)
+  "Text of an outline font, whose edges are partly covered pixels, with every
+rendition and with a picture above and below it."
+  (dolist (size '(13 16 27))
+    (let* ((font (outline-test-font size))
+           (cw (lispterm.display::font-width font)) (ch (lispterm.display::font-height font))
+           (columns 9) (rows 4) (width (* cw columns)) (height (* ch rows))
+           (cpu (parity-display width height font))
+           (renderer (lispterm.gpu:make-renderer :context context :width width :height height
+                                                 :cell-width cw :cell-height ch)))
+      (unwind-protect
+           (let ((gpu (parity-gpu-display cpu renderer)))
+             (flet ((draw (label grid &rest arguments)
+                      (dolist (display (list cpu gpu))
+                        (apply #'lispterm.display:draw-frame display grid arguments))
+                      (assert-parity cpu renderer (format nil "ANTIALIASED ~D ~A" size label))))
+               (let ((grid (make-array (list rows columns))))
+                 (dotimes (i (array-total-size grid))
+                   (setf (row-major-aref grid i)
+                         (lispterm.display:make-cell :char #\O :fg #xffffff :bg #x000000)))
+                 (draw "plain" grid)
+                 (assert (find-if (lambda (pixel) (blended-pixel-p pixel #xffffff #x000000))
+                                  (lispterm.display::display-framebuffer cpu))))
+               (dotimes (iteration 12)
+                 (let ((size (nth (mod iteration 4)
+                                  '(:single :double-width :double-height-top :double-height-bottom))))
+                   (draw (format nil "corpus ~D" iteration)
+                         (corpus-grid columns rows iteration size)
+                         :cursor-row 1 :cursor-col 2 :cursor-visible (oddp iteration)
+                         :blink-phase (< iteration 6))))
+               (dolist (below-text '(nil t))
+                 (let ((grid (corpus-grid columns rows 2 :single)))
+                   (destructuring-bind (pixels picture-width picture-height) (noise-picture 40 40 size)
+                     (dotimes (row 2)
+                       (dotimes (column 3)
+                         (setf (lispterm.display:cell-image (aref grid (1+ row) (1+ column)))
+                               (lispterm.display:make-cell-image
+                                :pixels pixels :width picture-width :height picture-height
+                                :x (* column cw) :y (* row ch) :below-text below-text)))))
+                   (draw (format nil "picture below text ~A" below-text) grid)))))
+        (lispterm.gpu:renderer-close renderer)))))
+
 (defun gpu-offscreen-check ()
   (let ((context (lispterm.gpu:open-context)) (renderer nil) (frames 0) (pixels 0))
     (unwind-protect
@@ -459,6 +509,7 @@ the shapes differ from one another on a blank."
            (check-overlapping-cell-writes context)
            (check-cell-scenes context)
            (check-picture-scenes context)
+           (check-antialiased-scenes context)
            (check-packing-work context)
            (check-packing-capacity-recovery context)
            (dolist (rows '(60 120))

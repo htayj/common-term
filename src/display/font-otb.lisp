@@ -11,29 +11,29 @@
       (- n 256)
       n))
 
-(defstruct bitmap-font
+(defstruct font
+  "What every kind of font has. BYTES are the octets of its file and PATH the
+namestring it was read from, or NIL for a font built directly."
   width
   height
   ascent
   bytes
-  cmap-offset
-  eblc
-  ebdt
   (cache (make-hash-table))
-  ;; Namestring READ-OTB opened, or nil for a font built directly.
   (path nil))
 
-(defun font-width (f) (bitmap-font-width f))
+(defstruct (bitmap-font (:include font))
+  cmap-offset
+  eblc
+  ebdt)
 
-(defun font-height (f) (bitmap-font-height f))
+(defun read-octets (path)
+  (with-open-file (in path :element-type '(unsigned-byte 8))
+    (let ((v (make-array (file-length in) :element-type '(unsigned-byte 8))))
+      (read-sequence v in)
+      v)))
 
 (defun read-otb (path)
-  (let ((v
-          (with-open-file (in path :element-type '(unsigned-byte 8))
-            (let ((v (make-array (file-length in) :element-type '(unsigned-byte 8))))
-              (read-sequence v in)
-              v))))
-    (parse-otb v path)))
+  (parse-otb (read-octets path) path))
 
 (defun parse-otb (v &optional path)
   "Decode the OTB octets V, kept as the font's bytes. PATH, if given, is recorded."

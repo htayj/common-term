@@ -42,8 +42,21 @@
                                 (:float 2)))
              (:float 0) (:float 1))))))
 
+(defun coverage-fetch-form (column)
+  "The coverage, from 0 to 255, of the cell's glyph at COLUMN of row :GY."
+  `(:/ (:cast :int (:+ (:* (:swizzle (:texel-fetch :u-atlas (:+ :tile (:ivec2 ,column :gy)) 0) :x)
+                           (:float 510))
+                       (:float 1)))
+       2))
+
+(defun ink-blend-form (shift)
+  "The channel of :OVER that starts at bit SHIFT, over that of :UNDER as far as :INK covers."
+  (flet ((channel (color)
+           `(:cast :int (:bit-and (:shift-right ,color (:uint ,shift)) (:uint 255)))))
+    `(:/ (:+ (:+ (:* ,(channel :over) :ink) (:* ,(channel :under) (:- 255 :ink))) 127) 255)))
+
 (defparameter *cell-fragment-form*
-  '(:shader :fragment
+  `(:shader :fragment
     (:uniform :ivec2 :u-target-size)
     (:uniform :ivec2 :u-cell-size)
     (:uniform :int :u-atlas-columns)
@@ -68,31 +81,34 @@
      (:let :uint :flags (:swizzle :v-meta :y))
      (:let :ivec2 :tile (:ivec2 (:* (:% :slot :u-atlas-columns) :cw)
                                 (:* (:/ :slot :u-atlas-columns) :ch)))
-     (:let :bool :ink :false)
+     (:let :int :ink 0)
      ;; Guard each fetch: bold may extend one source pixel beyond a tile.
      (:if (:and (:>= :gx 0) (:< :gx :cw))
-      ((:set :ink (:> (:cast :int (:* (:swizzle (:texel-fetch :u-atlas
-                                                     (:+ :tile (:ivec2 :gx :gy)) 0) :x)
-                                      (:float 255))) 0))))
+      ((:set :ink ,(coverage-fetch-form :gx))))
      (:if (:and (:/= (:bit-and :flags (:uint 1)) (:uint 0))
                 (:and (:> :gx 0) (:<= :gx :cw)))
-      ((:set :ink (:or :ink (:> (:cast :int (:* (:swizzle (:texel-fetch :u-atlas
-                                                        (:+ :tile (:ivec2 (:- :gx 1) :gy)) 0) :x)
-                                         (:float 255))) 0)))))
-     (:set :ink (:and (:or :ink (:and (:/= (:bit-and :flags (:uint 2)) (:uint 0))
-                                     (:= :gy (:- :ch 2))))
-                      (:= (:bit-and :flags (:uint 4)) (:uint 0))))
+      ((:let :int :before ,(coverage-fetch-form '(:- :gx 1)))
+       (:set :ink (:choose (:> :before :ink) :before :ink))))
+     (:if (:and (:/= (:bit-and :flags (:uint 2)) (:uint 0)) (:= :gy (:- :ch 2)))
+      ((:set :ink 255)))
+     (:if (:/= (:bit-and :flags (:uint 4)) (:uint 0))
+      ((:set :ink 0)))
      ;; Line cursors: BAR-CURSOR-WIDTH and UNDERLINE-CURSOR-HEIGHT on the CPU.
      (:let :int :bar (:/ (:+ :cw 2) 5))
      (:set :bar (:choose (:< :bar 1) 1 :bar))
      (:let :int :rule (:/ (:+ :ch 4) 8))
      (:set :rule (:choose (:< :rule 1) 1 :rule))
-     (:set :ink (:or :ink
-                     (:or (:and (:/= (:bit-and :flags (:uint 8)) (:uint 0))
-                                (:>= :gy (:- :ch :rule)))
-                          (:and (:/= (:bit-and :flags (:uint 16)) (:uint 0))
-                                (:< :gx :bar)))))
-     (:let :uint :rgb (:choose :ink (:swizzle :v-meta :z) (:swizzle :v-meta :w)))
+     (:if (:or (:and (:/= (:bit-and :flags (:uint 8)) (:uint 0))
+                     (:>= :gy (:- :ch :rule)))
+               (:and (:/= (:bit-and :flags (:uint 16)) (:uint 0))
+                     (:< :gx :bar)))
+      ((:set :ink 255)))
+     (:let :uint :over (:swizzle :v-meta :z))
+     (:let :uint :under (:swizzle :v-meta :w))
+     ;; BLEND-INK on the CPU.
+     (:let :uint :rgb
+       (:cast :uint (:+ (:+ (:* ,(ink-blend-form 16) 65536) (:* ,(ink-blend-form 8) 256))
+                        ,(ink-blend-form 0))))
      (:set :o-color
       (:vec4 (:/ (:cast :float (:bit-and (:shift-right :rgb (:uint 16)) (:uint 255))) (:float 255))
              (:/ (:cast :float (:bit-and (:shift-right :rgb (:uint 8)) (:uint 255))) (:float 255))

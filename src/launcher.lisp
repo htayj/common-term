@@ -1,10 +1,61 @@
 ;;;; Executable entry points. Merely loading this file opens no terminal.
 (in-package #:lispterm)
 
+(defvar *configuration* '()
+  "What the init files asked for with CONFIGURE: a plist of the options of OPEN,
+and under :SETTINGS a plist of terminal profile settings.")
+
+(defun configure (&rest options
+                  &key font font-size rows columns backend renderer title window-class
+                    profile settings)
+  "Set what a window opens with unless the command line says otherwise. FONT is
+the path of a font file and FONT-SIZE its height in pixels. PROFILE names a
+terminal profile and SETTINGS is a plist of its settings to change, as
+(:scroll-on-key nil). Later calls add to earlier ones."
+  (declare (ignore font font-size rows columns backend renderer title window-class profile))
+  (loop for (name value) on options by #'cddr
+        do (if (eq name :settings)
+               (loop for (setting setting-value) on settings by #'cddr
+                     do (setf (getf (getf *configuration* :settings) setting) setting-value))
+               (setf (getf *configuration* name) value)))
+  *configuration*)
+
+(defun configuration-directory ()
+  (flet ((set-p (name)
+           (let ((value (uiop:getenv name))) (and value (plusp (length value)) value))))
+    (uiop:ensure-directory-pathname
+     (or (set-p "COMTERM_CONFIG_DIR")
+         (let ((base (set-p "XDG_CONFIG_HOME")))
+           (and base (merge-pathnames "common-term/" (uiop:ensure-directory-pathname base))))
+         (merge-pathnames ".config/common-term/" (user-homedir-pathname))))))
+
+(defun load-configuration ()
+  "Load custom.lisp, which holds settings saved by programs, and then init.lisp,
+which the user writes and so has the last word, from the configuration
+directory. An error in a file is reported and the rest of that file skipped."
+  (setf *configuration* '())
+  (unless (find-package '#:common-term-user)
+    (make-package '#:common-term-user :use '(#:cl)))
+  (dolist (name '("custom" "init"))
+    (let ((file (merge-pathnames (make-pathname :name name :type "lisp")
+                                 (configuration-directory))))
+      (when (probe-file file)
+        (handler-case (let ((*package* (find-package '#:common-term-user)))
+                        (load file))
+          (error (condition)
+            (format *error-output* "common-term: error in ~A: ~A~%" file condition)))))))
+
+(defun configured-profile-p (profile-name profile-overrides)
+  (or profile-name profile-overrides
+      (getf *configuration* :profile) (getf *configuration* :settings)))
+
 (defun launcher-options (arguments)
   (let ((options (list :backend :auto :renderer :auto :rows 30 :columns 100
                        :window-class "common-term"))
         (autolith-p nil) (argv nil) (profile-name nil) (profile-overrides '()))
+    (loop for (name value) on *configuration* by #'cddr
+          unless (member name '(:profile :settings))
+            do (setf (getf options name) value))
     (labels ((value (name)
                (or (pop arguments) (error "Missing value after ~A" name)))
              (positive (name)
@@ -38,6 +89,11 @@
            (setf (getf options :rows) (positive argument)))
           ((string= argument "--columns")
            (setf (getf options :columns) (positive argument)))
+          ((string= argument "--font")
+           (setf (getf options :font) (value argument)))
+          ((string= argument "--font-size")
+           (setf (getf options :font-size) (positive argument)))
+          ((string= argument "--no-init"))
           ((string= argument "--profile") (setf profile-name (value argument)))
           ((string= argument "--terminal-id")
            (push (list "terminal-id" (value argument)) profile-overrides))
@@ -49,16 +105,20 @@
                    profile-overrides)))
           ((string= argument "--") (setf argv arguments arguments nil))
           ((member argument '("-h" "--help") :test #'string=)
-           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
+           (format t "Usage: common-term [--autolith] [--backend auto|x11|wayland]~%                [--renderer auto|gpu|cpu]~%                [--display NAME] [--title TITLE] [--class NAME]~%                [--rows N] [--columns N]~%                [--font FILE] [--font-size PIXELS] [--no-init]~%                [--profile NAME] [--terminal-id ID] [--set SETTING=VALUE]...~%                [-- PROGRAM ARG...]~%~%--font names a font file: an outline font such as TrueType, drawn --font-size~%pixels high, or a bitmap font. --no-init skips custom.lisp and init.lisp in the~%configuration directory, ~~/.config/common-term.~%~%--profile selects a terminal profile; --set changes one of its settings and~%may be repeated.~%~%")
            (lispterm.engine:describe-profile-settings *standard-output*)
            (return-from launcher-options (values nil nil :help)))
           (t (error "Unknown option ~S; use -- before program arguments" argument)))))
-    (when (or profile-name profile-overrides)
-      (setf (getf options :profile)
-            (apply #'lispterm.engine:make-profile (or profile-name :default)
-                   (loop for (name text) in (reverse profile-overrides)
-                         append (multiple-value-list
-                                 (lispterm.engine:parse-profile-setting name text))))))
+    (when (configured-profile-p profile-name profile-overrides)
+      (let ((settings (copy-list (getf *configuration* :settings))))
+        (loop for (name text) in (reverse profile-overrides)
+              do (multiple-value-bind (setting value)
+                     (lispterm.engine:parse-profile-setting name text)
+                   (setf (getf settings setting) value)))
+        (setf (getf options :profile)
+              (apply #'lispterm.engine:make-profile
+                     (or profile-name (getf *configuration* :profile) :default)
+                     settings))))
     (values options autolith-p argv)))
 
 (defun rebuild-terminal-streams ()
@@ -166,6 +226,10 @@ close errors on *ERROR-OUTPUT*, otherwise 0."
 (defun main (&optional (arguments (uiop:command-line-arguments)))
   "Start a graphical shell, or Autolith in the current SBCL image.
 The shell ends this process with status 1 after a display or close error."
+  (unless (or (member "--no-init" (subseq arguments 0 (position "--" arguments :test #'string=))
+                      :test #'string=)
+              (plusp (length (uiop:getenv "COMTERM_NO_INIT"))))
+    (load-configuration))
   (multiple-value-bind (options autolith-p argv) (launcher-options arguments)
     (unless (eq argv :help)
       (if autolith-p

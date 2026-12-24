@@ -169,7 +169,7 @@
 
 (defun open-display (&key (backend :auto) display-name (title "common-term")
                           (window-class "common-term")
-                          (columns 80) (rows 24) font-path (font-size 16)
+                          (columns 80) (rows 24) font-path font-size
                           (renderer :auto))
   (unless (member renderer '(:cpu :gpu :auto))
     (error 'display-error :detail "Renderer must be :cpu, :gpu, or :auto"))

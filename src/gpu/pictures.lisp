@@ -7,17 +7,36 @@
 tile; whether the picture lies below the text; and an unused word.")
 (defconstant +picture-below-text+ 1)
 
-(defun picture-blend-form (shift)
-  "The channel of :RGB that starts at bit SHIFT, under the same channel of :TEXEL."
+(defun picture-blend-form (color shift)
+  "The channel of COLOR that starts at bit SHIFT, under the same channel of :TEXEL."
   (let ((source `(:/ (:cast :int (:+ (:* (:swizzle :texel ,(ecase shift (16 :x) (8 :y) (0 :z)))
                                          (:float 510))
                                      (:float 1)))
                      2))
-        (under `(:cast :int (:bit-and (:shift-right :rgb (:uint ,shift)) (:uint 255)))))
+        (under `(:cast :int (:bit-and (:shift-right ,color (:uint ,shift)) (:uint 255)))))
     `(:/ (:+ (:+ (:* ,source :alpha) (:* ,under (:- 255 :alpha))) 127) 255)))
 
+(defun picture-over-form (color below-text)
+  "Blend the cell's tile of a picture over COLOR, if the picture lies below the
+text or not as BELOW-TEXT says."
+  `(:if (:and (:>= :picture 0)
+              (,(if below-text :/= :=) (:swizzle :v-picture :z) (:uint 0)))
+        ((:let :vec4 :texel
+           (:texel-fetch :u-pictures
+                         (:ivec2 (:+ (:* (:% :picture :u-picture-columns) :cw)
+                                     (:- :gx (:* :side :cw)))
+                                 (:+ (:* (:/ :picture :u-picture-columns) :ch) :gy))
+                         0))
+         (:let :int :alpha
+           (:/ (:cast :int (:+ (:* (:swizzle :texel :w) (:float 510)) (:float 1))) 2))
+         (:let :int :red ,(picture-blend-form color 16))
+         (:let :int :green ,(picture-blend-form color 8))
+         (:let :int :blue ,(picture-blend-form color 0))
+         (:set ,color (:cast :uint (:+ (:+ (:* :red 65536) (:* :green 256)) :blue))))))
+
 (defun picture-shader-form (stage)
-  "The cell program of STAGE, extended to blend the cell's tile of a picture into it."
+  "The cell program of STAGE, extended to blend the cell's tile of a picture into it:
+under the ink of the text when the picture lies below it, and over everything otherwise."
   (destructuring-bind (shader kind &rest body) (shader-form stage)
     (let ((declarations (butlast body)) (statements (rest (first (last body)))))
       (ecase stage
@@ -27,31 +46,21 @@ tile; whether the picture lies below the text; and an unused word.")
            (:output :uvec4 :v-picture 3 :flat)
            (:main ,@statements (:set :v-picture :a-picture))))
         (:fragment
-         `(,shader ,kind ,@declarations
-           (:uniform :int :u-picture-columns)
-           (:uniform :sampler2d :u-pictures)
-           (:input :uvec4 :v-picture 3 :flat)
-           (:main
-            ,@(butlast statements)
-            (:let :int :side (:choose (:< :gx :cw) 0 1))
-            (:let :int :picture (:- (:cast :int (:choose (:= :side 0) (:swizzle :v-picture :x)
-                                                          (:swizzle :v-picture :y)))
-                                    1))
-            (:if (:and (:>= :picture 0)
-                       (:or (:not :ink) (:= (:swizzle :v-picture :z) (:uint 0))))
-                 ((:let :vec4 :texel
-                    (:texel-fetch :u-pictures
-                                  (:ivec2 (:+ (:* (:% :picture :u-picture-columns) :cw)
-                                              (:- :gx (:* :side :cw)))
-                                          (:+ (:* (:/ :picture :u-picture-columns) :ch) :gy))
-                                  0))
-                  (:let :int :alpha
-                    (:/ (:cast :int (:+ (:* (:swizzle :texel :w) (:float 510)) (:float 1))) 2))
-                  (:let :int :red ,(picture-blend-form 16))
-                  (:let :int :green ,(picture-blend-form 8))
-                  (:let :int :blue ,(picture-blend-form 0))
-                  (:set :rgb (:cast :uint (:+ (:+ (:* :red 65536) (:* :green 256)) :blue)))))
-            ,@(last statements))))))))
+         (let ((blend (position :rgb statements :key #'third)))
+           `(,shader ,kind ,@declarations
+             (:uniform :int :u-picture-columns)
+             (:uniform :sampler2d :u-pictures)
+             (:input :uvec4 :v-picture 3 :flat)
+             (:main
+              ,@(subseq statements 0 blend)
+              (:let :int :side (:choose (:< :gx :cw) 0 1))
+              (:let :int :picture (:- (:cast :int (:choose (:= :side 0) (:swizzle :v-picture :x)
+                                                            (:swizzle :v-picture :y)))
+                                      1))
+              ,(picture-over-form :under t)
+              ,(nth blend statements)
+              ,(picture-over-form :rgb nil)
+              ,@(subseq statements (1+ blend))))))))))
 
 (defun checked-picture (picture line-size)
   "PICTURE is NIL or (PIXELS WIDTH HEIGHT X Y BELOW-TEXT): octets of red, green, blue

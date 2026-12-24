@@ -50,7 +50,8 @@ edits are additional to the integration adaptations documented above.
 * Pinned runtime dependencies
 scripts/deps.nix pins nixpkgs d482ef84049d9b7276b83a06e4e4d76983830097
 (the installed Autolith 0.67.0 package's pin) and selects SBCL, Alexandria,
-Babel, Bordeaux Threads, CFFI, FiveAM, ZPNG, Terminus fonts and libxkbcommon.
+Babel, Bordeaux Threads, CFFI, FiveAM, ZPNG, Terminus and Unscii fonts, FreeType
+and libxkbcommon.
 Nix retains source hashes and package license metadata for the closure.
 No application runtime dependency uses research files under .git/autolith-builds
 and no user Quicklisp initialization is needed.
@@ -60,6 +61,13 @@ and no user Quicklisp initialization is needed.
   Font License 1.1 (OFL-1.1), as declared by the pinned nixpkgs terminus_font
   derivation. The runtime resolves share/fonts/terminus/ter-u16n.otb through
   the pinned closure; distributors copying font data must preserve its notices.
+- Unscii fonts 2.1: separately packaged, not copied into this repository.
+  Upstream: http://viznut.fi/unscii/ , which places Unscii in the public domain
+  and notes that the "full" variants take further glyphs from GNU Unifont, under
+  its own licence. Distributors copying font data must check and preserve both.
+- FreeType 2.14.3: separately packaged native font dependency, under the FreeType
+  License or GPL-2.0. Upstream: https://www.freetype.org/ . common-term calls it
+  through CFFI for every font file but a Terminus OTB.
 - libxkbcommon 1.13.2: separately packaged native keyboard dependency, MIT.
   Upstream: https://xkbcommon.org/ . common-term uses its keyboard API through
   CFFI; Wayland transport and protocol dispatch are local Lisp implementations.

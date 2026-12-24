@@ -110,7 +110,7 @@
           ;; Invalid operations must not consume a candidate or reset a cursor.
           (atlas-test-rejects
            (lambda () (lispterm.gpu:atlas-ensure-glyph atlas (first replacements)
-                        (make-array 1 :element-type '(unsigned-byte 8) :initial-element 3))))
+                        (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0))))
           (check (zerop (probes)) "Rejected mask consumes no candidate")
           (loop for key in replacements for slot from 0 by 2 do (ensure-slot key slot))
           (let ((before (probes)))

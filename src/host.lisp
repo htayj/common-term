@@ -54,9 +54,11 @@ when the owner is supervising a display retained by failed startup."
     (sb-thread:with-mutex ((host-lock host)) (setf (host-thread host) nil))))
 
 (defun open (&key argv pty (backend :auto) (renderer :auto) display-name (title "common-term")
-                  (window-class "common-term") (rows 24) (columns 80) profile)
+                  (window-class "common-term") (rows 24) (columns 80) profile
+                  font font-size)
   "Open a graphical PTY host. Supplying PTY adopts it without spawning a child.
-PROFILE is a terminal profile, the name of one, or NIL for the default."
+PROFILE is a terminal profile, the name of one, or NIL for the default. FONT is
+the path of a font file and FONT-SIZE its height in pixels; NIL is the default."
   (unless (member backend '(:auto :x11 :wayland))
     (error 'host-error :operation :open :detail "Backend must be :auto, :x11, or :wayland"))
   (unless (member renderer '(:auto :gpu :cpu))
@@ -73,9 +75,11 @@ PROFILE is a terminal profile, the name of one, or NIL for the default."
          (pty (or pty (lispterm.pty:open-pty :rows rows :columns columns)))
          (host (%make-host :id (sb-thread:with-mutex (*hosts-lock*) (incf *next-host-id*))
                           :session (make-session pty rows columns profile)
-                          :configuration (list :backend backend :renderer renderer
-                                               :display-name display-name :title title
-                                               :window-class window-class)))
+                          :configuration `(:backend ,backend :renderer ,renderer
+                                               :display-name ,display-name :title ,title
+                                               :window-class ,window-class
+                                               ,@(when font (list :font-path font))
+                                               ,@(when font-size (list :font-size font-size)))))
          (startup (make-host-command
                    :operation :startup
                    :argument (when created-p

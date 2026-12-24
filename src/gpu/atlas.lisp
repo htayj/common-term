@@ -84,9 +84,8 @@
 
 (defun checked-mask (atlas mask)
   (unless (and (typep mask '(array (unsigned-byte 8) (*)))
-               (= (length mask) (* (atlas-tile-width atlas) (atlas-tile-height atlas)))
-               (every (lambda (v) (or (= v 0) (= v 255))) mask))
-    (error "Mask must be a binary row-major UB8 tile"))
+               (= (length mask) (* (atlas-tile-width atlas) (atlas-tile-height atlas))))
+    (error "Mask must be a row-major UB8 tile of coverage"))
   mask)
 
 (defun atlas-next-candidate (atlas free-p)

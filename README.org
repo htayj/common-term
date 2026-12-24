@@ -29,6 +29,38 @@ Use =--display NAME=, =--rows N=, =--columns N= and =--title TITLE= to customize
 the window. The pinned runtime includes Terminus OTB and libxkbcommon. See
 [[file:docs/packaging.org][packaging]] for overrides and the installed Autolith dependency closure.
 
+* Fonts
+=--font FILE= names the font and =--font-size PIXELS= its height; =COMTERM_FONT=
+and =COMTERM_FONT_SIZE= do the same from the environment. The default is
+Terminus at 16 pixels. FreeType reads every file but a Terminus =.otb=: outline
+fonts (TrueType, OpenType/CFF), drawn antialiased at the size asked for, and
+bitmap fonts such as PCF, shown at the size they have nearest to it. The cell is
+as wide as the font's digits, so use a monospaced font. Bold is the regular face
+struck twice, one pixel apart, whatever the font. A double-width character shows
+the left half of its glyph only.
+
+* Configuration
+At startup =common-term= loads =custom.lisp= and then =init.lisp= from
+=~/.config/common-term/= (=$XDG_CONFIG_HOME/common-term/=, or the directory
+=COMTERM_CONFIG_DIR= names). They are Lisp, read in the package
+=COMMON-TERM-USER=. =init.lisp= is yours; =custom.lisp= is for settings that
+programs save, and is loaded first so that =init.lisp= has the last word. The
+command line overrides both.
+
+#+begin_src lisp
+(common-term:configure
+ :font "/usr/share/fonts/dejavu/DejaVuSansMono.ttf" :font-size 18
+ :rows 40 :columns 120
+ :profile :xterm
+ :settings '(:scroll-on-key nil :scrollback-keys t))
+#+end_src
+
+=configure= takes =:font=, =:font-size=, =:rows=, =:columns=, =:backend=,
+=:renderer=, =:title=, =:window-class=, =:profile= and =:settings=, a list of the
+profile settings that =--help= describes. An error in a file is reported and the
+rest of that file skipped. =--no-init=, or a nonempty =COMTERM_NO_INIT=, loads
+neither file.
+
 Renderer selection is independent of the window backend. The default
 =--renderer auto= tries hardware GPU rendering, then uses the CPU renderer if
 GPU initialization is unavailable and cleanup succeeds. Use =--renderer gpu=

@@ -78,6 +78,20 @@ A block cursor is the inversion of its cell instead."
                 finally (return result)))
         color)))
 
+(defun blend-ink (foreground background ink)
+  "BACKGROUND with FOREGROUND over it as far as INK, from 0 to 255, covers the pixel."
+  (case ink
+    (0 background)
+    (255 foreground)
+    (t (loop with result = 0
+             for shift in '(16 8 0)
+             do (setf (ldb (byte 8 shift) result)
+                      (floor (+ (* (ldb (byte 8 shift) foreground) ink)
+                                (* (ldb (byte 8 shift) background) (- 255 ink))
+                                127)
+                             255))
+             finally (return result)))))
+
 (defun wide-cell-with-second-image (cell next cell-width)
   "CELL, showing the slice of NEXT when CELL is wide and only its second half, NEXT,
 has one: a wide cell is drawn whole, from its first column."
@@ -103,7 +117,7 @@ has one: a wide cell is drawn whole, from its first column."
              (mask (make-array (length glyph) :element-type '(unsigned-byte 8)))
              (image (cell-drawn-image cell)))
         (dotimes (i (length glyph))
-          (setf (aref mask i) (if (zerop (aref glyph i)) 0 255)))
+          (setf (aref mask i) (coverage glyph i)))
         (gpu-call "RENDERER-WRITE-CELL" (display-renderer-state d) col row
                   :glyph-key (list name (not (null (cell-bold cell))) span)
                   :mask mask :foreground foreground :background background
@@ -149,18 +163,21 @@ has one: a wide cell is drawn whole, from its first column."
             (dotimes (dx (* span cw sx))
               (let ((gx (floor dx sx)))
                 (when (and (< (+ x dx) right) (< (+ y dy) (display-height d)))
-                  (let* ((ink (or (< gx cursor-left) (>= gy cursor-top)
-                                  (and (or (not (cell-blink cell)) (display-blink-phase d))
-                                       (or (and (< gx cw) (= 1 (aref glyph (+ gx (* gy cw)))))
-                                           (and (cell-bold cell) (> gx 0) (<= gx cw)
-                                                (= 1 (aref glyph (+ (1- gx) (* gy cw)))))
-                                           (and (cell-underline cell) (= gy (- ch 2)))))))
-                         (color (if ink fg bg)))
+                  (let* ((shown (or (not (cell-blink cell)) (display-blink-phase d)))
+                         (ink (cond ((or (< gx cursor-left) (>= gy cursor-top)) 255)
+                                    ((not shown) 0)
+                                    ((and (cell-underline cell) (= gy (- ch 2))) 255)
+                                    (t (max (if (< gx cw) (coverage glyph (+ gx (* gy cw))) 0)
+                                            (if (and (cell-bold cell) (> gx 0) (<= gx cw))
+                                                (coverage glyph (+ (1- gx) (* gy cw)))
+                                                0)))))
+                         (under (if (and image (not above-text))
+                                    (cell-image-over image dx dy bg)
+                                    bg))
+                         (color (blend-ink fg under ink)))
                     (setf (aref fb (+ x dx (* (+ y dy) stride)))
                           (logior #xff000000
-                                  (if (and image (or above-text (not ink)))
-                                      (cell-image-over image dx dy color)
-                                      color)))))))))))
+                                  (if above-text (cell-image-over image dx dy color) color)))))))))))
     (when (< x right)
       (push (list x y (min (* span cw sx) (- right x)) ch)
             (display-damage d)))))
