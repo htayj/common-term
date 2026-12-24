@@ -17,6 +17,7 @@
                (:file "cell")
                (:file "screen-data")
                (:file "screen")
+               (:file "text-blocks")
                (:file "screen-profile")
                (:file "screen-metadata")
                (:file "screen-resize")
@@ -29,6 +30,7 @@
                (:file "char-write-definitions")
                (:file "char-write-cells")
                (:file "char-write")
+               (:file "text-sizing")
                (:file "area")
                (:file "graphics-command")
                (:file "graphics-store")
@@ -186,6 +188,7 @@
 (:file "graphics-png-tests")
 (:file "graphics-sixel-tests")
 (:file "graphics-inline-tests")
+(:file "text-sizing-tests")
 )) (:file "tests/engine-tests")))
 
 (defmethod perform ((operation test-op) (system (eql (find-system "lispterm/tests"))))

@@ -76,13 +76,13 @@ half is gone.  START and END must fall on row boundaries."
   (loop with lead-p = nil
         for index from start below end
         for cell = (aref cells index)
-        do (ecase (cell-width cell)
+        do (ecase (if (cell-block cell) 1 (cell-width cell))
              (0 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))
                 (setf lead-p nil))
              (1 (setf lead-p nil))
              (2 (setf lead-p (and (< (1+ index) end)
-                                  (zerop (cell-width (aref cells (1+ index))))))
+                                  (wide-tail-p (aref cells (1+ index)))))
                 (unless lead-p
                   (setf (aref cells index) (make-cell :bg (cell-bg cell))))))))
 
