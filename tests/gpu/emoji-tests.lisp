@@ -20,8 +20,8 @@
 
 (defun emoji-grid (columns rows seed)
   "The cells the terminal shows of generated text, some with pictures of a program."
-  (let* ((state (sb-ext:seed-random-state seed))
-         (screen (lispterm.engine:make-screen :columns columns :rows rows)))
+  (let ((state (sb-ext:seed-random-state seed))
+        (screen (lispterm.engine:make-screen :columns columns :rows rows)))
     (lispterm.engine:feed screen (babel:string-to-octets (emoji-screen-text state rows)
                                                          :encoding :utf-8))
     (let ((grid (lispterm::screen-grid screen)))
@@ -50,9 +50,9 @@
                  ;; So little room that glyphs still shown are forgotten and drawn again.
                  ("truetype/DejaVuSansMono.ttf" 27 "noto/NotoColorEmoji.ttf" 30000))
           for index from 0
-          do (let* ((lispterm.display::*color-glyph-octets*
-                      (or limit lispterm.display::*color-glyph-octets*))
-                    (columns 9) (rows 4))
+          do (let ((lispterm.display::*color-glyph-octets*
+                     (or limit lispterm.display::*color-glyph-octets*))
+                   (columns 9) (rows 4))
                (flet ((open-font ()
                         (lispterm.display::load-font (test-font-file name) size
                                                      :emoji-font (test-font-file emoji))))

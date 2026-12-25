@@ -52,9 +52,9 @@
 (defun closed-stdio-child (fd)
   ;; This entire process is disposable. Keep the master across the final exec
   ;; so test -t checks inherited stdio without a last-master-close hangup.
-  (let* ((shell (uiop:run-program '("sh" "-c" "command -v sh")
-                                  :output '(:string :stripped t)))
-         (pty (open-pty)))
+  (let ((shell (uiop:run-program '("sh" "-c" "command -v sh")
+                                 :output '(:string :stripped t)))
+        (pty (open-pty)))
     (sb-posix:close fd)
     (attach-slave-to-stdio pty :fds (list fd) :controlling-terminal nil :disposable t)
     (unless (and (= 1 (sb-unix:unix-isatty fd))
@@ -138,8 +138,8 @@
        (setf (symbol-function symbol) original))))
 (defun run-tests ()
   (setf *checks* 0)
-  (let* ((shell (uiop:run-program '("sh" "-c" "command -v sh") :output '(:string :stripped t)))
-         (initial-fds (fd-count)))
+  (let ((shell (uiop:run-program '("sh" "-c" "command -v sh") :output '(:string :stripped t)))
+        (initial-fds (fd-count)))
     (format t "(:shell ~S :spawn :posix-spawnp :platform :linux-x86-64-glibc)~%" shell)
     (check :abi-attributes (= 336 (cffi:foreign-type-size '(:struct lispterm.pty::spawn-attributes))))
     (check :abi-actions (= 80 (cffi:foreign-type-size '(:struct lispterm.pty::spawn-actions))))

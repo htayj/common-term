@@ -19,7 +19,7 @@ in pkgs.symlinkJoin {
       xorg.xorgserver xorg.xdpyinfo xorg.xkbcomp xdotool imagemagick sway-unwrapped wtype grim fastfetch vttest
       bash coreutils git util-linux procps jq dejavu_fonts noto-fonts-color-emoji bubblewrap
       lohit-fonts.devanagari
-    ] ++ [ testFonts (pkgs.fira-code.override { useVariableFont = false; }) ]);
+    ] ++ [ testFonts (pkgs.callPackage ../nix/mallet.nix { }) (pkgs.fira-code.override { useVariableFont = false; }) ]);
   # Stable runtime paths consumed by scripts/sbcl, independent of store hashes.
   postBuild = ''
     test -f "$out/share/fonts/terminus/ter-u16n.otb"
@@ -33,5 +33,7 @@ in pkgs.symlinkJoin {
     test -f "$out/lib/libgbm.so.1"
     test -f "$out/share/glvnd/egl_vendor.d/50_mesa.json"
     test -d "$out/lib/dri"
+  '' + pkgs.lib.optionalString verification ''
+    test -x "$out/bin/mallet"
   '';
 }

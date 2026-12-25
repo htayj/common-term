@@ -8,7 +8,7 @@
   (need (member backend '("x11" "wayland") :test #'equal) :keyboard-native-backend)
   (need (and (stringp run) (> (length run) 1) (char= (char run 0) #\/)
              (char/= (char run (1- (length run))) #\/)) :keyboard-native-run)
-  (let* ((root (concatenate 'string run "/")) (st (sb-posix:lstat run)))
+  (let ((root (concatenate 'string run "/")) (st (sb-posix:lstat run)))
     (need (and (sb-posix:s-isdir (sb-posix:stat-mode st))
                (= (sb-posix:stat-uid st) (sb-posix:getuid))
                (zerop (logand #o022 (sb-posix:stat-mode st)))

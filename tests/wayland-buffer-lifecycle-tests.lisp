@@ -70,11 +70,11 @@ The production display handler, buffer creation and wire dispatcher are unchange
 (defun buffer-test-retirement-replay (concatenated)
   (call-with-buffer-test-state
    (lambda (state buffer requests unmaps)
-     (let* ((wire (wayland-state-wire state))
-            ;; Exact received header from launch65, not merely a decoded mock.
-            (release (make-array 8 :element-type '(unsigned-byte 8)
-                                  :initial-contents '(16 0 0 0 0 0 8 0)))
-            (delete-id (buffer-test-frame 1 1 (u32-bytes 16))))
+     (let ((wire (wayland-state-wire state))
+           ;; Exact received header from launch65, not merely a decoded mock.
+           (release (make-array 8 :element-type '(unsigned-byte 8)
+                                 :initial-contents '(16 0 0 0 0 0 8 0)))
+           (delete-id (buffer-test-frame 1 1 (u32-bytes 16))))
        (setf (wayland-state-generation state) 1)
        (protocol-collect-buffers state)
        ;; Dispatch first so baseline failure is the observed unknown-object16,

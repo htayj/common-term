@@ -1,6 +1,8 @@
 (load (merge-pathnames "vttest-vt52-native-navigation.lisp" *load-truename*))
 (defpackage :vttest-vt52-native-navigation-tests
-  (:use :cl) (:local-nicknames (:io :vttest-vt52-native-io))
+  (:use :cl)
+  ; mallet:suppress unused-local-nicknames -- the files of this package that load later use it
+  (:local-nicknames (:io :vttest-vt52-native-io))
   (:export :fixture :publish :run-tests))
 (in-package :vttest-vt52-native-navigation-tests)
 (defparameter *outer* (format nil "Test of terminal response to IDENTIFY command~%Response was <27> / Z -- OK (means VT100 emulating VT52)~%Push <RETURN>"))
@@ -52,7 +54,7 @@
     (return-key 1)
     (wire-out "original VT52 graphics hold") (setf pause 2)
     (event :navigation-reached :hold 2)
-    (let* ((cp2 (checkpoint)) (outer nil) (menu nil))
+    (let ((cp2 (checkpoint)) (outer nil) (menu nil))
       (return-key 2) (wire-out *outer*) (setf outer (proof cp2 :outer-hold) pause 3)
       (event :navigation-reached :hold 3 :proof outer)
       (let ((cp3 (checkpoint)))

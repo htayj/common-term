@@ -136,9 +136,9 @@ ATLAS-CANDIDATE-PROBES counts actual slot reads for per-frame profiling."
             (error "A glyph key cannot change its mask; use a new key or atlas"))
           (return-from atlas-ensure-glyph
             (values slot (atlas-epoch atlas) (atlas-entry-pending-p entry))))))
-    (let* ((entries (atlas-entries atlas))
-           (slot (or (atlas-next-candidate atlas t)
-                     (atlas-next-candidate atlas nil))))
+    (let ((entries (atlas-entries atlas))
+          (slot (or (atlas-next-candidate atlas t)
+                    (atlas-next-candidate atlas nil))))
       (unless slot
         (grow-atlas atlas (1+ (length entries)))
         (setf entries (atlas-entries atlas)

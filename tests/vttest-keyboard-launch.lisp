@@ -90,12 +90,12 @@ internal font transport PLIST (:directory :pinned-truename :expected-title) for 
 run-level verifier. A nil :expected-title means no preclose title was observed, which
 must refuse font proof."
   (multiple-value-bind (font binary runtime) (native-runtime)
-    (let* ((hash (digest request-path))
-           (env (keyboard-gate-environment backend root request-path font binary runtime))
-           (args (list "--noprofile" "--norc"
-                       (or *keyboard-test-gate* (namestring (truename "tests/vttest-gate.sh")))
-                       backend))
-           (errors nil) (expected nil) (actual-gate-exit nil))
+    (let ((hash (digest request-path))
+          (env (keyboard-gate-environment backend root request-path font binary runtime))
+          (args (list "--noprofile" "--norc"
+                      (or *keyboard-test-gate* (namestring (truename "tests/vttest-gate.sh")))
+                      backend))
+          (errors nil) (expected nil) (actual-gate-exit nil))
       (dolist (name '("home" "cache" "config" "data" "tmp" "font-evidence"))
         (sb-posix:mkdir (native-path root name) #o700))
       (when (equal backend "wayland")

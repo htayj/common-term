@@ -54,8 +54,8 @@
 
 (defun %grow-history (history)
   "Double the room, with the oldest line at index 0."
-  (let* ((old-length (length (history-lines history)))
-         (start (history-start history)))
+  (let ((old-length (length (history-lines history)))
+        (start (history-start history)))
     (flet ((grown (old)
              (let ((new (make-array (* 2 old-length) :initial-element nil)))
                (replace new old :start2 start)

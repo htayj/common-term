@@ -14,10 +14,10 @@ Otherwise signal PIN-REFUSED with the details."
     (multiple-value-bind (out err exit)
         (uiop:run-program command :input nil :output :string :error-output :string
                                   :ignore-error-status t)
-      (let* ((details (list :command command :exit exit :stdout out :stderr err
-                            :expected expected))
-             (digest (and (eql exit 0) (equal err "") (stringp out) (>= (length out) 64)
-                          (subseq out 0 64))))
+      (let ((details (list :command command :exit exit :stdout out :stderr err
+                           :expected expected))
+            (digest (and (eql exit 0) (equal err "") (stringp out) (>= (length out) 64)
+                         (subseq out 0 64))))
         (unless (and digest
                      (every (lambda (ch) (find ch "0123456789abcdef")) digest)
                      (string= out (format nil "~a  ~a~%" digest (namestring path)))

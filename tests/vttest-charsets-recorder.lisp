@@ -201,6 +201,7 @@ No pause ordering beyond equality with the recorder's current pause is inferred.
 
 (defun predicate-details (expected actual expected-cursor actual-cursor content status n stage)
   "Explain every hold conjunct, without changing the original predicate. Exact grids retained."
+  (declare (ignore n))
   (list :stage stage :expected-grid expected :actual-grid actual :grid-match (string= expected actual)
         :expected-cursor expected-cursor :actual-cursor actual-cursor
         :cursor-match (and (= (getf expected-cursor :row) (getf actual-cursor :row))
@@ -473,8 +474,8 @@ No pause ordering beyond equality with the recorder's current pause is inferred.
                 (apply writer pty bytes args))))
           (symbol-function 'lispterm::session-write)
           (lambda (session bytes)
-            (let* ((entry (get-internal-real-time))
-                   (n (funcall enqueue session bytes)) (returned (get-internal-real-time)))
+            (let ((entry (get-internal-real-time))
+                  (n (funcall enqueue session bytes)) (returned (get-internal-real-time)))
               (when (plusp n)
                 (let ((origin (if lispterm::*enqueueing-response* :reply :driver)))
                   (setf (gethash (car (lispterm::session-input-tail session)) *sources*) origin)
@@ -548,8 +549,8 @@ No pause ordering beyond equality with the recorder's current pause is inferred.
                             (:vt52 (vttest-vt52-oracle:snapshot-columns snapshot)))))
         (terpri s)))))
 (defun cursor-matches-p (host snapshot)
-  (let* ((expected (getf (snapshot-metadata snapshot) :cursor))
-         (session (lispterm::host-session host)))
+  (let ((expected (getf (snapshot-metadata snapshot) :cursor))
+        (session (lispterm::host-session host)))
     (sb-thread:with-mutex ((lispterm::session-lock session))
       (let ((screen (lispterm::session-screen session)))
         (and (= (getf expected :row) (1+ (lispterm.engine:cursor-row screen)))

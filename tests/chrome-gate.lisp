@@ -5,7 +5,7 @@
 ;;;; there; without any all run.
 (defpackage #:lispterm.chrome.gate
   (:use #:cl) (:export #:run)
-  (:local-nicknames (#:x11 #:lispterm.display.x11) (#:wl #:lispterm.display.wayland)
+  (:local-nicknames (#:x11 #:lispterm.display.x11)
                     (#:sway #:lispterm.wayland-platform.gate))
   (:import-from #:lispterm.wayland-platform.gate #:check #:wait-until))
 (in-package #:lispterm.chrome.gate)

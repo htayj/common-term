@@ -37,9 +37,9 @@
                (let* ((cell (funcall cell-at column row))
                       (part (and cell (cell-block cell))))
                  (when part
-                   (let* ((block (block-part-block part))
-                          (left (- column (block-part-column part)))
-                          (top (- row (block-part-row part))))
+                   (let ((block (block-part-block part))
+                         (left (- column (block-part-column part)))
+                         (top (- row (block-part-row part))))
                      (when (plusp (+ top (text-block-scale block)))
                        (let* ((key (list left top block))
                               (verdict (gethash key verdicts :unknown)))

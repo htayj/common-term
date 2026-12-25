@@ -101,9 +101,9 @@
       (close-pty pty))))
 
 (defun stress-one (child-p)
-  (let* ((pty (open-pty)) (workers nil) (closers nil) (process nil)
-         (started (sb-thread:make-semaphore))
-         (payload (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 65)))
+  (let ((pty (open-pty)) (workers nil) (closers nil) (process nil)
+        (started (sb-thread:make-semaphore))
+        (payload (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 65)))
     (unwind-protect
          (progn
            (when child-p
@@ -132,9 +132,9 @@
            (let ((start (seconds)))
              (dotimes (i 3)
                (push (sb-thread:make-thread (lambda () (close-pty pty :timeout 0.01))) closers))
-             (let* ((close-results (mapcar #'join closers))
-                    (io-results (mapcar #'join workers))
-                    (elapsed (- (seconds) start)))
+             (let ((close-results (mapcar #'join closers))
+                   (io-results (mapcar #'join workers))
+                   (elapsed (- (seconds) start)))
                (check :stress-closers (every (lambda (result) (eq t result)) close-results))
                (check :stress-workers
                       (every (lambda (result) (or (member result '(:closed :eof))

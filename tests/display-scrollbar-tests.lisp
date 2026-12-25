@@ -18,8 +18,8 @@
   (let ((pixels (copy-seq (display-framebuffer d))) (width (display-width d)))
     (when scrollbar
       (destructuring-bind (above shown total) scrollbar
-        (let* ((right (* (display-columns d) (font-width (display-font d))))
-               (height (* (display-rows d) (font-height (display-font d)))))
+        (let ((right (* (display-columns d) (font-width (display-font d))))
+              (height (* (display-rows d) (font-height (display-font d)))))
           (multiple-value-bind (top size) (scrollbar-thumb above shown total height)
             (loop for y from top below (+ top size)
                   do (loop for x from (- right (scrollbar-width (font-width (display-font d)))) below right

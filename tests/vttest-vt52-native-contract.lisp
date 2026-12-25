@@ -29,8 +29,8 @@
         (eq :pass (getf capture :verdict)) (null (getf capture :reasons))
         (eql 2 (getf capture :pause)) (eql scale (getf capture :scale)))
         (error 'capture-refused :report capture))
-      (let* ((c (first (getf r :checks)))
-             (native (io:read-data root "recorder/pause-02-native.sexp")))
+      (let ((c (first (getf r :checks)))
+            (native (io:read-data root "recorder/pause-02-native.sexp")))
         (io:need (equal native (getf c :native)) "Recorder native identity mismatch")
         (loop for (k suffix) on '(:before "before.sexp" :ready "ready.sexp" :request "request"
               :request-sexp "request.sexp" :native-ready "native-ready.sexp" :pre "pre.sexp"
@@ -86,7 +86,7 @@
             (io:need (and (equal (getf n :navigation) (getf record :navigation))
               (equal (getf n :recorder-sha256) (getf (io:reference root "recorder/RESULT.sexp") :sha256)))))
           (setf reason :invalid-ledger)
-          (let* ((l (getf component :ledger)) (c (first (getf record :checks))))
+          (let ((l (getf component :ledger)) (c (first (getf record :checks))))
             (io:need l)
             (io:need (equal (getf c :native) (io:read-data root "recorder/pause-02-native.sexp"))))
           (setf reason :evidence-changed)

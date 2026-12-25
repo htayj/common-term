@@ -12,6 +12,10 @@
   (and (equal (font-source-path a) (font-source-path b))
        (eql (font-source-index a) (font-source-index b))))
 
+(defun parsed-integer (text)
+  "The integer TEXT is, or NIL."
+  (and text (handler-case (parse-integer text) (parse-error () nil))))
+
 (define-condition font-not-found (error)
   ((name :initarg :name :reader font-not-found-name))
   (:report (lambda (condition stream)
@@ -63,11 +67,10 @@ and its slant, each NIL when fontconfig gives no one number for it."
       (first (fc-match (format nil "~A:pixelsize=~D:weight=~D:slant=~D:variable=false"
                                (escaped-family name) size (if bold-p 200 80) (if italic-p 100 0))
                        '("file" "index" "family" "weight" "slant")))
-    (flet ((number (text) (ignore-errors (parse-integer text))))
-      (when (plusp (length file))
-        (values (make-font-source file (or (number index) 0))
-                (uiop:split-string families :separator ",")
-                (number weight) (number slant))))))
+    (when (plusp (length file))
+      (values (make-font-source file (or (parsed-integer index) 0))
+              (uiop:split-string families :separator ",")
+              (parsed-integer weight) (parsed-integer slant)))))
 
 (defun find-family (name size)
   "The source of the regular font of the family NAME and the family's own name, which
@@ -96,6 +99,7 @@ or NIL when it has none."
   "The source of the font NAME, a file or a family, and the name of the family if it
 is one. A name with a slash or of an existing file is a file."
   (if (or (pathnamep name) (find #\/ name)
+          ; mallet:suppress no-ignore-errors -- the name of a family need not be one a file can have
           (ignore-errors (uiop:file-exists-p (uiop:parse-native-namestring name))))
       (make-font-source (if (pathnamep name) (uiop:native-namestring name) name))
       (multiple-value-bind (source family) (find-family name size)
@@ -117,7 +121,7 @@ a terminal: (SOURCE . RANGES) of characters each."
           in (fc-match (format nil "monospace:pixelsize=~D" size)
                        '("file" "index" "color" "charset") :all-p t)
         unless (string-equal color "True")
-          collect (cons (make-font-source file (or (ignore-errors (parse-integer index)) 0))
+          collect (cons (make-font-source file (or (parsed-integer index) 0))
                         (parse-ranges ranges))))
 
 (defun system-emoji-font (size)
@@ -125,7 +129,7 @@ a terminal: (SOURCE . RANGES) of characters each."
   (destructuring-bind (&optional file index color)
       (first (fc-match (format nil "emoji:pixelsize=~D" size) '("file" "index" "color")))
     (when (string-equal color "True")
-      (make-font-source file (or (ignore-errors (parse-integer index)) 0)))))
+      (make-font-source file (or (parsed-integer index) 0)))))
 
 ;;; A font of one size often lies beside others that differ in the size they name.
 

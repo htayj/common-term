@@ -3,7 +3,9 @@
 (load (merge-pathnames "vttest-vt52-source-input-test-support.lisp" *load-truename*))
 (load (merge-pathnames "vttest-vt52-capture-adapter-test-support.lisp" *load-truename*))
 (defpackage :vttest-vt52-native-contract-tests
-  (:use :cl) (:local-nicknames (:io :vttest-vt52-native-io)
+  (:use :cl)
+  ; mallet:suppress unused-local-nicknames -- the files of this package that load later use it
+  (:local-nicknames (:io :vttest-vt52-native-io)
     (:a :vttest-vt52-capture-adapter-tests) (:c :vttest-vt52-native-contract))
   (:export :run-tests))
 (in-package :vttest-vt52-native-contract-tests)

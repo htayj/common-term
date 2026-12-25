@@ -109,7 +109,7 @@ whether there was none."
 
 (defun parse-opacity-option (text)
   "The number, exactly, that TEXT writes with digits and perhaps a point."
-  (let* ((point (position #\. text)) (digits (remove #\. text :count 1)))
+  (let ((point (position #\. text)) (digits (remove #\. text :count 1)))
     (unless (and (plusp (length digits)) (every #'digit-char-p digits))
       (error "--background-opacity requires a number from 0.0 to 1.0, not ~S" text))
     (/ (parse-integer digits) (expt 10 (if point (- (length text) point 1) 0)))))
@@ -355,9 +355,11 @@ still have the last word. An error in a file leaves everything as it was."
       ;; The slave remains the controlling terminal until process death. Closing
       ;; its master can SIGHUP this disposable process, so suppress HUP at exit.
       (sb-sys:enable-interrupt sb-unix:sighup :ignore)
+      ; mallet:suppress no-ignore-errors -- each step of the way out is taken whatever the one before did
       (when host
         (ignore-errors (uiop:symbol-call :lispterm.autolith :forget-host host))
         (ignore-errors (close host)))
+      ; mallet:suppress no-ignore-errors -- the diagnostics are closed whatever this does
       (ignore-errors (lispterm.pty:close-pty pty))
       (cl:close diagnostics))))
 

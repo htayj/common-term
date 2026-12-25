@@ -237,13 +237,13 @@
   t)
 
 (defun assert-gl-auto-cleanup-control (context)
-  (let* ((display (lispterm.display::make-display
-                   :owner sb-thread:*current-thread* :renderer-request :auto
-                   :font (lispterm.display::load-font nil 16) :width 16 :height 16))
-         (compile (symbol-function 'lispterm.gpu:compile-gl-shader))
-         (delete (symbol-function 'lispterm.gpu:gl-delete-shader))
-         (close (symbol-function 'lispterm.gpu:close-context))
-         (closes 0) (retained nil))
+  (let ((display (lispterm.display::make-display
+                  :owner sb-thread:*current-thread* :renderer-request :auto
+                  :font (lispterm.display::load-font nil 16) :width 16 :height 16))
+        (compile (symbol-function 'lispterm.gpu:compile-gl-shader))
+        (delete (symbol-function 'lispterm.gpu:gl-delete-shader))
+        (close (symbol-function 'lispterm.gpu:close-context))
+        (closes 0) (retained nil))
     (unwind-protect
          (call-with-driver-control
           'lispterm.gpu:compile-gl-shader

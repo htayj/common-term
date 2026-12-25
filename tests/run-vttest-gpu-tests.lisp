@@ -27,9 +27,9 @@
     (rejected (lambda () (vttest-gpu:validate-receipt receipt "cursor" :x11)))))
 
 ;; Synthetic persisted receipts test the reader/coverage wiring, not GPU execution.
-(let* ((root (uiop:ensure-directory-pathname (sb-ext:posix-getenv "LISPTERM_VTTEST_GPU_TEST_ARTIFACTS")))
-       (receipt (sample-receipt))
-       (inventory '(:expected ("cursor") :attempted ("cursor") :completed ("cursor"))))
+(let ((root (uiop:ensure-directory-pathname (sb-ext:posix-getenv "LISPTERM_VTTEST_GPU_TEST_ARTIFACTS")))
+      (receipt (sample-receipt))
+      (inventory '(:expected ("cursor") :attempted ("cursor") :completed ("cursor"))))
   (labels ((save (name value)
              (with-open-file (out (merge-pathnames name root) :direction :output
                                   :if-exists :supersede :if-does-not-exist :create)

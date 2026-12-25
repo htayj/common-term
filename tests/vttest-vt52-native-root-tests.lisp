@@ -8,8 +8,8 @@
 (defun check (x) (incf *count*) (assert x))
 (defun refuses (fn) (check (handler-case (progn (funcall fn) nil) (error () t))))
 (defun raw (root path text)
-  (let* ((bytes (sb-ext:string-to-octets text :external-format :utf-8))
-         (p (local-path root path :missing t)))
+  (let ((bytes (sb-ext:string-to-octets text :external-format :utf-8))
+        (p (local-path root path :missing t)))
     (assert (<= (length bytes) 8192))
     (let ((fd (sb-posix:open p (logior sb-posix:o-wronly sb-posix:o-creat sb-posix:o-excl) #o600)))
       (with-open-stream (s (sb-sys:make-fd-stream fd :output t :element-type '(unsigned-byte 8) :auto-close t))
@@ -52,9 +52,9 @@
     (check (eq (getf n :finalization) (getf (getf shared :cleanup) :finalization)))
     (refuses (lambda () (guard-tree shared)))
     (dolist (mode '(:candidate :final))
-      (let* ((assembled (vttest-vt52-native-root::component-tree
-                          (append (list :mode mode) shared)))
-             (path (format nil "boundary-~(~a~).sexp" mode)))
+      (let ((assembled (vttest-vt52-native-root::component-tree
+                         (append (list :mode mode) shared)))
+            (path (format nil "boundary-~(~a~).sexp" mode)))
         (check (equal assembled (guard-tree assembled)))
         (check (eq mode (getf assembled :mode)))
         (check (not (eq (getf (getf assembled :native-run) :finalization)

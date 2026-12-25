@@ -44,9 +44,9 @@
 (defun call-with-picture-displays (context columns rows function)
   "Call FUNCTION with a renderer and a function that draws a grid with both renderers,
 compares every pixel and returns the frame."
-  (let* ((cpu (parity-display (* 8 columns) (* 16 rows)))
-         (renderer (lispterm.gpu:make-renderer :context context :width (* 8 columns) :height (* 16 rows)
-                                               :cell-width 8 :cell-height 16)))
+  (let ((cpu (parity-display (* 8 columns) (* 16 rows)))
+        (renderer (lispterm.gpu:make-renderer :context context :width (* 8 columns) :height (* 16 rows)
+                                              :cell-width 8 :cell-height 16)))
     (unwind-protect
          (let ((gpu (parity-gpu-display cpu renderer)))
            (funcall function renderer
@@ -254,9 +254,9 @@ compares every pixel and returns the frame."
 
 (defun check-clipped-picture-cells (context)
   "A picture cell partly overwritten outside a whole row keeps its uncovered part."
-  (let* ((cpu (parity-display 48 32))
-         (renderer (lispterm.gpu:make-renderer :context context :width 48 :height 32
-                                               :cell-width 8 :cell-height 16)))
+  (let ((cpu (parity-display 48 32))
+        (renderer (lispterm.gpu:make-renderer :context context :width 48 :height 32
+                                              :cell-width 8 :cell-height 16)))
     (unwind-protect
          (let ((gpu (parity-gpu-display cpu renderer))
                (picture (noise-picture 40 32 3)))

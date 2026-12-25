@@ -203,12 +203,12 @@ table agrees on the text."
    (lambda (sender receiver)
      (for-cases (600)
        (destructuring-bind (name opcode . types) (pick *text-input-messages*)
-         (let* ((object (between 2 #xfeffffff)) (seen nil)
-                (values (loop for type in types
-                              collect (ecase type
-                                        (:u (random (expt 2 32)))
-                                        (:i (- (random (expt 2 32)) (expt 2 31)))
-                                        (:s (random-text 40))))))
+         (let ((object (between 2 #xfeffffff)) (seen nil)
+               (values (loop for type in types
+                             collect (ecase type
+                                       (:u (random (expt 2 32)))
+                                       (:i (- (random (expt 2 32)) (expt 2 31)))
+                                       (:s (random-text 40))))))
            (setf (gethash object (wl::wire-handlers receiver))
                  (lambda (id code payload)
                    (let ((offset 0))
@@ -355,7 +355,7 @@ preedit without the focus or after a commit without one, and a serial that count
                     (11 (wl::reset-text-input state)
                      (when focused (setf commit "" preedit nil shown nil))))
                   (loop for (kind . values) in (taken-events)
-                        for event = (if (eq kind :preedit) (apply #'ltd:make-preedit-event values))
+                        for event = (when (eq kind :preedit) (apply #'ltd:make-preedit-event values))
                         do (ecase kind
                              (:text (push (getf values :text) delivered))
                              (:preedit

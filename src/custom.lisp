@@ -143,7 +143,9 @@ new. A symbolic link stays one."
            (when mode (sb-posix:chmod new mode))
            (sb-posix:rename new (uiop:native-namestring file))
            (setf done-p t))
-      (unless done-p (ignore-errors (sb-posix:unlink new))))
+      (unless done-p
+        ; mallet:suppress no-ignore-errors -- the error that ended the save is the one to report
+        (ignore-errors (sb-posix:unlink new))))
     file))
 
 (defun save-configuration (&rest changes)

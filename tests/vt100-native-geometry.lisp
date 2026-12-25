@@ -134,8 +134,8 @@
        (not (eql (getf a :blink-phase) (getf b :blink-phase)))))
 (defun capture (host label &key (blink nil blink-p))
   (multiple-value-bind (before ready) (barrier host (getf (status host) :columns))
-    (let* ((name (format nil "~3,'0d-~a" (incf *capture*) label))
-           (g (getf ready :geometry)) (started (now)))
+    (let ((name (format nil "~3,'0d-~a" (incf *capture*) label))
+          (g (getf ready :geometry)) (started (now)))
       (save (concatenate 'string name ".before.sexp") before)
       (save (concatenate 'string name ".ready.sexp") ready)
       (snapshot host name)
@@ -186,13 +186,13 @@
 (defun immediate-sentinel (columns)
   (esc (format nil "[3;~dHI" (if (= columns 132) 100 70))))
 (defun payload (kind rows)
-  (let* ((columns (if (member kind '(:wide :repeat-wide :burst)) 132 80))
-         (prefix (ecase kind
-                   (:initial (concatenate 'string (esc "[2J") (esc "[H")))
-                   (:wide (esc "[?3h")) (:narrow (esc "[?3l"))
-                   (:repeat-wide (concatenate 'string (esc "[?3h") (esc "[?3h")))
-                   (:repeat-narrow (concatenate 'string (esc "[?3l") (esc "[?3l")))
-                   (:burst (concatenate 'string (esc "[?3l") (esc "[?3h") (esc "[?3l") (esc "[?3h"))))))
+  (let ((columns (if (member kind '(:wide :repeat-wide :burst)) 132 80))
+        (prefix (ecase kind
+                  (:initial (concatenate 'string (esc "[2J") (esc "[H")))
+                  (:wide (esc "[?3h")) (:narrow (esc "[?3l"))
+                  (:repeat-wide (concatenate 'string (esc "[?3h") (esc "[?3h")))
+                  (:repeat-narrow (concatenate 'string (esc "[?3l") (esc "[?3l")))
+                  (:burst (concatenate 'string (esc "[?3l") (esc "[?3h") (esc "[?3l") (esc "[?3h"))))))
     ;; The sentinel immediately follows the last mode command in the same write.
     ;; No later command paints its cell, including the column100 edge marker.
     (concatenate 'string prefix (immediate-sentinel columns) (marker-text columns rows))))
@@ -657,8 +657,8 @@
                 (let ((bad (copy-tree next))) (decf (getf (getf bad :geometry) :frame-generation)) (check (not (fresh-p s bad scale))))
                 (check (not (vttest-check:geometry-capture-ready-p s (- 3 scale)))))
               (check (= (* 80 (getf g :cell-width)) (getf g :actual-width)))))))
-      (let* ((s (mock-status)) (e '(:logical-width 640 :logical-height 384 :scale 1 :pixel-width 640 :pixel-height 384
-                                    :x 0 :y 0 :output-x 0 :output-y 0 :output-width 1280 :output-height 800)))
+      (let ((s (mock-status)) (e '(:logical-width 640 :logical-height 384 :scale 1 :pixel-width 640 :pixel-height 384
+                                   :x 0 :y 0 :output-x 0 :output-y 0 :output-width 1280 :output-height 800)))
         (check (external-proof-p s e 1))
         (dolist (key '(:logical-width :pixel-width :scale :output-width :output-height))
           (let ((bad (copy-list e))) (setf (getf bad key) 0) (check (not (external-proof-p s bad 1)))))

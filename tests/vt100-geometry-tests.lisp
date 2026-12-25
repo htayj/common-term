@@ -24,8 +24,8 @@
 (defun engine-tests ()
   (let ((packet (bytes (concatenate 'string (esc "[?3h") (esc "[1;100H") "X"))))
     (dotimes (split (1+ (length packet)))
-      (let* ((s (lispterm.engine:make-screen :columns 80 :rows 24))
-             (tabs (list 3 11 19)))
+      (let ((s (lispterm.engine:make-screen :columns 80 :rows 24))
+            (tabs (list 3 11 19)))
         (feed s (concatenate 'string (esc "[3;20r") (esc "[?6h")
                              (esc "[31m") (esc ")0") (string #\So) (esc "[?5h") "OLD"))
         (setf (nerimux/terminal/types:screen-tab-stops s) tabs
@@ -112,8 +112,8 @@
            (lispterm::window-geometry-event host d (ltd:make-resize-event :rows 25 :columns 90 :interactive-p t))
            (check (= 90 (lispterm.engine:columns s)))
            (check (char= #\C (char-at s 0 0)) "manual resize preserves content")
-           (let* ((r (ltd:request-grid-size d 132 25 4))
-                  (old-epoch (getf (ltd:geometry-status d) :epoch)))
+           (let ((r (ltd:request-grid-size d 132 25 4))
+                 (old-epoch (getf (ltd:geometry-status d) :epoch)))
              ;; Same engine generation under new font metrics is a distinct epoch.
              (setf (ltd:display-font d) (ltd::load-font
                    (or (first (directory "/nix/store/*-terminus-font-*/share/fonts/terminus/ter-u20n.otb"))
@@ -282,7 +282,6 @@ configures; active phases do not."
    (lambda (state old-buffer requests unmaps)
      (declare (ignore unmaps))
      (let* ((d (lispterm.geometry.tests::fake-display 80 2))
-            (wire (wayland-state-wire state))
             (font (lispterm.display:display-font d))
             (width (* 132 (lispterm.display:font-width font)))
             (height (* 2 (lispterm.display:font-height font)))
@@ -320,8 +319,8 @@ configures; active phases do not."
          (lispterm.geometry.tests::check (protocol-present state (lispterm.display:display-framebuffer d) width height))
          (lispterm.geometry.tests::check (not (protocol-present state (lispterm.display:display-framebuffer d) width height))
                                         "frame pending is nonblocking")
-         (let* ((buffer (find-if (lambda (b) (not (eq b old-buffer))) (wayland-state-buffers state)))
-                (frame (first (geometry-test-callbacks state))))
+         (let ((buffer (find-if (lambda (b) (not (eq b old-buffer))) (wayland-state-buffers state)))
+               (frame (first (geometry-test-callbacks state))))
            (lispterm.geometry.tests::check (= (* width scale) (shm-buffer-width buffer)))
            (lispterm.geometry.tests::check (= (* height scale) (shm-buffer-height buffer)))
            (lispterm.geometry.tests::check (member old-buffer (wayland-state-buffers state)))
@@ -376,8 +375,8 @@ configures; active phases do not."
 
 (in-package #:lispterm.geometry.tests)
 (defun x11-protocol-tests ()
-  (let* ((d (fake-display)) (requests nil) (callbacks nil)
-         (s (lispterm.display.x11::make-x-state :client :fake :window 42)))
+  (let ((d (fake-display)) (requests nil) (callbacks nil)
+        (s (lispterm.display.x11::make-x-state :client :fake :window 42)))
     (setf (ltd:display-backend d) :x11 (ltd:display-backend-state d) s)
     (with-functions
         ((xclhb:configure-window (lambda (&rest args) (push args requests)))
@@ -399,9 +398,9 @@ configures; active phases do not."
 
 (defun call-with-x11-renderer (function)
   "Keep rendering and geometry callbacks real; replace only native transport."
-  (let* ((d (fake-display)) (session (lispterm::make-session nil 24 80))
-         (state (lispterm.display.x11::make-x-state :client :fake :window 42))
-         (callbacks nil) (blits 0) (configures 0) (clock 0))
+  (let ((d (fake-display)) (session (lispterm::make-session nil 24 80))
+        (state (lispterm.display.x11::make-x-state :client :fake :window 42))
+        (callbacks nil) (blits 0) (configures 0) (clock 0))
     (setf (ltd:display-backend d) :x11 (ltd:display-backend-state d) state
           (lispterm::session-last-title session)
           (nerimux/terminal:screen-title (lispterm::session-screen session)))

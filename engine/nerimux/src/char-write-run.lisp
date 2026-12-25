@@ -64,9 +64,9 @@
   (let ((lead (aref bytes index)))
     (if (or (< lead #xC0) (= lead #xFF))
         (values #xFFFD (1+ index))
-        (let* ((count (cond ((< lead #xE0) 1) ((< lead #xF0) 2) (t 3)))
-               (code (logand lead (cond ((< lead #xE0) #x1F) ((< lead #xF0) #x0F) (t #x07))))
-               (next (1+ index)))
+        (let ((count (cond ((< lead #xE0) 1) ((< lead #xF0) 2) (t 3)))
+              (code (logand lead (cond ((< lead #xE0) #x1F) ((< lead #xF0) #x0F) (t #x07))))
+              (next (1+ index)))
           (declare (type (and fixnum unsigned-byte) code next))
           (loop repeat count
                 do (when (>= next end)

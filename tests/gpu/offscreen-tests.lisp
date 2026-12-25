@@ -36,8 +36,8 @@
     actual))
 
 (defun gpu-first-frame-check ()
-  (let* ((context (lispterm.gpu:open-context))
-         (cpu (parity-display 51 35)) (renderer nil))
+  (let ((context (lispterm.gpu:open-context))
+        (cpu (parity-display 51 35)) (renderer nil))
     (unwind-protect
          (progn
            (lispterm.gpu:require-hardware-context context)
@@ -91,9 +91,9 @@
   (let ((grid (make-array (list rows columns))))
     (dotimes (row rows)
       (dotimes (column columns)
-        (let* ((flags (mod (+ iteration column (* 3 row)) 8))
-               (wide (and (evenp column) (< (1+ column) columns) (oddp iteration)))
-               (continuation (and (oddp column) (oddp iteration))))
+        (let ((flags (mod (+ iteration column (* 3 row)) 8))
+              (wide (and (evenp column) (< (1+ column) columns) (oddp iteration)))
+              (continuation (and (oddp column) (oddp iteration))))
           (setf (aref grid row column)
                 (lispterm.display::make-cell
                  :char (code-char (+ 33 (mod (+ (* iteration 7) column (* 3 row)) 90)))

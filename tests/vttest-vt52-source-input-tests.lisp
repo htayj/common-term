@@ -5,7 +5,7 @@
 (defun replace-one (text old new)
   (let ((at (or (search old text) (error "Missing mutation target"))))
     (concatenate 'string (subseq text 0 at) new (subseq text (+ at (length old))))))
-(let* ((pins (manifest-paths)) (paths (shell-paths)) (text (shell-text)) (checks 0))
+(let ((pins (manifest-paths)) (paths (shell-paths)) (text (shell-text)) (checks 0))
   (flet ((check (value) (incf checks) (assert value)))
     (check (vttest-vt52-source-pins:expected-p pins))
     (check (= (length pins) (length (remove-duplicates pins :test #'equal))))

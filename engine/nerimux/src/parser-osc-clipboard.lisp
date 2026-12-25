@@ -28,13 +28,13 @@
 (defun %decode-base64-group (alphabet encoded-string group-start)
   "Decode one 4-character Base64 group starting at GROUP-START in ENCODED-STRING.
    Returns (values byte0-or-nil byte1-or-nil byte2-or-nil)."
-  (let* ((index-a (%alphabet-index alphabet (char encoded-string group-start)))
-         (index-b
-          (%alphabet-index alphabet (char encoded-string (1+ group-start))))
-         (index-c
-          (%alphabet-index alphabet (char encoded-string (+ group-start 2))))
-         (index-d
-          (%alphabet-index alphabet (char encoded-string (+ group-start 3)))))
+  (let ((index-a (%alphabet-index alphabet (char encoded-string group-start)))
+        (index-b
+         (%alphabet-index alphabet (char encoded-string (1+ group-start))))
+        (index-c
+         (%alphabet-index alphabet (char encoded-string (+ group-start 2))))
+        (index-d
+         (%alphabet-index alphabet (char encoded-string (+ group-start 3)))))
     (when (and index-a index-b)
       (values (%b64-byte0 index-a index-b)
               (when index-c
@@ -45,16 +45,16 @@
 (defun %base64-decode (encoded-string)
   "Decode Base64-encoded ENCODED-STRING into a byte vector."
   (when (and (stringp encoded-string) (zerop (mod (length encoded-string) 4)))
-    (let* ((alphabet +base64-alphabet+)
-           (input-length (length encoded-string))
-           (output
-            (make-array 0
-                        :element-type
-                        '(unsigned-byte 8)
-                        :fill-pointer
-                        0
-                        :adjustable
-                        t)))
+    (let ((alphabet +base64-alphabet+)
+          (input-length (length encoded-string))
+          (output
+           (make-array 0
+                       :element-type
+                       '(unsigned-byte 8)
+                       :fill-pointer
+                       0
+                       :adjustable
+                       t)))
       (loop for group-start from 0 below input-length by 4
             do (multiple-value-bind (byte0 byte1 byte2)
                    (%decode-base64-group alphabet encoded-string group-start)
@@ -75,23 +75,23 @@
             for b0 = (aref bytes i)
             for b1 = (and (< (1+ i) n) (aref bytes (1+ i)))
             for b2 = (and (< (+ i 2) n) (aref bytes (+ i 2)))
-            do (let* ((x (ash b0 -2))
-                      (y
-                       (logior (ash (ldb (byte 2 0) b0) 4)
-                               (if b1
-                                   (ash b1 -4)
-                                   0)))
-                      (z
-                       (if b1
-                           (logior (ash (ldb (byte 4 0) b1) 2)
-                                   (if b2
-                                       (ash b2 -6)
-                                       0))
-                           64))
-                      (w
-                       (if b2
-                           (ldb (byte 6 0) b2)
-                           64)))
+            do (let ((x (ash b0 -2))
+                     (y
+                      (logior (ash (ldb (byte 2 0) b0) 4)
+                              (if b1
+                                  (ash b1 -4)
+                                  0)))
+                     (z
+                      (if b1
+                          (logior (ash (ldb (byte 4 0) b1) 2)
+                                  (if b2
+                                      (ash b2 -6)
+                                      0))
+                          64))
+                     (w
+                      (if b2
+                          (ldb (byte 6 0) b2)
+                          64)))
                  (write-char (char alphabet x) out)
                  (write-char (char alphabet y) out)
                  (write-char

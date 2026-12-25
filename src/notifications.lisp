@@ -84,4 +84,5 @@ gave it and then what the user did. REPLACE is the number of the one this replac
 
 (defun close-shown-notification (shown)
   "Take the notification off the desktop. notify-send does so when interrupted."
+  ; mallet:suppress no-ignore-errors -- the process may have ended by itself
   (ignore-errors (sb-ext:process-kill (shown-notification-process shown) sb-posix:sigint)))

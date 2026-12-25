@@ -463,10 +463,10 @@
       (record "offline-arguments.sexp" (list :fresh-trace fresh :rejected 13))
       (incf passed))
     (format t "real-wayland-launch offline PASS ~D monitor/cleanup controls; no display opened~%" passed)))
-(let* ((arguments (uiop:command-line-arguments))
-       (*evidence* (merge-pathnames
-                    (format nil ".build/real-wayland-launch-~D-~D/" (get-universal-time) (sb-posix:getpid))
-                    *root*)))
+(let ((arguments (uiop:command-line-arguments))
+      (*evidence* (merge-pathnames
+                   (format nil ".build/real-wayland-launch-~D-~D/" (get-universal-time) (sb-posix:getpid))
+                   *root*)))
   (ensure-directories-exist *evidence*)
   (uiop:with-current-directory (*root*)
     (handler-case

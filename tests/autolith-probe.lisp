@@ -46,12 +46,12 @@
     metrics))
 (defun active-test (application)
   ;; This function is invoked by Lisp input in the real application's controller.
-  (let* ((before (loop for fd below 3 collect (sb-posix:readlink (format nil "/proc/self/fd/~D" fd))))
-         (streams (list *standard-input* *standard-output* *error-output* *terminal-io*))
-          (shell (progn
-                   (assert (eq :continue (lispterm.autolith::graphical-shell-command application)))
-                   (find-if (lambda (host) (not (eq host *host*)))
-                            (loop for host being the hash-values of lispterm::*hosts* collect host)))))
+  (let ((before (loop for fd below 3 collect (sb-posix:readlink (format nil "/proc/self/fd/~D" fd))))
+        (streams (list *standard-input* *standard-output* *error-output* *terminal-io*))
+         (shell (progn
+                  (assert (eq :continue (lispterm.autolith::graphical-shell-command application)))
+                  (find-if (lambda (host) (not (eq host *host*)))
+                           (loop for host being the hash-values of lispterm::*hosts* collect host)))))
       (assert shell)
       (assert (not (eq (lispterm::session-pty (lispterm::host-session shell))
                        (lispterm::session-pty (lispterm::host-session *host*)))))

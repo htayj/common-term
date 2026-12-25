@@ -246,8 +246,8 @@ Returns the exact comparison plus input identity and cursor metadata."
                                          :output :string))))
     (uiop:run-program (list magick input-png "-depth" "8"
                             (concatenate 'string "rgba:" (namestring raw))))
-    (let* ((rgba (read-bytes raw))
-           (rgb (make-array (* width height 3) :element-type '(unsigned-byte 8))))
+    (let ((rgba (read-bytes raw))
+          (rgb (make-array (* width height 3) :element-type '(unsigned-byte 8))))
       (assert (= (* width height 4) (length rgba)))
       (assert (loop for p from 3 below (length rgba) by 4 always (= 255 (aref rgba p))))
       (dotimes (p (* width height))

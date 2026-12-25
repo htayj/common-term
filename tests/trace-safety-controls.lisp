@@ -46,6 +46,7 @@
 (let ((lispterm.trace:*trace* nil) (evaluated 0))
   (lispterm.trace:trace-event (incf evaluated) :value (incf evaluated))
   (check :disabled-no-evaluation (zerop evaluated)))
+; mallet:suppress unused-local-functions -- it takes the place of the clock the macro calls
 (flet ((lispterm.trace:monotonic-ns () (error "clock evaluated")))
   (let ((lispterm.trace:*trace* nil))
     (check :disabled-no-clock (safely (lispterm.trace:trace-event :unused) t)))
@@ -124,8 +125,8 @@
          (lispterm.latency:measurement-error () t)
          (error () nil)))
 
-(let* ((recorder (lispterm.latency:make-recorder "SAFE" 4))
-       (original (make-condition 'simple-error :format-control "body failure")))
+(let ((recorder (lispterm.latency:make-recorder "SAFE" 4))
+      (original (make-condition 'simple-error :format-control "body failure")))
   (check :workload-error-not-masked
          (eq original
              (handler-case
@@ -155,12 +156,12 @@
 ;; Pause the actual macro BEFORE recorder admission, during a fallible clock or
 ;; argument. Retirement must wait, reject the failure, and isolate the next run.
 (defun boundary-retirement-control (location)
-  (let* ((entered (sb-thread:make-semaphore)) (release (sb-thread:make-semaphore))
-         (retiring (sb-thread:make-semaphore)) (done (sb-thread:make-semaphore))
-         (next-entered (sb-thread:make-semaphore)) (next-release (sb-thread:make-semaphore))
-         (fault (make-condition 'simple-error :format-control "paused boundary failure"))
-         (reporter nil) (first-result nil) (first-failure nil) (next-result nil)
-         (retire (symbol-function 'lispterm.trace::retire-trace-boundary)))
+  (let ((entered (sb-thread:make-semaphore)) (release (sb-thread:make-semaphore))
+        (retiring (sb-thread:make-semaphore)) (done (sb-thread:make-semaphore))
+        (next-entered (sb-thread:make-semaphore)) (next-release (sb-thread:make-semaphore))
+        (fault (make-condition 'simple-error :format-control "paused boundary failure"))
+        (reporter nil) (first-result nil) (first-failure nil) (next-result nil)
+        (retire (symbol-function 'lispterm.trace::retire-trace-boundary)))
     (flet ((pause ()
              (sb-thread:signal-semaphore entered)
              (sb-thread:wait-on-semaphore release)
@@ -183,6 +184,7 @@
                                    (lambda ()
                                      (ecase location
                                        (:argument (lispterm.trace:trace-event :paused :value (pause)))
+                                       ; mallet:suppress unused-local-functions -- it takes the place of the clock the macro calls
                                        (:clock (flet ((lispterm.trace:monotonic-ns () (pause)))
                                                  (lispterm.trace:trace-event :paused)))))))
                             (sb-thread:wait-on-semaphore entered))))

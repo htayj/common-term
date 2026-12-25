@@ -15,11 +15,11 @@
 
 (defun check-authored-paths (root)
   ;; Include committed, staged, unstaged and nonignored untracked changes.
-  (let* ((baseline (nul-paths (git-output root "ls-tree" "-r" "--name-only" "-z"
-                                         *cpu-baseline*)))
-         (changed (nul-paths (git-output root "diff" "--name-only" "-z"
-                                        "--diff-filter=ACMRT" *cpu-baseline* "--")))
-         (untracked (nul-paths (git-output root "ls-files" "--others" "--exclude-standard" "-z"))))
+  (let ((baseline (nul-paths (git-output root "ls-tree" "-r" "--name-only" "-z"
+                                        *cpu-baseline*)))
+        (changed (nul-paths (git-output root "diff" "--name-only" "-z"
+                                       "--diff-filter=ACMRT" *cpu-baseline* "--")))
+        (untracked (nul-paths (git-output root "ls-files" "--others" "--exclude-standard" "-z"))))
     (dolist (path (union changed untracked :test #'equal))
       (check (allowed-authored-path-p path (member path baseline :test #'equal))
              "Migration contains disallowed authored file: ~A" path)))

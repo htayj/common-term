@@ -54,7 +54,7 @@ is the FACE-SHAPING of a font that draws, :NONE when it has none, NIL before it 
 
 (defun parse-otb (v &optional path)
   "Decode the OTB octets V, kept as the font's bytes. PATH, if given, is recorded."
-  (let* ((tables (make-hash-table :test 'equal)))
+  (let ((tables (make-hash-table :test 'equal)))
     (dotimes (i (be16 v 4))
       (let ((p (+ 12 (* i 16))))
         (setf (gethash (map 'string #'code-char (subseq v p (+ p 4))) tables)
@@ -142,12 +142,12 @@ is the FACE-SHAPING of a font that draws, :NONE when it has none, NIL before it 
               (error "Unsupported EBDT image format ~d" image-format))
             (dotimes (y height)
               (dotimes (x width)
-                (let* ((bit
-                        (if (= image-format 1)
-                            (+ (* y (* 8 (ceiling width 8))) x)
-                            (+ (* y width) x)))
-                       (dx (+ left x))
-                       (dy (+ top y)))
+                (let ((bit
+                       (if (= image-format 1)
+                           (+ (* y (* 8 (ceiling width 8))) x)
+                           (+ (* y width) x)))
+                      (dx (+ left x))
+                      (dy (+ top y)))
                   (when
                       (and (<= 0 dx) (< dx cells-width) (<= 0 dy)
                            (< dy (font-height font)))

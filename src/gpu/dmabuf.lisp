@@ -388,8 +388,8 @@ holds neither BUFFER nor its target. At disconnect the entry is removed."
   (lispterm.gpu:dma-destroy (dma-buffer-target buffer)))
 
 (defun dma-import (state dma target)
-  (let* ((wire (wayland-state-wire state)) (failed nil)
-         (buffer (make-dma-buffer :target target :generation (wayland-state-generation state))))
+  (let ((wire (wayland-state-wire state)) (failed nil)
+        (buffer (make-dma-buffer :target target :generation (wayland-state-generation state))))
     ;; Publish one durable owner before any protocol request or callback. The
     ;; caller tests pool membership on unwind, never normal-return timing.
     (sb-sys:without-interrupts

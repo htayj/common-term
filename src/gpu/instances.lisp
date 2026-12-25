@@ -129,14 +129,14 @@ OFFSET. FIELDS are the INSTANCE-BUFFER-WRITE keywords. Return true when OCTETS c
                                    strike overline underline-color)
   "Validate the complete record before mutation; dirty only changed records.
 Fields: column,row,slot,flags,fg,bg,span,line-code, all little-endian uint32."
-  (let* ((fields (instance-record-fields
-                  (instance-buffer-columns buffer) (instance-buffer-rows buffer)
-                  (instance-buffer-slot-limit buffer) column row
-                  :slot slot :foreground foreground :background background
-                  :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                  :cursor cursor :strike strike :overline overline
-                  :underline-color underline-color))
-         (index (+ column (* row (instance-buffer-columns buffer)))))
+  (let ((fields (instance-record-fields
+                 (instance-buffer-columns buffer) (instance-buffer-rows buffer)
+                 (instance-buffer-slot-limit buffer) column row
+                 :slot slot :foreground foreground :background background
+                 :bold bold :underline underline :hidden hidden :span span :line-size line-size
+                 :cursor cursor :strike strike :overline overline
+                 :underline-color underline-color))
+        (index (+ column (* row (instance-buffer-columns buffer)))))
     (when (instance-store-record (instance-buffer-octets buffer) (* index +instance-stride+) fields)
       (setf (sbit (instance-buffer-dirty buffer) index) 1)
       t)))

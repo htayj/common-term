@@ -80,6 +80,7 @@ case $gate in
  configuration) exec scripts/sbcl --script tests/run-configuration-tests.lisp ;;
  configuration-window) exec tests/configuration-gate.sh "$@" ;;
  descriptors) exec tests/descriptors-gate.sh "$@" ;;
+ lint) exec tests/lint-gate.sh "$@" ;;
  modern-modes) exec tests/modern-mode-gate.sh "$@" ;;
  geometry) exec scripts/sbcl --script tests/run-vt100-geometry-tests.lisp ;;
  native-geometry) exec tests/vt100-native-geometry.sh "$@" ;;

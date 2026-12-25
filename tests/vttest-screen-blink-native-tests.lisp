@@ -93,9 +93,9 @@
                 (equal (blink-refusal-observations c) (gens 2 1 :epoch-at 111/10))))))
 
 (defun proof-tests ()
-  (let* ((chain (blink-chain-record 15 (gens 1 2) (gens 2 4)))
-         (selection (blink-selection-record 15 t 500 (gens 5 2)))
-         (ready (with (gen 6) :frames 17)))
+  (let ((chain (blink-chain-record 15 (gens 1 2) (gens 2 4)))
+        (selection (blink-selection-record 15 t 500 (gens 5 2)))
+        (ready (with (gen 6) :frames 17)))
     (flet ((refused (error &key (chain chain) (selection selection) (ready ready) (target 500)
                               (pause 15))
              (multiple-value-bind (ok errors) (validate-blink-proof pause chain selection ready target)

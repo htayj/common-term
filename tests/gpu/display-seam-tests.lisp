@@ -136,7 +136,7 @@
                (setf failure nil)
                (close-display-renderer d))
              ;; Cached CPU callers must continue resolving the live RENDER-CELL function.
-             (let* ((d (fresh)) (old (symbol-function 'render-cell)) (count 0))
+             (let ((d (fresh)) (old (symbol-function 'render-cell)) (count 0))
                (unwind-protect
                     (progn
                       (setf (symbol-function 'render-cell)

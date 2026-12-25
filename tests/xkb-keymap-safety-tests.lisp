@@ -49,8 +49,8 @@
       (free-string text) (wl::%xkb-keymap-unref keymap) (wl::%xkb-context-unref context))))
 (defun run ()
   (setf *checks* 0)
-  (let* ((bytes (valid-bytes)) (baseline (fd-count))
-         (original (symbol-function 'wl::%keymap-pread)))
+  (let ((bytes (valid-bytes)) (baseline (fd-count))
+        (original (symbol-function 'wl::%keymap-pread)))
     (unwind-protect
         (progn
           ;; The former mmap implementation crashes on this exact advertised length.

@@ -80,7 +80,7 @@
       (assert (funcall opened))))
   ;; One that cannot be read is reported once, passed over, and not tried again
   ;; in another size.
-  (let* ((*error-output* (make-string-output-stream)))
+  (let ((*error-output* (make-string-output-stream)))
     (multiple-value-bind (font opened) (counting-font (list "/dev/null" "/nowhere/at/all.ttf" dejavu))
       (assert (some #'plusp (drawn font snowman)))
       (assert (equal '("DejaVuSansMono.ttf") (funcall opened)))
@@ -315,7 +315,7 @@
           (when next
             (assert (if (eq direction :up) (> (font-size next) (font-size font))
                         (< (font-size next) (font-size font))))
-            (let* ((before (funcall look font)) (current font))
+            (let ((before (funcall look font)) (current font))
               (setf font next)
               (let ((back (resize (if (eq direction :up) :down :up))))
                 (assert (and back (equalp before (funcall look back))) ()

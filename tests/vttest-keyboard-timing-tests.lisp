@@ -75,7 +75,7 @@
     root))
 
 (defun timing-controls ()
-  (let* ((root (timed-root (recorder))) (m (k:make-manifest "x11")))
+  (let ((root (timed-root (recorder))) (m (k:make-manifest "x11")))
     (dolist (label '("keyboard-cursor" "keyboard-keypad"))
       (check (eq :pass (timing-of root label)) (list label :mock-timing-flow)))
     (check (eq :fail (timing-of root "keyboard-cursor" 2)) :scale-mismatch)
@@ -115,8 +115,8 @@
   (expect-timing (mutated :duplicate-name nil :cursor '(:duplicate t)) :fail :duplicate-name "CAPTURE-ORDER")
   (expect-timing (mutated :wrong-key-bytes nil :cursor (list :wrong (c::esc "[A"))) :fail :wrong-key-bytes "BYTES")
   (expect-timing (mutated :clock-regression
-                          (lambda (r) (let* ((p (c::cat r "recorder/keyboard-cursor.events.sexp"))
-                                            (es (k::events-of "keyboard-cursor" (c::cat r "recorder/"))))
+                          (lambda (r) (let ((p (c::cat r "recorder/keyboard-cursor.events.sexp"))
+                                           (es (k::events-of "keyboard-cursor" (c::cat r "recorder/"))))
                                        (setf (getf (nth 6 es) :time) 0) (save-events p es))))
                  :fail :clock-regression "BYTES")
   (flet ((proof (suffix) (let ((root (mock-proofs (recorder))))

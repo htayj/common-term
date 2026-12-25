@@ -294,9 +294,9 @@ being resized, or tiled on any edge. Such a window does not take a size it is as
   "Release constraints on every exit and close the transaction behind a sync fence."
   (when (and (wayland-state-geometry-request state)
              (not (eq :closing (wayland-state-geometry-phase state))))
-    (let* ((r (wayland-state-geometry-request state))
-           (display (wayland-state-geometry-display state))
-           (wire (wayland-state-wire state)))
+    (let ((r (wayland-state-geometry-request state))
+          (display (wayland-state-geometry-display state))
+          (wire (wayland-state-wire state)))
       (setf (wayland-state-geometry-phase state) :closing)
       (protocol-geometry-hints state
         (wayland-state-normal-min-width state) (wayland-state-normal-min-height state)
@@ -320,8 +320,8 @@ being resized, or tiled on any edge. Such a window does not take a size it is as
 (defun protocol-geometry-start (state)
   (when (and (not (wayland-state-geometry-request state))
              (wayland-state-geometry-next state))
-    (let* ((r (wayland-state-geometry-next state))
-           (display (wayland-state-geometry-display state)))
+    (let ((r (wayland-state-geometry-next state))
+          (display (wayland-state-geometry-display state)))
       (setf (wayland-state-geometry-next state) nil)
       (if (size-held-p (wayland-state-states state))
           (lispterm.display:geometry-result display r
@@ -344,10 +344,10 @@ being resized, or tiled on any edge. Such a window does not take a size it is as
              (lispterm.display:geometry-current-p (wayland-state-geometry-display state) request)
              (eq request (wayland-state-geometry-request state))
              (eq :await-frame (wayland-state-geometry-phase state)))
-    (let* ((display (wayland-state-geometry-display state))
-           (compatible (and (= width (wayland-state-width state))
-                            (= height (wayland-state-height state))
-                            (geometry-size-p state request))))
+    (let ((display (wayland-state-geometry-display state))
+          (compatible (and (= width (wayland-state-width state))
+                           (= height (wayland-state-height state))
+                           (geometry-size-p state request))))
       (when compatible
         (incf (lispterm.display:display-presentation-generation display))
         (lispterm.display:geometry-result display request :closing))

@@ -177,9 +177,9 @@
       (when partial (lispterm.gpu:renderer-close partial)))))
 
 (defun check-display-resize-transaction (context)
-  (let* ((cpu (parity-display 16 16)) (d (parity-display 16 16))
-         (r (lispterm.gpu:make-renderer :context context :width 16 :height 16
-                                      :cell-width 8 :cell-height 16)))
+  (let ((cpu (parity-display 16 16)) (d (parity-display 16 16))
+        (r (lispterm.gpu:make-renderer :context context :width 16 :height 16
+                                     :cell-width 8 :cell-height 16)))
     (setf (lispterm.display::display-renderer-kind d) :gpu
           (lispterm.display::display-renderer-request d) :gpu
           (lispterm.display::display-renderer-state d) r)
@@ -418,9 +418,9 @@ RETRY-FULL."
                               (and (retry-failure (lambda () (funcall inject thunk))) t) t)
                       (retry-expect (label "failing frame stays dirty for the caller's retry")
                               (lispterm.gpu::renderer-dirty r) t)))
-           (let* ((bytes (retry-counter r :instance-bytes)) (compared (retry-counter r :records-compared))
-                  (pixels (progn (retry-draw r :full retry-full) (lispterm.gpu:renderer-readback r)))
-                  (wanted (progn (retry-draw twin :full retry-full) (lispterm.gpu:renderer-readback twin))))
+           (let ((bytes (retry-counter r :instance-bytes)) (compared (retry-counter r :records-compared))
+                 (pixels (progn (retry-draw r :full retry-full) (lispterm.gpu:renderer-readback r)))
+                 (wanted (progn (retry-draw twin :full retry-full) (lispterm.gpu:renderer-readback twin))))
              (retry-expect (label "retry pixels equal the never-failing twin") (mismatch pixels wanted) nil)
              (loop for (column row) in gray-cells
                    do (retry-expect (label (format nil "cell ~D,~D shows the reverted gray" column row))
@@ -644,21 +644,21 @@ most twice. MARKED-CELLS must differ from the gray of cell 0 in the last row."
                         (publication-info (label "snapshot after the exit (octets bits)") (publication-snapshot r))
                         (publication-expect (label "snapshot after the exit is absent or has one bit per record")
                                 (publication-snapshot-usable-p r) t))))
-           (let* ((bytes (publication-counter r :instance-bytes)) (compared (publication-counter r :records-compared))
-                  (retries (loop repeat 2
-                                 collect (multiple-value-bind (outcome trace report)
-                                             (publication-call-observed (lambda () (publication-draw r)))
-                                           (publication-info (label "retry events") trace)
-                                           (when report (publication-info (label "retry error") report))
-                                           outcome)
-                                   into outcomes
-                                 until (eq (first (last outcomes)) :completed)
-                                 finally (return outcomes)))
-                  (pixels (handler-case (lispterm.gpu:renderer-readback r) (error () nil)))
-                  (wanted (progn (publication-draw twin) (lispterm.gpu:renderer-readback twin)))
-                  (staged (lispterm.gpu::renderer-pack-staged r))
-                  (octets (lispterm.gpu::renderer-octets r))
-                  (unknown (lispterm.gpu::renderer-octets-unknown r)))
+           (let ((bytes (publication-counter r :instance-bytes)) (compared (publication-counter r :records-compared))
+                 (retries (loop repeat 2
+                                collect (multiple-value-bind (outcome trace report)
+                                            (publication-call-observed (lambda () (publication-draw r)))
+                                          (publication-info (label "retry events") trace)
+                                          (when report (publication-info (label "retry error") report))
+                                          outcome)
+                                  into outcomes
+                                until (eq (first (last outcomes)) :completed)
+                                finally (return outcomes)))
+                 (pixels (handler-case (lispterm.gpu:renderer-readback r) (error () nil)))
+                 (wanted (progn (publication-draw twin) (lispterm.gpu:renderer-readback twin)))
+                 (staged (lispterm.gpu::renderer-pack-staged r))
+                 (octets (lispterm.gpu::renderer-octets r))
+                 (unknown (lispterm.gpu::renderer-octets-unknown r)))
              (publication-expect (label "the same-length retry completes at once") retries '(:completed))
              (publication-expect (label "retry pixels equal the never-failing twin")
                      (if pixels (mismatch pixels wanted) :no-readback) nil)
@@ -702,11 +702,11 @@ most twice. MARKED-CELLS must differ from the gray of cell 0 in the last row."
               '(:octets :throw) #'regrown-allocation :marked-cells '((4 0) (9 2)))))
 
 (defun gpu-evidence-check ()
-  (let* ((context (lispterm.gpu:open-context)) (renderer nil)
-         (cpu (parity-display 51 35))
-         (grid (corpus-grid 6 2 0 :single))
-         (changed-grid (corpus-grid 6 2 0 :single))
-         (changed-cpu (parity-display 51 35)))
+  (let ((context (lispterm.gpu:open-context)) (renderer nil)
+        (cpu (parity-display 51 35))
+        (grid (corpus-grid 6 2 0 :single))
+        (changed-grid (corpus-grid 6 2 0 :single))
+        (changed-cpu (parity-display 51 35)))
     (unwind-protect
          (progn
            (lispterm.gpu:require-hardware-context context)
@@ -730,8 +730,8 @@ most twice. MARKED-CELLS must differ from the gray of cell 0 in the last row."
                                 :cell-height (lispterm.display::font-height font))))
               (let ((gpu (parity-gpu-display cpu renderer)))
                 (lispterm.display::draw-frame gpu grid :cursor-row 0 :cursor-col 0 :cursor-visible t)
-                (let* ((first-pixels (assert-parity cpu renderer "EVIDENCE-COLD"))
-                       (cold (lispterm.gpu:renderer-metrics renderer)))
+                (let ((first-pixels (assert-parity cpu renderer "EVIDENCE-COLD"))
+                      (cold (lispterm.gpu:renderer-metrics renderer)))
                   (assert (plusp (getf cold :glyph-uploads)))
                   (assert (plusp (getf cold :instances)))
                   ;; Cursor restoration redraws real instances while glyphs and records are warm.

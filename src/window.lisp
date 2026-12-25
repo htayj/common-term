@@ -220,8 +220,8 @@ them finds the real ones. Call under SESSION-LOCK."
   "Draw the window of HOST with the font the *FONT-OPTIONS* among OPTIONS choose, unless
 it was chosen by the same ones. Call on the window owner. On an error the font stays
 as it was."
-  (let* ((arguments (font-configuration options)) (old '()) (others '())
-         (display (host-display host)))
+  (let ((arguments (font-configuration options)) (old '()) (others '())
+        (display (host-display host)))
     (loop for (name value) on (host-configuration host) by #'cddr
           do (if (member name *font-arguments*)
                  (setf old (append old (list name value)))
@@ -329,7 +329,7 @@ replaced to become translucent. On an error everything stays as it was."
     (:input (session-write (host-session host) (host-command-argument command)))
     (:event (session-event (host-session host) (host-command-argument command)))
     (:geometry-retry
-     (let* ((session (host-session host)) (display (host-display host)))
+     (let ((session (host-session host)) (display (host-display host)))
        (sb-thread:with-mutex ((session-lock session))
          (destructuring-bind (generation rows columns) (session-display-intent session)
            (ltd:request-grid-size display columns rows generation)
@@ -473,8 +473,8 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
       (let ((now (funcall *owner-clock*)))
         (when (>= now (owner-schedule-io-backoff schedule))
           (handler-case
-              (let* ((pending (session-input-pending session))
-                     (result (session-read-output session)))
+              (let ((pending (session-input-pending session))
+                    (result (session-read-output session)))
                 ;; The read's final default flush may become writable after the
                 ;; earlier drain blocked. Do not sleep on that positive suffix.
                 (when (< (session-input-pending session) pending)
@@ -501,9 +501,9 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
             (handler-case (display-step host :poll-p nil)
               (error (condition) (display-failure condition)))
             (when (/= frames (session-frames session))
-              (let* ((period (/ internal-time-units-per-second 60))
-                     (deadline (owner-schedule-next-frame schedule))
-                     (end (funcall *owner-clock*)))
+              (let ((period (/ internal-time-units-per-second 60))
+                    (deadline (owner-schedule-next-frame schedule))
+                    (end (funcall *owner-clock*)))
                 (setf (owner-schedule-next-frame schedule)
                       (if (> (- now deadline) period)
                           (+ now period)
@@ -524,11 +524,11 @@ feeding it took at least half the time or *FLOOD-OCTETS* of it arrived."
                (not (session-geometry-paused-p session))
                (< (owner-schedule-idle-wakes schedule) 2)))
     (if (or output-p (eq input-status :budget)) 0
-        (let* ((now (funcall *owner-clock*))
-               (deadline (owner-schedule-next-frame schedule))
-               (blink (session-next-blink session))
-               (backoff (owner-schedule-io-backoff schedule))
-               (wait 0.005))
+        (let ((now (funcall *owner-clock*))
+              (deadline (owner-schedule-next-frame schedule))
+              (blink (session-next-blink session))
+              (backoff (owner-schedule-io-backoff schedule))
+              (wait 0.005))
           (dolist (target (list deadline (and blink (* blink internal-time-units-per-second)) backoff))
             (when (and target (> target now))
               (setf wait (min wait (/ (- target now) internal-time-units-per-second)))))

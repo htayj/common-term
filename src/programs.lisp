@@ -33,6 +33,7 @@ are added at its end. :AUTO finds a suitable program.")
   (and (plusp (length path)) (char= #\/ (char path 0)) (not (find #\Nul path))
        (let ((directory (sb-ext:parse-native-namestring path nil *default-pathname-defaults*
                                                         :as-directory t)))
+         ; mallet:suppress no-ignore-errors -- a program may name anything as its directory
          (and (ignore-errors (uiop:directory-exists-p directory)) directory))))
 
 ;; SB-EXT:POSIX-ENVIRON signals an error where a value is not UTF-8.

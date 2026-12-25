@@ -58,10 +58,10 @@ of drawing the cells and of presenting them."
                (format t "  ~12A median ~8,3F ms   p90 ~8,3F ms~%" part median high)))))
 
 (defun run (backend renderer rows columns &key (frames 40))
-  (let* ((display (ltd:open-display :backend backend :renderer renderer
-                                    :rows rows :columns columns :title "common-term frame time"))
-         (session (lispterm::make-session nil rows columns))
-         (full nil) (row nil))
+  (let ((display (ltd:open-display :backend backend :renderer renderer
+                                   :rows rows :columns columns :title "common-term frame time"))
+        (session (lispterm::make-session nil rows columns))
+        (full nil) (row nil))
     (unwind-protect
          (progn
            (settle display session 1)

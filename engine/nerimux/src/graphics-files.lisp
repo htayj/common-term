@@ -65,7 +65,7 @@
       (let* ((path (%resolve-path (lispterm.engine.compat:octets-to-string name)))
              (data (%read-file-part path offset size)))
         (when (and temporary-p (%temporary-graphics-file-p path))
-          (ignore-errors (sb-posix:unlink path)))
+          (handler-case (sb-posix:unlink path) (sb-posix:syscall-error () nil)))
         data)
     (graphics-failure (failure) (error failure))
     (error () (%fail-to-read-file))))

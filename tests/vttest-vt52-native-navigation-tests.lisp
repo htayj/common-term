@@ -26,8 +26,8 @@
       (check (equal '(:accepted :refused) (first-hold-tests)) :first-hold-ownership)
       (dolist (mode '(:pre-wire :wire-driver :wire-release :no-hold3 :bad-link :late-hold3))
         (case-run mode (lambda (r o b e) (declare (ignore o b))
-          (let* ((w (find-if (lambda (x) (and (eq :wire-in (getf x :kind)) (eql 2 (getf x :pause)))) e))
-                 (h (find-if (lambda (x) (and (eq :navigation-reached (getf x :kind)) (eql 3 (getf x :hold)))) e)))
+          (let ((w (find-if (lambda (x) (and (eq :wire-in (getf x :kind)) (eql 2 (getf x :pause)))) e))
+                (h (find-if (lambda (x) (and (eq :navigation-reached (getf x :kind)) (eql 3 (getf x :hold)))) e)))
             (ecase mode
               (:pre-wire (change (getf w :out) (1+ (getf (first (getf (proof r) :markers)) :start))))
               (:wire-driver (change (getf w :seq) 1))

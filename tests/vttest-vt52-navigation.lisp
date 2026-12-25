@@ -82,26 +82,26 @@ A pending result never authorizes input. Invalid evidence refuses."
               (setf offset b))))
         (unless (and (null tail) (= offset (length output)))
           (return-from vt52-navigation-check (refuse :wire-coverage))))
-      (let* ((spec (case stage
-                       (:first-hold
-                        '((:cleared . "The screen should be cleared, and have a centered")
-                          (:rectangle . "rectangle of \"*\"s with \"!\"s on the inside to the")
-                          (:sides . "left and right. Only this, and")
-                          (:prompt . "Push <RETURN>")))
-                       (:outer-hold
-                        '((:identify . "Test of terminal response to IDENTIFY command")
-                          (:response . "Response was ")
-                          (:ok . " -- OK (means VT100 emulating VT52)")
-                          (:prompt . "Push <RETURN>")))
-                       (:main-menu
-                        '((:menu . "Choose test type:")
-                          (:vt52 . "7. Test of VT52 mode")
-                          (:choice . "Enter choice number (0 - 12): ")))))
-             (position start)
-             (probe (and (eq stage :outer-hold)
-                         (search (map 'vector #'char-code
-                                      "You should have to press return to continue:")
-                                 output :start2 start))))
+      (let ((spec (case stage
+                      (:first-hold
+                       '((:cleared . "The screen should be cleared, and have a centered")
+                         (:rectangle . "rectangle of \"*\"s with \"!\"s on the inside to the")
+                         (:sides . "left and right. Only this, and")
+                         (:prompt . "Push <RETURN>")))
+                      (:outer-hold
+                       '((:identify . "Test of terminal response to IDENTIFY command")
+                         (:response . "Response was ")
+                         (:ok . " -- OK (means VT100 emulating VT52)")
+                         (:prompt . "Push <RETURN>")))
+                      (:main-menu
+                       '((:menu . "Choose test type:")
+                         (:vt52 . "7. Test of VT52 mode")
+                         (:choice . "Enter choice number (0 - 12): ")))))
+            (position start)
+            (probe (and (eq stage :outer-hold)
+                        (search (map 'vector #'char-code
+                                     "You should have to press return to continue:")
+                                output :start2 start))))
         (dolist (entry spec)
           (let* ((pattern (map 'vector #'char-code (cdr entry)))
                  (found (search pattern output :start2 position)))

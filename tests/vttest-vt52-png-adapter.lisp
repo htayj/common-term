@@ -67,18 +67,18 @@ is for synthetic tests, not evidence of executing the pinned decoder."
         (let* ((original (namestring (truename path)))
                (before (digest original)) (rgba-path (owned-file)))
           (unwind-protect
-               (let* ((identify (command-receipt
-                                (list *decoder* "identify" "-format" "%w %h" original)
-                                runner))
-                      (width (* 640 scale)) (height (* 384 scale)))
+               (let ((identify (command-receipt
+                               (list *decoder* "identify" "-format" "%w %h" original)
+                               runner))
+                     (width (* 640 scale)) (height (* 384 scale)))
                  (unless (equalp (getf identify :stdout)
                                  (map '(vector (unsigned-byte 8)) #'char-code
                                       (format nil "~d ~d" width height)))
                    (refuse :dimensions identify))
-                 (let* ((decoded (command-receipt
-                                  (list *decoder* original "-depth" "8"
-                                        (concatenate 'string "rgba:" rgba-path)) runner))
-                        (rgba (read-bytes rgba-path)) (after (digest original)))
+                 (let ((decoded (command-receipt
+                                 (list *decoder* original "-depth" "8"
+                                       (concatenate 'string "rgba:" rgba-path)) runner))
+                       (rgba (read-bytes rgba-path)) (after (digest original)))
                    (unless (string= before after)
                      (refuse :changed-original (list :sha256-before before
                          :sha256-after after :identify identify :decode decoded)))

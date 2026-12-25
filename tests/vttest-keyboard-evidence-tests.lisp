@@ -34,9 +34,9 @@
                  (enqueue (and begin (nth (1+ begin) events))))
             (check (and enqueue (eq :enqueue (getf enqueue :kind))) :pending-fixture-enqueue)
             (when (and enqueue (eq :enqueue (getf enqueue :kind)))
-              (let* ((prefix (copy-tree (subseq events 0 (+ begin 2))))
-                     (output (subseq (source-wire dir label ".transcript.raw") 0 (getf enqueue :out)))
-                     (input (subseq (source-wire dir label ".input.raw") 0 (getf enqueue :in))))
+              (let ((prefix (copy-tree (subseq events 0 (+ begin 2))))
+                    (output (subseq (source-wire dir label ".transcript.raw") 0 (getf enqueue :out)))
+                    (input (subseq (source-wire dir label ".input.raw") 0 (getf enqueue :in))))
                 ;; Stop before accepting the first Up byte. Each variant owns its fixture.
                 (when wrong (setf (getf (car (last prefix)) :bytes) "WRONG"))
                 (save-events (c::cat dir label ".events.sexp") prefix)

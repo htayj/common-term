@@ -631,10 +631,10 @@ any of the names the key goes by."
 
 (defun expected-selection (from to block-p)
   "The highlighted (LINE . COLUMN)s and the text between two edges, cell by cell."
-  (let* ((first (lispterm.engine:first-line (screen)))
-         (last (+ (lispterm.engine:top-line (screen)) (lispterm.engine:rows (screen)) -1))
-         (left (min (cdr from) (cdr to))) (right (max (cdr from) (cdr to)))
-         (cells '()) (text '()))
+  (let ((first (lispterm.engine:first-line (screen)))
+        (last (+ (lispterm.engine:top-line (screen)) (lispterm.engine:rows (screen)) -1))
+        (left (min (cdr from) (cdr to))) (right (max (cdr from) (cdr to)))
+        (cells '()) (text '()))
     (flet ((before (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (cdr a) (cdr b)))))
            (off-the-end (point)
              (if (> (cdr point) (1+ (line-end (car point)))) (cons (1+ (car point)) 0) point)))

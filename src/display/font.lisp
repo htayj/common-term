@@ -5,7 +5,7 @@
 (defun configured-font-size ()
   (let ((text (uiop/os:getenv "COMTERM_FONT_SIZE")))
     (and text (plusp (length text))
-         (or (ignore-errors (let ((size (parse-integer text))) (and (plusp size) size)))
+         (or (let ((size (parsed-integer text))) (and size (plusp size) size))
              (error "COMTERM_FONT_SIZE must be a positive number of pixels, not ~S" text)))))
 
 ;;; Opening a font. A recipe holds what was asked for, with families already found,
@@ -233,7 +233,7 @@ or nil when unset or on any error."
              (make-pathname :name name :type "sexp" :defaults base)
              (list :kind :lispterm-loaded-font :version 1 :sequence n :title title
                    :configured (uiop:getenv "LISPTERM_FONT") :path path
-                   :truename (and path (ignore-errors (namestring (truename path))))
+                   :truename (and path (handler-case (namestring (truename path)) (file-error () nil)))
                    :length (length bytes) :width (font-width font)
                    :height (font-height font) :ascent (font-ascent font)))
             n)
@@ -402,9 +402,9 @@ dots have still to be struck twice and to be slanted to look so."
 
 (defun slanted (glyph width)
   "GLYPH, in rows of WIDTH dots, leaning to the right as an italic does."
-  (let* ((height (floor (length glyph) width))
-         (out (make-array (length glyph) :element-type (array-element-type glyph)
-                                         :initial-element 0)))
+  (let ((height (floor (length glyph) width))
+        (out (make-array (length glyph) :element-type (array-element-type glyph)
+                                        :initial-element 0)))
     (dotimes (row height out)
       (let ((shift (slant-shift row height)))
         (dotimes (column width)

@@ -42,7 +42,7 @@
   (let ((display (ltd:open-display :backend :x11 :renderer :cpu :display-name *display-name*
                                    :columns 2 :rows 1 :input-method nil)))
     (setf *server* (make-server :display display :styles styles :encoding encoding))
-    (let* ((server *server*) (client (server-client)) (name (server-atom "@server=fake")))
+    (let ((server *server*) (client (server-client)) (name (server-atom "@server=fake")))
       (xclhb:unmap-window client (server-window))
       ;; Xlib looks these up without making them.
       (mapc #'server-atom '("LOCALES" "TRANSPORT" "_XIM_XCONNECT" "_XIM_PROTOCOL" "_XIM_MOREDATA"))

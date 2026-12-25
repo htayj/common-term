@@ -3,6 +3,7 @@
 (load (merge-pathnames "vttest-vt52-admission-tests.lisp" *load-truename*))
 (defpackage #:vttest-vt52-capture-adapter-tests
   (:use #:cl)
+  ; mallet:suppress unused-local-nicknames -- the files of this package that load later use it
   (:local-nicknames (#:a #:vttest-vt52-capture-adapter)
     (#:f #:vttest-vt52-admission-tests) (#:h #:vttest-vt52-sha256)
     (#:p #:vttest-vt52-png-adapter))
@@ -71,10 +72,10 @@
   (incf *calls*)
   (assert (equal decoder-argv (list a::*decoder*)))
   (assert (equalp (read-bytes path) *png-bytes*))
-  (let* ((sha (h:sha256-hex *png-bytes*))
-         (image (aref *images* (1- scale)))
-         (out (bytes "decoded")) (err (bytes "diagnostic"))
-         (name (namestring (truename path))))
+  (let ((sha (h:sha256-hex *png-bytes*))
+        (image (aref *images* (1- scale)))
+        (out (bytes "decoded")) (err (bytes "diagnostic"))
+        (name (namestring (truename path))))
     (when (eq *action* :refuse)
       (error 'p:png-refusal :reason :synthetic-decoder-failed
              :evidence (list :stdout out :stderr err :exit 7)))

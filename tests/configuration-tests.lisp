@@ -529,7 +529,7 @@
         (check :keys-reloaded '("F5" :copy) (assoc "F5" (lispterm:key-bindings) :test #'string=))
         (check :hook-called '((:background #x222222)) calls)
         (let ((before (state host)))
-          (dolist (broken '("(common-term:configure :background \"#333333\") (error \"oops\")" "(" 
+          (dolist (broken '("(common-term:configure :background \"#333333\") (error \"oops\")" "("
                             "(common-term:configure :link-command '(\"other\") :link-schemes \"http\")"
                             "(common-term:configure :settings '(:no-such 1))"
                             "(common-term:configure :profile :no-such)"))

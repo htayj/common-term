@@ -115,7 +115,7 @@
 
 ;;; Ligatures are drawn across their cells, and broken up by the cursor.
 (let* ((font (load-font *shape-font* 20)) (plain (load-font *plain-font* 20))
-       (cw (font-width font)) (ch (font-height font)))
+       (cw (font-width font)))
   (assert (= cw (font-width plain)))
   (flet ((frame (font text &rest arguments)
            (apply #'shaping-test-frame font (shaping-test-cells text) arguments)))
@@ -240,9 +240,9 @@
   (close-font font))
 ;;; A script that reorders, from a fallback of a bitmap font: the vowel sign that is
 ;;; written after its consonant is drawn before it, across the cells of both.
-(let* ((font (load-font *terminus-font* 16 :fallbacks (list *lohit-font*)))
-       (ki (shaping-test-cells (coerce (mapcar #'code-char '(#x915 #x93f)) 'string)))
-       (ka (shaping-test-cells (string (code-char #x915)))))
+(let ((font (load-font *terminus-font* 16 :fallbacks (list *lohit-font*)))
+      (ki (shaping-test-cells (coerce (mapcar #'code-char '(#x915 #x93f)) 'string)))
+      (ka (shaping-test-cells (string (code-char #x915)))))
   (assert (font-may-shape-p font))
   (assert (equal '(0 1) (shaped-columns font ki)))
   (assert (equal '(0) (shaped-columns font ka)))

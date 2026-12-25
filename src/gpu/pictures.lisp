@@ -186,9 +186,9 @@ tile a slot.  Return the pairs of tiles in the order of POSITIONS."
     (flet ((find-tile (picture x)
              (destructuring-bind (pixels width height left y below-text) picture
                (declare (ignore left below-text))
-               (let* ((key (list x y width height))
-                      (index (or (gethash pixels tiles)
-                                 (setf (gethash pixels tiles) (make-hash-table :test 'equal)))))
+               (let ((key (list x y width height))
+                     (index (or (gethash pixels tiles)
+                                (setf (gethash pixels tiles) (make-hash-table :test 'equal)))))
                  (or (gethash key index)
                      (let* ((before (gethash pixels old))
                             (tile (or (and before (gethash key before))

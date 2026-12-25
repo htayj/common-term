@@ -152,7 +152,7 @@
         (destructuring-bind (kind &rest arguments) type
           (ecase kind
             (:integer
-             (let ((value (ignore-errors (parse-integer text))))
+             (let ((value (handler-case (parse-integer text) (parse-error () nil))))
                (if (setting-value-valid-p type value) value (fail))))
             (:member
              (or (find-if (lambda (candidate)

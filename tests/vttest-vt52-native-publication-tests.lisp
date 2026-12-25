@@ -38,9 +38,9 @@
                       (plusp (getf (io:read-data root "native/audit-import-refused.sexp") :decoder-calls))))))
               (t
                 (check :genuine-import (= 0 import-exit))
-                (let* ((exit (publication-operation root "publish"))
-                       (record (io:read-data root "VT52-RUN.sexp"))
-                       (report (io:read-data root "vt52-check.sexp")))
+                (let ((exit (publication-operation root "publish"))
+                      (record (io:read-data root "VT52-RUN.sexp"))
+                      (report (io:read-data root "vt52-check.sexp")))
                   (check (list mode :publish-exit) (= (if mode 1 0) exit))
                   (check (list mode :native-status)
                     (eq (if (eq mode :candidate-refuse) :fail :pass) (getf record :status)))

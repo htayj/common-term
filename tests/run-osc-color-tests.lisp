@@ -4,12 +4,12 @@
 
 (defun osc-color-cases (display &key palette (foreground #xaaaaaa) (background 0)
                                      (red #xaa0000))
-  (let* ((screen (if palette
-                     (nerimux/terminal/types::%make-screen-with-colors 8 2 :palette palette
-                                                 :foreground foreground :background background)
-                     (lispterm.engine:make-screen :rows 2 :columns 8)))
-         (session (lispterm::make-session nil 2 8))
-         (width (getf (ltd:display-metrics display) :cell-width)))
+  (let ((screen (if palette
+                    (nerimux/terminal/types::%make-screen-with-colors 8 2 :palette palette
+                                                :foreground foreground :background background)
+                    (lispterm.engine:make-screen :rows 2 :columns 8)))
+        (session (lispterm::make-session nil 2 8))
+        (width (getf (ltd:display-metrics display) :cell-width)))
     (setf (lispterm::session-screen session) screen
           (lispterm::session-last-title session) "")
     (labels ((feed (text) (lispterm.engine:feed screen (babel:string-to-octets text)))

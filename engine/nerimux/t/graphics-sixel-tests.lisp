@@ -132,17 +132,17 @@
         (dotimes (index (array-total-size colors))
           (unless (zerop (random 5 state))
             (setf (row-major-aref colors index) (random (length palette) state))))
-        (let* ((data (format nil "\"1;1;~D;~D~{#~D;2;~{~D~^;~}~}~A" width height
-                             (loop for color across palette for register from 0
-                                   collect register collect color)
-                             (encode-sixels state colors width height)))
-               (expected (loop for index below (array-total-size colors)
-                               for register = (row-major-aref colors index)
-                               collect (if register
-                                           (append (mapcar (lambda (percent) (round (* 255 percent) 100))
-                                                           (aref palette register))
-                                                   '(255))
-                                           *clear*))))
+        (let ((data (format nil "\"1;1;~D;~D~{#~D;2;~{~D~^;~}~}~A" width height
+                            (loop for color across palette for register from 0
+                                  collect register collect color)
+                            (encode-sixels state colors width height)))
+              (expected (loop for index below (array-total-size colors)
+                              for register = (row-major-aref colors index)
+                              collect (if register
+                                          (append (mapcar (lambda (percent) (round (* 255 percent) 100))
+                                                          (aref palette register))
+                                                  '(255))
+                                          *clear*))))
           (check-seeded (equal (list width height expected)
                                (sixel-picture data "0;1;0"
                                               (profile-screen :default :sixel-color-binding binding)))

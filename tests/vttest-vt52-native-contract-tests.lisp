@@ -50,7 +50,7 @@
   (dolist (d '("native/" "recorder/" "build/" "build/source/" "build/source/vttest-20251205/"))
     (sb-posix:mkdir (concatenate 'string root d) #o700))
   (dolist (row files)
-    (let* ((p (concatenate 'string root (car row))) (v (cdr row)))
+    (let ((p (concatenate 'string root (car row))) (v (cdr row)))
       (a::absent p)
       (let ((fd (sb-posix:open p (logior sb-posix:o-wronly sb-posix:o-creat sb-posix:o-excl sb-posix:o-nofollow) #o600)))
         (with-open-stream (s (sb-sys:make-fd-stream fd :output t :element-type '(unsigned-byte 8) :auto-close t))
