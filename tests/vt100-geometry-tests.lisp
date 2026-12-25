@@ -142,7 +142,8 @@
   (push request *requests*)
   (ltd:geometry-result display request :refused :constrained-toplevel))
 (defun terminal-failure-tests ()
-  "Refused or timed-out requests release ordinary configures; active phases do not."
+  "Refused or timed-out requests give the grid back to the window and release ordinary
+configures; active phases do not."
   (let* ((pty (lispterm.pty:open-pty)) (session (lispterm::make-session pty 24 80))
          (host (lispterm::%make-host :session session)) (d (fake-display))
          (s (lispterm::session-screen session)) (font (ltd:display-font d))
@@ -156,6 +157,7 @@
                (lispterm::window-geometry-event
                 host d (ltd:make-resize-event :rows rows :columns columns
                                               :width (ltd:display-width d) :height (ltd:display-height d))))
+             (give-back () (lispterm::window-geometry-return host d))
              (grid () (list (lispterm.engine:rows s) (lispterm.engine:columns s)
                             (multiple-value-list (lispterm.pty:pty-window-size pty))))
              (current-phase () (getf (ltd:geometry-status d) :phase)))
@@ -167,7 +169,11 @@
              (feed s (concatenate 'string (esc "[?3h") "REFUSED"))
              (observe)
              (check (eq :refused (current-phase)))
-             (check (equal '(24 132 (24 132)) (grid)) "refusal keeps DECCOLM grid until configure")
+             (give-back)
+             (check (equal '(24 80 (24 80)) (grid)) "refusal gives the grid back to the window")
+             (check (nerimux/terminal/types:screen-column-mode s) "refusal keeps the DECCOLM mode")
+             (give-back)
+             (check (equal '(24 80 (24 80)) (grid)) "a refusal is answered once")
              (let ((refused (first *requests*)))
                (dotimes (i 3) (configure 100 30))
                (check (equal '(30 100 (30 100)) (grid)) "configure after refusal resizes")
@@ -194,7 +200,9 @@
                (check (eq :timed-out (current-phase)))
                (ltd:geometry-result d timed :settled :late)
                (check (eq :timed-out (current-phase)) "stale timed-out settle ignored")
-               (check (equal '(30 132 (30 132)) (grid)) "terminal phase without configure keeps grid")
+               (check (equal '(30 132 (30 132)) (grid)) "a late settle resizes nothing")
+               (give-back)
+               (check (equal '(30 90 (30 90)) (grid)) "timeout gives the grid back to the window")
                (configure 100 30)
                (check (equal '(30 100 (30 100)) (grid)) "configure after timeout resizes")
                (check (char= #\T (char-at s 0 0)) "configure after timeout preserves content")
@@ -211,17 +219,20 @@
                (check (eq :settled (current-phase)))
                (configure 110 30)
                (check (equal '(30 110 (30 110)) (grid)) "configure after settle resizes"))
-             ;; Retry after timeout re-requests the current engine grid.
+             ;; Retry after timeout re-requests the current engine grid, which the
+             ;; timeout gave back to the window.
              (feed s (esc "[?3l"))
              (observe)
              (incf clock (* 3 internal-time-units-per-second))
              (ltd:geometry-tick d)
              (check (eq :timed-out (current-phase)))
+             (give-back)
+             (check (equal '(30 110 (30 110)) (grid)) "timeout of a narrower request gives the grid back")
              (lispterm::dispatch-host-command host (lispterm::make-host-command :operation :geometry-retry))
              (check (eq :pending (current-phase)))
-             (check (= 80 (getf (ltd:geometry-status d) :requested-columns)))
+             (check (= 110 (getf (ltd:geometry-status d) :requested-columns)))
              (configure 100 30)
-             (check (= 80 (lispterm.engine:columns s)) "retry guards again")
+             (check (= 110 (lispterm.engine:columns s)) "retry guards again")
              ;; Cancel adopts the actual display grid.
              (lispterm::dispatch-host-command host (lispterm::make-host-command :operation :geometry-cancel))
              (check (eq :cancelled (current-phase)))
@@ -343,6 +354,17 @@
        (lispterm.display:request-grid-size d 132 2 4)
        (lispterm.geometry.tests::check (eq :refused (getf (lispterm.display:geometry-status d) :phase)))
        (lispterm.geometry.tests::check (null (wayland-state-geometry-request state)))
+       ;; A window tiled on any edge is refused as well, and its surface keeps its size.
+       (loop for states in '((4 5 6 7 8) (5) (4 8)) for id from 40
+             do (setf (wayland-state-states state) states)
+                (let ((size (list (wayland-state-width state) (wayland-state-height state))))
+                  (lispterm.display:request-grid-size d 132 2 id)
+                  (lispterm.geometry.tests::check
+                   (eq :refused (getf (lispterm.display:geometry-status d) :phase)) "tiled window refuses")
+                  (lispterm.geometry.tests::check (null (wayland-state-geometry-request state)))
+                  (lispterm.geometry.tests::check
+                   (equal size (list (wayland-state-width state) (wayland-state-height state)))
+                   "refused tiled surface keeps its size")))
        ;; A timeout releases hints even without a configure or frame callback.
        (setf (wayland-state-states state) nil)
        (let ((lispterm.display::*geometry-timeout* 0))

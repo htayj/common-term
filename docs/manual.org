@@ -318,6 +318,11 @@ is only cut or extended, and so is a page size a program asks for (DECCOLM, DECS
 Set =reflow-on-resize= to =nil= in =:settings=, or =--set reflow-on-resize=false=,
 to cut lines as xterm and DEC terminals do; the =xterm= and =vt= profiles do so.
 
+When a program asks for a page size and the window cannot take it (a tiled or
+maximized window, or a window manager that does not grant it within two seconds), the
+grid and the size the program is told go back to what the window shows. The mode the
+program set, DECCOLM for one, stays as it set it.
+
 A full reset (RIS, =ESC c=, which =reset= sends) keeps the width of the window. Only
 when a program has switched to 132 columns (DECCOLM, DECSCPP) does it go back to 80,
 as in xterm.
