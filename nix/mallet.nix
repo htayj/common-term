@@ -1,14 +1,25 @@
 # Mallet, a linter for Common Lisp, from its release binary.
 # Use: pkgs.callPackage ./mallet.nix { }
 { lib, stdenv, fetchurl, patchelf }:
-stdenv.mkDerivation (finalAttrs: {
+let
+  # What patchelf 0.19.2 makes of this executable crashes when it starts.
+  patchelf_0_15 = patchelf.overrideAttrs {
+    version = "0.15.2";
+    src = fetchurl {
+      url = "https://github.com/NixOS/patchelf/releases/download/0.15.2/patchelf-0.15.2.tar.bz2";
+      hash = "sha256-F3RfVkFZyOIo/EEtplogSLhGxLa0Igt3y/IkFuAvLXw=";
+    };
+    patches = [ ];
+    doCheck = false;
+  };
+in stdenv.mkDerivation (finalAttrs: {
   pname = "mallet";
   version = "0.10.1";
   src = fetchurl {
     url = "https://github.com/fukamachi/mallet/releases/download/${finalAttrs.version}/mallet-${finalAttrs.version}-linux-x86_64.tar.gz";
     hash = "sha256-mjL9TCmTrBt/rdA1MLmAVROS48owGzthdbbAaY9pU00=";
   };
-  nativeBuildInputs = [ patchelf ];
+  nativeBuildInputs = [ patchelf_0_15 ];
   dontConfigure = true;
   dontBuild = true;
   installPhase = ''
@@ -34,7 +45,8 @@ stdenv.mkDerivation (finalAttrs: {
   installCheckPhase = ''
     runHook preInstallCheck
     export HOME="$TMPDIR"
-    "$out/bin/mallet" --version | grep -F "${finalAttrs.version}"
+    version=$("$out/bin/mallet" --version)
+    [[ $version == *"${finalAttrs.version}"* ]]
     printf '(defpackage #:sample (:use #:cl))\n(in-package #:sample)\n(defun run (form)\n  (eval form))\n' > sample.lisp
     if "$out/bin/mallet" --format line sample.lisp > found; then
       cat found; echo "mallet missed an eval"; exit 1
