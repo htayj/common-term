@@ -100,7 +100,7 @@
 
 (defun find-xim-server (xim)
   "Connect to the first wanted server among those listed on the root window."
-  (let* ((state (xim-state xim)) (client (xim-client xim)) (generation (incf (xim-generation xim))))
+  (let ((state (xim-state xim)) (client (xim-client xim)) (generation (incf (xim-generation xim))))
     (setf (xim-phase xim) :connecting)
     (xim-await xim)
     (labels ((ask (function &rest arguments)

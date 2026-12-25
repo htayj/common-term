@@ -42,10 +42,10 @@
     (format t "CLI ~S status=~D stdout=~S stderr=~S~%" args status stdout stderr)
     (check (string= stderr "") :stderr)
     (values status stdout)))
-(let* ((base (directory-new (format nil "~A.build/cli349-~A-~D"
-                                    (namestring (truename "."))
-                                    (if *before* "before" "after") (get-universal-time))))
-       (serial 0))
+(let ((base (directory-new (format nil "~A.build/cli349-~A-~D"
+                                   (namestring (truename "."))
+                                   (if *before* "before" "after") (get-universal-time))))
+      (serial 0))
   (labels ((fixture ()
              (let* ((root (directory-new (format nil "~A/case-~D" base (incf serial))))
                     (run (directory-new (concatenate 'string root "/run")))

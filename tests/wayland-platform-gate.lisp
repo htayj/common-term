@@ -306,7 +306,7 @@
              (swaymsg "[title=\"float-frame\"] move position 200 100")
              (settle display)
              (destructuring-bind (x y width height) (window-rectangle "float-frame")
-               (let* ((bar (getf (ltd:display-metrics display) :title-bar-height)) (screen (screen)))
+               (let ((bar (getf (ltd:display-metrics display) :title-bar-height)) (screen (screen)))
                  (flet ((physical (value) (round (* scale value))))
                    (check (label :grid-as-asked) '(40 10)
                           (list (ltd:display-columns display) (ltd:display-rows display)))

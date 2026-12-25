@@ -185,7 +185,7 @@
 
   (it "make-utf8-k-malformed-non-continuation-emits-fffd"
     (with-screen (s 10 5)
-      (let* ((k0 (nerimux/terminal/parser:make-utf8-k 2 1)))
+      (let ((k0 (nerimux/terminal/parser:make-utf8-k 2 1)))
         (funcall k0 s #x41))
       (expect (char= (code-char #xFFFD) (char-at s 0 0)))
       (expect (char= #\A (char-at s 1 0)))))

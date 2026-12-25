@@ -125,9 +125,9 @@
   (ensure-directories-exist (concatenate 'string root "native/.reserve"))
   (let ((checks nil))
     (loop for n from 1 to 15 do
-      (let* ((stem (format nil "recorder/pause-~2,'0d-" n))
-             (short (format nil "pause-~2,'0d-" n))
-             (width (if (member n '(3 5)) 1056 640)))
+      (let ((stem (format nil "recorder/pause-~2,'0d-" n))
+            (short (format nil "pause-~2,'0d-" n))
+            (width (if (member n '(3 5)) 1056 640)))
         (dolist (suffix '("before.sexp" "ready.sexp" "pre.sexp" "final.sexp" "native.sexp" "request.sexp"))
           (fixture-file root (concatenate 'string stem suffix)
                         (vttest-screen-native-contract:read-data (merge-pathnames (concatenate 'string short suffix) *historical*))))
@@ -135,9 +135,9 @@
                        (concatenate 'string root stem "actual.png"))
         (link-original (merge-pathnames (concatenate 'string short "actual.rgba") *historical-pixels*)
                        (concatenate 'string root stem "actual.rgba"))
-        (let* ((native (vttest-screen-native-contract:read-data (concatenate 'string root stem "native.sexp")))
-               (old (vttest-screen-native-contract:read-data (merge-pathnames (concatenate 'string short "comparison.sexp") *historical-pixels*)))
-               (commands nil))
+        (let ((native (vttest-screen-native-contract:read-data (concatenate 'string root stem "native.sexp")))
+              (old (vttest-screen-native-contract:read-data (merge-pathnames (concatenate 'string short "comparison.sexp") *historical-pixels*)))
+              (commands nil))
           (loop for action in '("identify" "decode") do
             (let ((base (concatenate 'string stem action)))
               (fixture-file root (concatenate 'string base ".argv.sexp")
@@ -237,8 +237,8 @@
        (refuse-p (lambda () (vttest-area::write-result *fixture-root* *outer*))))
 ;; Compare one existing original image through the actual adapter and decoder.
 ;; This is historical-input integration, not proof of a newly run backend.
-(let* ((root (namestring (merge-pathnames "historical-adapter/" *attempt*)))
-       (stem "recorder/pause-01-") (values nil))
+(let ((root (namestring (merge-pathnames "historical-adapter/" *attempt*)))
+      (stem "recorder/pause-01-") (values nil))
   (ensure-directories-exist (concatenate 'string root "recorder/.reserve"))
   (dolist (suffix '("before.sexp" "ready.sexp" "pre.sexp" "final.sexp" "native.sexp" "request.sexp"))
     (let ((value (vttest-screen-native-contract:read-data (merge-pathnames (concatenate 'string "pause-01-" suffix) *historical*))))
@@ -251,16 +251,16 @@
                 (getf request :target) (getf request :ack-output) (getf request :surface-id)))
          (c (list :pause 1 :pixels :pass :frame :pass :native (fifth values) :comparison ref)))
     (check :historical-real-adapter (vttest-screen-native-contract::validate-comparison c root))
-    (let* ((rgba (vttest-screen-pixels::octets (concatenate 'string root stem "actual.rgba")))
-           (font (vttest-screen-pixels::octets vttest-screen-pixels::+font+)))
+    (let ((rgba (vttest-screen-pixels::octets (concatenate 'string root stem "actual.rgba")))
+          (font (vttest-screen-pixels::octets vttest-screen-pixels::+font+)))
       (setf (aref rgba 0) (logxor 1 (aref rgba 0)))
       (check :changed-pixel-is-fail
         (not (getf (vttest-screen-oracle:compare-screen-snapshot
                     (vttest-screen-oracle:screen-snapshot 1) rgba font :blink-phase t) :pass))))
     ;; Rebind only inert fixture files; retained original files are never changed.
     (dolist (case '(:png :dimensions :phase :decode-missing :decode-fail :comparison-missing :comparison-fail))
-      (let* ((child (namestring (merge-pathnames (format nil "comparison-~(~a~)/" case) *attempt*)))
-             (r (copy-tree (vttest-screen-native-contract:read-data (concatenate 'string root stem "comparison.sexp")))))
+      (let ((child (namestring (merge-pathnames (format nil "comparison-~(~a~)/" case) *attempt*)))
+            (r (copy-tree (vttest-screen-native-contract:read-data (concatenate 'string root stem "comparison.sexp")))))
         (ensure-directories-exist (concatenate 'string child "recorder/.reserve"))
         (dolist (suffix '("before.sexp" "ready.sexp" "pre.sexp" "final.sexp" "native.sexp" "request.sexp"
                           "actual.png" "actual.rgba" "identify.stdout" "identify.stderr" "identify.exit"
@@ -289,8 +289,8 @@
                  (refuse-p (lambda () (vttest-screen-native-contract::validate-comparison bad child)))))))))
 ;; Late actual exit and late strict import are rejected by the real native reader.
 (dolist (case '(:late-exit :late-import))
-  (let* ((root (namestring (merge-pathnames (format nil "clock-~(~a~)/" case) *attempt*)))
-         (r (copy-tree *native*)))
+  (let ((root (namestring (merge-pathnames (format nil "clock-~(~a~)/" case) *attempt*)))
+        (r (copy-tree *native*)))
     (ensure-directories-exist (concatenate 'string root "native/.reserve"))
     (ensure-directories-exist (concatenate 'string root "recorder/.reserve"))
     (dolist (relative '("native/stages.sexp" "recorder/RESULT.sexp" "native/client.exit"))

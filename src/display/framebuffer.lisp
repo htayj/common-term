@@ -79,10 +79,10 @@ reversed screen is the default foreground. An inverse cell has colours of its ow
 (defun cell-colors (d row col cell &key (cursor-p t))
   "Resolve inverse, screen reverse, faintness and block cursor inversion exactly once. The
 third value is the background as it is drawn, translucent where it is that of the window."
-  (let* ((fg (or (cell-fg cell) *default-foreground*))
-         (bg (or (cell-bg cell) *default-background*))
-         (block-cursor-p (and cursor-p (cursor-at-p d row col)
-                              (eq (display-cursor-shape d) :block))))
+  (let ((fg (or (cell-fg cell) *default-foreground*))
+        (bg (or (cell-bg cell) *default-background*))
+        (block-cursor-p (and cursor-p (cursor-at-p d row col)
+                             (eq (display-cursor-shape d) :block))))
     (unless (eq (not (cell-inverse cell)) (not (display-reverse-screen d)))
       (rotatef fg bg))
     (when (cell-faint cell)

@@ -605,8 +605,8 @@ Return readiness and a diagnostic keyword. No display or recorder is loaded."
                              (error (c) (list (format nil "Malformed capture evidence: ~a" c)))))
               (bad "~a: ~a" label issue))
             (unless (case-complete-p r exit) (bad "Incomplete/error/nonzeroexit case ~a" label))
-            (let* ((captures (remove-if-not (lambda (e) (eq :capture (getf e :kind))) events))
-                   (wanted (getf r :expected-captures)))
+            (let ((captures (remove-if-not (lambda (e) (eq :capture (getf e :kind))) events))
+                  (wanted (getf r :expected-captures)))
               (unless (and (typep wanted '(integer 1)) (= wanted (or (getf r :captures) -1) (length captures))
                            (capture-inventory-p label physical-names
                                                 (mapcar (lambda (e) (getf e :name)) captures)))

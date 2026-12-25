@@ -156,10 +156,10 @@ terminal or native custody. Duplicate/unknown parameters are refused."
       (push key seen))
     (unless (member :locale seen)
       (refuse :missing-locale "Supply :LOCALE explicitly, including NIL.")))
-  (let* ((locale (getf parameters :locale))
-         (profile (getf parameters :profile :vt100-avo-level1))
-         (offset 0)
-         (source-map nil))
+  (let ((locale (getf parameters :locale))
+        (profile (getf parameters :profile :vt100-avo-level1))
+        (offset 0)
+        (source-map nil))
     (unless (eq profile :vt100-avo-level1)
       (refuse :unsupported-profile "Only the exact VT100-with-AVO level1 profile is defined."))
     (unless (or (eq locale t) (null locale))
@@ -504,9 +504,9 @@ input echo, holds or area bytes. Exit cleanup excludes the dispatch clear."
 
 (defun output-fragment (id pieces preconditions)
   ;; All callers supply closed source productions, never user byte vectors.
-  (let* ((application (make-array (loop for p in pieces sum (length (first p)))
-                                  :element-type '(unsigned-byte 8)))
-         (offset 0) (source-map nil))
+  (let ((application (make-array (loop for p in pieces sum (length (first p)))
+                                 :element-type '(unsigned-byte 8)))
+        (offset 0) (source-map nil))
     (dolist (piece pieces)
       (destructuring-bind (bytes line helper) piece
         (let ((end (+ offset (length bytes))))

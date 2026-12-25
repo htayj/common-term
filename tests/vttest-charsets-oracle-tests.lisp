@@ -7,13 +7,13 @@
 
 (defun run-tests (font font-sha256)
   "First full focused invocation; no product, native runtime or image files."
-  (let* ((count 0) (snapshot (vttest-charsets-oracle:character-set-snapshot))
-         (codes (make-array '(24 80) :initial-element 32))
-         (bolds (make-array '(24 80) :initial-element nil))
-         (samples 0) (optional-samples 0) (ignored 0)
-         (dec '(32 9670 9618 9225 9228 9229 9226 176 177 9252 9227
-                9496 9488 9484 9492 9532 9146 9147 9472 9148 9149
-                9500 9508 9524 9516 9474 8804 8805 960 8800 163 183)))
+  (let ((count 0) (snapshot (vttest-charsets-oracle:character-set-snapshot))
+        (codes (make-array '(24 80) :initial-element 32))
+        (bolds (make-array '(24 80) :initial-element nil))
+        (samples 0) (optional-samples 0) (ignored 0)
+        (dec '(32 9670 9618 9225 9228 9229 9226 176 177 9252 9227
+               9496 9488 9484 9492 9532 9146 9147 9472 9148 9149
+               9500 9508 9524 9516 9474 8804 8805 960 8800 163 183)))
     (labels ((ok (value)
                (incf count) (unless value (error "Character-set control ~d failed" count)))
              (rejects (thunk &optional field)

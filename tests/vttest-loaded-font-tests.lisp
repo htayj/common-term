@@ -96,7 +96,7 @@
        (null (lispterm.display::bitmap-font-path
               (lispterm.display::make-bitmap-font :width 8 :height 16))))
 
-(let* ((d (dir "exact")) (before (sequence-now)))
+(let ((d (dir "exact")) (before (sequence-now)))
   (evidence (native d))
   (let ((n (let ((*print-base* 16) (*print-radix* t) (*print-case* :downcase)
                  (*print-readably* t) (*print-length* 1) (*print-level* 1)
@@ -130,7 +130,7 @@
 ;;; Slashless directory name.
 (let ((d (dir "twice")))
   (evidence (string-right-trim "/" (native d)))
-  (let* ((a (record *font* "a")) (b (record *font* "b")))
+  (let ((a (record *font* "a")) (b (record *font* "b")))
     (check :second-is-next (and a b (= b (1+ a))))
     (check :both-records-kept
            (and (member-file d (stem a) "sexp") (member-file d (stem b) "sexp")))))

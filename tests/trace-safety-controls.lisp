@@ -124,8 +124,8 @@
          (lispterm.latency:measurement-error () t)
          (error () nil)))
 
-(let* ((recorder (lispterm.latency:make-recorder "SAFE" 4))
-       (original (make-condition 'simple-error :format-control "body failure")))
+(let ((recorder (lispterm.latency:make-recorder "SAFE" 4))
+      (original (make-condition 'simple-error :format-control "body failure")))
   (check :workload-error-not-masked
          (eq original
              (handler-case
@@ -155,12 +155,12 @@
 ;; Pause the actual macro BEFORE recorder admission, during a fallible clock or
 ;; argument. Retirement must wait, reject the failure, and isolate the next run.
 (defun boundary-retirement-control (location)
-  (let* ((entered (sb-thread:make-semaphore)) (release (sb-thread:make-semaphore))
-         (retiring (sb-thread:make-semaphore)) (done (sb-thread:make-semaphore))
-         (next-entered (sb-thread:make-semaphore)) (next-release (sb-thread:make-semaphore))
-         (fault (make-condition 'simple-error :format-control "paused boundary failure"))
-         (reporter nil) (first-result nil) (first-failure nil) (next-result nil)
-         (retire (symbol-function 'lispterm.trace::retire-trace-boundary)))
+  (let ((entered (sb-thread:make-semaphore)) (release (sb-thread:make-semaphore))
+        (retiring (sb-thread:make-semaphore)) (done (sb-thread:make-semaphore))
+        (next-entered (sb-thread:make-semaphore)) (next-release (sb-thread:make-semaphore))
+        (fault (make-condition 'simple-error :format-control "paused boundary failure"))
+        (reporter nil) (first-result nil) (first-failure nil) (next-result nil)
+        (retire (symbol-function 'lispterm.trace::retire-trace-boundary)))
     (flet ((pause ()
              (sb-thread:signal-semaphore entered)
              (sb-thread:wait-on-semaphore release)

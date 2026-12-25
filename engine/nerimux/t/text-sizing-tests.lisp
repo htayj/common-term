@@ -460,9 +460,9 @@ smaller window keeps aside.  NIL without such a cell or part."
 
   (it "without a width the cursor advances by the scale for each character"
     (with-seeds (state 300)
-      (let* ((scale (1+ (random 4 state)))
-             (count (1+ (random 5 state)))
-             (s (make-screen 60 8)))
+      (let ((scale (1+ (random 4 state)))
+            (count (1+ (random 5 state)))
+            (s (make-screen 60 8)))
         (feed s (sized (format nil "s=~D" scale) (subseq "abcdef" 0 count)))
         (check-seeded (= (* scale count) (screen-cursor-x s)) (list :advance scale count))
         (check-seeded (null (partial-block-cells s)) :whole))))

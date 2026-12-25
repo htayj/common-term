@@ -120,11 +120,11 @@
                     (sha256 (merge-pathnames "FINAL-REVIEW.sexp" canonical))) "publication copies exact review bytes")
     (check (signals-error-p (lambda () (publish-review candidate review canonical))) "existing canonical pair never silently overwritten")
     ;; A second immutable attempt exercises explicit preservation before replacement.
-    (let* ((next (copy-tree current))
-           (next-dir (merge-pathnames "candidate2/" *fixtures*)))
+    (let ((next (copy-tree current))
+          (next-dir (merge-pathnames "candidate2/" *fixtures*)))
       (setf (getf next :attempt-id) "fixture-attempt-2")
-      (let* ((next-path (write-candidate next-dir next)) (next-review (copy-tree review))
-             (preserved (merge-pathnames "preserved/" *fixtures*)))
+      (let ((next-path (write-candidate next-dir next)) (next-review (copy-tree review))
+            (preserved (merge-pathnames "preserved/" *fixtures*)))
         (setf (getf next-review :attempt-id) "fixture-attempt-2"
               (getf next-review :acceptance) (evidence next-path))
         (publish-review next-path next-review canonical :replace-existing t :preserve-directory preserved)

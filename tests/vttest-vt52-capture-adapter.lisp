@@ -78,8 +78,8 @@ The report is conditional evidence, not root/manifest/ledger acceptance."
             (unless (eql pause 2) (refuse :pause))
             (unless (member scale '(1 2)) (refuse :scale))
             (unless (typep dir '(or string pathname)) (refuse :directory))
-            (let* ((root (truename (uiop:ensure-directory-pathname dir)))
-                   (raw nil))
+            (let ((root (truename (uiop:ensure-directory-pathname dir)))
+                  (raw nil))
               (flet ((input-path (suffix)
                        (merge-pathnames (concatenate 'string "pause-02-" suffix) root)))
                 (loop for (key suffix) on *inputs* by #'cddr

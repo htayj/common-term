@@ -51,9 +51,9 @@
 (defun event-chords (event)
   "The chords a key event can be meant as, the likeliest first: by the key's own
 character, by the one it has in the first layout, and by the one Shift gives it."
-  (let* ((modifiers (substitute :alt :meta (ltd:key-event-modifiers event)))
-         (base-key (ltd:key-event-base-key event))
-         (shifted-key (ltd:key-event-shifted-key event)))
+  (let ((modifiers (substitute :alt :meta (ltd:key-event-modifiers event)))
+        (base-key (ltd:key-event-base-key event))
+        (shifted-key (ltd:key-event-shifted-key event)))
     (append (list (make-chord (ltd:key-event-key event) modifiers))
             (when base-key (list (make-chord base-key modifiers)))
             (when (and shifted-key (member :shift modifiers))

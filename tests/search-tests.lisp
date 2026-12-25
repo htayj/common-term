@@ -304,12 +304,12 @@ the composed text of a cell, with the edges of the cell."
   "A needle no other text has, planted at known places, wrapped or not."
   (for-seeds (seed 400)
     (with-session (:rows 6 :columns 17)
-      (let* ((needle (pick "needle" "ne漢字dle" (format nil "ne~Cdle" (code-char #xe9)) "漢" "N"))
-             (planted (loop repeat (1+ (random 30))
-                            collect (loop repeat (random 4)
-                                          collect (coerce (loop repeat (random 25)
-                                                                collect (pick #\a #\b #\Space #\か))
-                                                          'string)))))
+      (let ((needle (pick "needle" "ne漢字dle" (format nil "ne~Cdle" (code-char #xe9)) "漢" "N"))
+            (planted (loop repeat (1+ (random 30))
+                           collect (loop repeat (random 4)
+                                         collect (coerce (loop repeat (random 25)
+                                                               collect (pick #\a #\b #\Space #\か))
+                                                         'string)))))
         ;; Each inner gap between two pieces of filling holds one needle.
         (output (apply #'lines (loop for pieces in planted
                                      collect (format nil (format nil "~~{~~a~~^~a~~}" needle) pieces))))

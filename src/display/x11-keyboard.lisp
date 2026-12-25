@@ -152,8 +152,8 @@ and a release before every repeated press."
 
 (defun translate-key (keyboard code state)
   "Describe key CODE under the STATE field of a core event, as key-event initargs."
-  (let* ((names (keyboard-modifiers keyboard))
-         (group (ldb (byte 2 13) state)) (mask (ldb (byte 8 0) state)))
+  (let ((names (keyboard-modifiers keyboard))
+        (group (ldb (byte 2 13) state)) (mask (ldb (byte 8 0) state)))
     (ltd::key-description code (logtest mask (ltd::chord-mask names))
      (lambda (level)
        (ecase level

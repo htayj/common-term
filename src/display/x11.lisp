@@ -566,10 +566,10 @@ touch within HEIGHT rows."
 its header, then the pixels as they are, which the general encoder writes one octet at
 a time."
   (declare (type (simple-array (unsigned-byte 8) (*)) bytes))
-  (let* ((padded (* 4 (ceiling (length bytes) 4)))
-         (header (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
-         (stream (xclhb:client-stream client))
-         (number (xclhb:client-request-sequence-number client)))
+  (let ((padded (* 4 (ceiling (length bytes) 4)))
+        (header (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+        (stream (xclhb:client-stream client))
+        (number (xclhb:client-request-sequence-number client)))
     (xclhb::write-card8 header 0 72)
     (xclhb::write-card8 header 1 xclhb:+image-format--zpixmap+)
     (xclhb::write-card16 header 2 (/ (+ 24 padded) 4))
@@ -704,10 +704,10 @@ a time."
 (defun x11-start-size-request (display)
   (let* ((s (display-backend-state display)) (request (x-state-geometry-next s)))
     (when request
-      (let* ((c (x-state-client s))
-             (width (ltd:geometry-request-width request))
-             (height (ltd:geometry-request-height request))
-             (sent (x-state-geometry-sent-size s)))
+      (let ((c (x-state-client s))
+            (width (ltd:geometry-request-width request))
+            (height (ltd:geometry-request-height request))
+            (sent (x-state-geometry-sent-size s)))
         (cond ((or (not (x11-target-matches-p request (display-width display) (display-height display)))
                    (and sent (not (equal sent (cons width height)))))
                ;; A still-outstanding different target can make the cached

@@ -60,8 +60,8 @@
 
 (defun screen-text-line (screen line)
   "The TEXT-LINE numbered LINE, or NIL when there is none."
-  (let* ((width (screen-width screen))
-         (row (- line (screen-top-line screen))))
+  (let ((width (screen-width screen))
+        (row (- line (screen-top-line screen))))
     (cond ((or (< line (screen-first-line screen)) (>= row (screen-height screen))) nil)
           ((minusp row)
            (let ((age (- -1 row)) (history (screen-history screen)))

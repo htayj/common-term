@@ -91,8 +91,8 @@
          (tick)
          (verify :newest-dirty-frame-at-deadline (member :draw log))
          ;; A small overrun advances the old phase, not NOW+period.
-         (let* ((old (lispterm::owner-schedule-next-frame schedule))
-                (period (/ internal-time-units-per-second 60)))
+         (let ((old (lispterm::owner-schedule-next-frame schedule))
+               (period (/ internal-time-units-per-second 60)))
            (setf now (+ old (ms 2)) dirty t)
            (tick)
            (verify :no-quantization-drift

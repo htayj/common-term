@@ -402,9 +402,9 @@ dots have still to be struck twice and to be slanted to look so."
 
 (defun slanted (glyph width)
   "GLYPH, in rows of WIDTH dots, leaning to the right as an italic does."
-  (let* ((height (floor (length glyph) width))
-         (out (make-array (length glyph) :element-type (array-element-type glyph)
-                                         :initial-element 0)))
+  (let ((height (floor (length glyph) width))
+        (out (make-array (length glyph) :element-type (array-element-type glyph)
+                                        :initial-element 0)))
     (dotimes (row height out)
       (let ((shift (slant-shift row height)))
         (dotimes (column width)

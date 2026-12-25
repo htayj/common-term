@@ -313,9 +313,9 @@
 (defun run-fake-shell (directory name &key stubborn then poll fail-close)
   "Run the launcher's shell path; POLL acts once the child has recorded its pid.
 Return the exit code, the launcher's stderr text, and whether the child is gone."
-  (let* ((pidfile (merge-pathnames (format nil "~(~A~).pid" name) directory))
-         (errors (make-string-output-stream))
-         (pid nil) (start nil))
+  (let ((pidfile (merge-pathnames (format nil "~(~A~).pid" name) directory))
+        (errors (make-string-output-stream))
+        (pid nil) (start nil))
     (setf *fail-close* fail-close
           *poll* (lambda ()
                    (when (and poll (or pid (setf pid (read-pid pidfile))))

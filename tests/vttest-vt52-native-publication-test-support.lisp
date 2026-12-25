@@ -4,7 +4,7 @@
 (defvar *publication-mode* nil)
 (defvar *publication-operation* nil)
 (defun publication-receipt (root name value)
-  (let* ((bytes (a::controlled-record value)) (path (concatenate 'string root name)))
+  (let ((bytes (a::controlled-record value)) (path (concatenate 'string root name)))
     (assert (<= (length bytes) 8192))
     (format t "PREWRITE ~a ~d ~a~%" path (length bytes)
       (vttest-vt52-sha256:sha256-hex bytes)) (finish-output)

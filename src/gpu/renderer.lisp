@@ -194,8 +194,8 @@ made current for it."
   (renderer-owner r)
   (sb-sys:without-interrupts
     (gl-check 'before-renderer-resize)
-    (let* ((limit (gl-integer #x0D33))
-           (viewport (gl-integers #x0D3A 2)))
+    (let ((limit (gl-integer #x0D33))
+          (viewport (gl-integers #x0D3A 2)))
       (dolist (v (list width height cell-width cell-height))
         (model-positive-integer v :dimension (min limit (expt 2 24))))
       (model-positive-integer area-width :area-width)
@@ -433,18 +433,18 @@ ALONE-P says that it holds no other, so that a cell written there touches no oth
                                          line-size cursor strike overline underline-color))))
     (checked-mask (renderer-atlas r) mask)
     (checked-picture picture)
-    (let* ((left (* column cw scale))
-           (top (* row ch))
-           (right (min area-width (* cw scale (max 1 (floor columns scale)))
-                       (* (+ column span) cw scale)))
-           (bottom (* (1+ row) ch))
-           (cell (make-retained-cell
-                  :fields fields :key key :mask (copy-seq mask)
-                  :foreground foreground :background background
-                  :bold bold :underline underline :hidden hidden :span span :line-size line-size
-                  :cursor cursor :strike strike :overline overline
-                  :underline-color underline-color :picture picture))
-           (place nil) (preserved nil))
+    (let ((left (* column cw scale))
+          (top (* row ch))
+          (right (min area-width (* cw scale (max 1 (floor columns scale)))
+                      (* (+ column span) cw scale)))
+          (bottom (* (1+ row) ch))
+          (cell (make-retained-cell
+                 :fields fields :key key :mask (copy-seq mask)
+                 :foreground foreground :background background
+                 :bold bold :underline underline :hidden hidden :span span :line-size line-size
+                 :cursor cursor :strike strike :overline overline
+                 :underline-color underline-color :picture picture))
+          (place nil) (preserved nil))
       ;; Subtract new cell coverage from retained background strips. Pixels outside
       ;; the logical grid keep their previous remainder color, exactly as the CPU.
       (unless (zerop (hash-table-count (renderer-remainders r)))

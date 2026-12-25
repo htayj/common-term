@@ -109,7 +109,7 @@ whether there was none."
 
 (defun parse-opacity-option (text)
   "The number, exactly, that TEXT writes with digits and perhaps a point."
-  (let* ((point (position #\. text)) (digits (remove #\. text :count 1)))
+  (let ((point (position #\. text)) (digits (remove #\. text :count 1)))
     (unless (and (plusp (length digits)) (every #'digit-char-p digits))
       (error "--background-opacity requires a number from 0.0 to 1.0, not ~S" text))
     (/ (parse-integer digits) (expt 10 (if point (- (length text) point 1) 0)))))

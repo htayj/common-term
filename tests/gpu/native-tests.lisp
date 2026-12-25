@@ -4,8 +4,8 @@
   "Start and verify an owned isolated server before connecting any application."
   (dolist (name '("DISPLAY" "WAYLAND_DISPLAY" "WAYLAND_SOCKET"))
     (check (not (uiop:getenv name)) "Inherited desktop endpoint ~A" name))
-  (let* ((directory (merge-pathnames (format nil ".build/gpu-native-~A-~D/" backend (get-internal-real-time)) *root*))
-         (process nil) (runtime nil) (pid nil))
+  (let ((directory (merge-pathnames (format nil ".build/gpu-native-~A-~D/" backend (get-internal-real-time)) *root*))
+        (process nil) (runtime nil) (pid nil))
     (ensure-directories-exist directory)
     (unwind-protect
          (ecase backend

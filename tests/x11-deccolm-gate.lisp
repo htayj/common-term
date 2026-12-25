@@ -137,7 +137,7 @@
     ;; to also catch a resize published asynchronously after the X request.
     (let ((end (+ (get-internal-real-time) (ceiling internal-time-units-per-second 10))))
       (loop
-        (let* ((observed (tty-size)) (actual (actual-pixels)))
+        (let ((observed (tty-size)) (actual (actual-pixels)))
           (check (equal old actual) "X resized despite the held request: expected ~S, got ~S" old actual)
           (check (null *notifies*) "saw ConfigureNotify while the request was held: ~S" *notifies*)
           (check (equal (winsize before) observed)
@@ -161,8 +161,8 @@
   (let ((wanted (pixels target)) (old-size (winsize before)) (new-size (winsize target)))
     (await label
            (lambda ()
-             (let* ((observed (tty-size))
-                    (actual (actual-pixels)))
+             (let ((observed (tty-size))
+                   (actual (actual-pixels)))
                (check (member observed (list old-size new-size) :test #'equal)
                       "~A: tty reached unexpected ~S, expected ~S or ~S" label observed old-size new-size)
                (when (and check-no-wm-order (equal observed new-size))
@@ -224,7 +224,7 @@
         (unless sample
           (setf sample (read-cpr-sample))
           (when sample (check-cpr "timeout rollback" sample "1;80" normal)))
-        (let* ((observed (tty-size)) (actual (actual-pixels)))
+        (let ((observed (tty-size)) (actual (actual-pixels)))
           (check (and (equal (winsize normal) observed) (equal (pixels normal) actual) (null *notifies*))
                  "drop without notify: expected old geometry; X ~S, tty ~S, events ~S"
                  actual observed *notifies*))
@@ -233,7 +233,7 @@
       (unless sample
         (setf sample (await "deferred CPR after refused resize" #'read-cpr-sample 3))
         (check-cpr "timeout rollback" sample "1;80" normal))
-      (let* ((observed (tty-size)) (actual (actual-pixels)))
+      (let ((observed (tty-size)) (actual (actual-pixels)))
         (check (and (equal (winsize normal) observed) (equal (pixels normal) actual) (null *notifies*))
                "geometry changed during the timeout cursor probe")
         (note "PASS CPR timeout: no notify, X ~S pixels, fresh tty ~S, CUP to 1;100 reported 1;80"

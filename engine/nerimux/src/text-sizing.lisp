@@ -111,9 +111,9 @@
 
 (defun %place-text-block (screen x y block)
   "Store the cells of BLOCK with its first cell at X,Y, in the current pen."
-  (let* ((text (text-block-text block))
-         (width (screen-width screen))
-         (height (screen-height screen)))
+  (let ((text (text-block-text block))
+        (width (screen-width screen))
+        (height (screen-height screen)))
     (setf (screen-text-blocks-used screen) t
           (screen-text-blocks-near screen) t)
     (dotimes (row (text-block-scale block))

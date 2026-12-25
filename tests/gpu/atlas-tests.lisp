@@ -7,9 +7,9 @@
   (loop for i below 4 sum (ash (aref bytes (+ offset i)) (* i 8))))
 
 (defun test-atlas-model ()
-  (let* ((mask (make-array 4 :element-type '(unsigned-byte 8) :initial-contents '(0 255 255 0)))
-         (a '("a" nil 1)) (b '("b" nil 1)) (c '("c" t 2))
-         (atlas (lispterm.gpu:make-atlas :tile-width 2 :tile-height 2 :capacity 1 :max-capacity 3)))
+  (let ((mask (make-array 4 :element-type '(unsigned-byte 8) :initial-contents '(0 255 255 0)))
+        (a '("a" nil 1)) (b '("b" nil 1)) (c '("c" t 2))
+        (atlas (lispterm.gpu:make-atlas :tile-width 2 :tile-height 2 :capacity 1 :max-capacity 3)))
     (lispterm.gpu:atlas-begin-frame atlas (list a))
     (multiple-value-bind (slot epoch upload) (lispterm.gpu:atlas-ensure-glyph atlas a mask)
       (check (and (= slot 0) (= epoch 0) upload) "First allocation")

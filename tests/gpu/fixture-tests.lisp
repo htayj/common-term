@@ -61,8 +61,8 @@
       (check (not (uiop:process-alive-p process)) "Owned Xvfb survived cleanup"))))
 
 (defun fixture-wayland-check (directory)
-  (let* ((compositor (merge-pathnames "compositor/" directory))
-         (runtime nil) (pid nil))
+  (let ((compositor (merge-pathnames "compositor/" directory))
+        (runtime nil) (pid nil))
     (ensure-directories-exist compositor)
     (unwind-protect
          (progn

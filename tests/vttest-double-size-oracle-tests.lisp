@@ -35,8 +35,8 @@
         (setf (aref tile p) x (aref tile (+ p 1)) y
               (aref tile (+ p 2)) (+ (* y 8) x) (aref tile (+ p 3)) 255))))
     (dolist (mode '(:single :wide :top :bottom))
-      (let* ((actual (vttest-double-size-oracle:scale-tile tile mode))
-             (width (if (eq mode :single) 8 16)))
+      (let ((actual (vttest-double-size-oracle:scale-tile tile mode))
+            (width (if (eq mode :single) 8 16)))
         (check (= (length actual) (* 4 width 16)) (list mode :dimensions))
         (check (loop for y below 16 always
                      (loop for x below width always
@@ -46,7 +46,7 @@
                          (equalp (pixel actual width x y) (vector sx sy (+ (* sy 8) sx) 255)))))
                (list mode :every-coordinate-hand-map)))))
   (dolist (columns '(80 132))
-    (let* ((s (vttest-double-size-oracle::blank-reference 1 columns)) (half (/ columns 2)))
+    (let ((s (vttest-double-size-oracle::blank-reference 1 columns)) (half (/ columns 2)))
       (vttest-double-size-oracle::text! s 1 half "LR")
       (vttest-double-size-oracle::row-mode! s 1 :wide)
       (check (= (vttest-double-size-oracle:logical-columns columns :wide) half) (list columns :logical-half))
@@ -92,8 +92,8 @@
              (list pause :all-other-cells-blank))
       (check (equal (getf meta :cursor) '(:row 23 :column 14 :visible t :style :block)) (list pause :hold-cursor))
       (check (null (getf meta :content-blink)) (list pause :no-blinking-content))))
-  (let* ((five (vttest-double-size-oracle:reference 5))
-         (six (vttest-double-size-oracle:reference 6)))
+  (let ((five (vttest-double-size-oracle:reference 5))
+        (six (vttest-double-size-oracle:reference 6)))
     (check (loop for row from 8 to 17 always
                  (eq (vttest-double-size-oracle:snapshot-row-mode five row) (if (evenp row) :top :bottom)))
            :frame-ten-half-rows)

@@ -399,9 +399,9 @@ character drawn there was written under it, and those columns are underlined."
 
 (defun check-order (label line order)
   "The two maps of ORDER are each other's inverse, and no character is parted."
-  (let* ((to-visual (engine:line-order-to-visual order))
-         (to-logical (engine:line-order-to-logical order))
-         (count (engine:text-line-columns (screen) line)))
+  (let ((to-visual (engine:line-order-to-visual order))
+        (to-logical (engine:line-order-to-logical order))
+        (count (engine:text-line-columns (screen) line)))
     (check (list label :lengths) (list count count) (list (length to-visual) (length to-logical)))
     (check (list label :visual-of-logical) t
            (loop for column below count
@@ -576,9 +576,9 @@ highlights the columns of the window; the keyboard's cursor steps along the wind
             (output (esc "[~D;1H" (1+ row)))
             (lispterm::session-toggle-selection-mode *session*)
             (dotimes (step 12)
-              (let* ((before (first (inverted row)))
-                     (motion (if (zerop (random 2 state)) :left :right))
-                     (width (length (inverted row))))
+              (let ((before (first (inverted row)))
+                    (motion (if (zerop (random 2 state)) :left :right))
+                    (width (length (inverted row))))
                 (lispterm::session-move-keyboard-cursor *session* motion)
                 (let ((after (inverted row)))
                   (check (list label :step step motion) t

@@ -131,9 +131,9 @@ Compare the actual trace-site clock plus full recorder against a clock-only hook
 and NIL, alternating modes in seven rounds. Includes scans and recorder mutex."
   (dolist (geometry '((24 80 4) (120 240 119)))
     (destructuring-bind (rows columns slots) geometry
-      (let* ((screen (lispterm.engine:make-screen :rows rows :columns columns))
-             (grid nil)
-             (results (make-hash-table)) (count 500))
+      (let ((screen (lispterm.engine:make-screen :rows rows :columns columns))
+            (grid nil)
+            (results (make-hash-table)) (count 500))
         ;; All slots occupied, including token parsing/list allocation cost.
         (dotimes (index slots) (feed screen (token-bytes *nonce* index slots)))
         (setf grid (lispterm::screen-grid screen))

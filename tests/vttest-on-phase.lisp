@@ -64,9 +64,9 @@
 (defun snapshot (host)
   ;; Status locks are released before taking our lock. A racing renderer causes
   ;; token/status disagreement, which the predicate rejects rather than repairs.
-  (let* ((status (lispterm:status host))
-         (session (lispterm::host-session host))
-         (display (lispterm::host-display host)))
+  (let ((status (lispterm:status host))
+        (session (lispterm::host-session host))
+        (display (lispterm::host-display host)))
     (sb-thread:with-mutex (*lock*)
       (list :time (monotonic) :uptime (uptime) :status status
             :pty (pty-identity session)
@@ -231,8 +231,8 @@
           (lambda (state name interface version)
             (if (not (string= interface "wp_presentation"))
                 (funcall bind state name interface version)
-                (let* ((wire (lispterm.display.wayland::wayland-state-wire state))
-                       (info (list :clock-id nil)))
+                (let ((wire (lispterm.display.wayland::wayland-state-wire state))
+                      (info (list :clock-id nil)))
                   (setf (getf info :id)
                         (lispterm.display.wayland::registry-bind state name interface 1
                           (lambda (id opcode payload)
@@ -291,8 +291,8 @@
 (defun capture (host label suffix)
   "Retain at most six attempts, each awaiting a real OFF->ON transition.
 A selected attempt is ASSOCIATED, not visual PASS. Inspect all retained PNGs."
-  (let* ((subject (format nil "~(~a~)-~a-~a" (getf (lispterm:status host) :backend) label suffix))
-         (limit (+ (monotonic) 120)) (selected nil) (stop nil))
+  (let ((subject (format nil "~(~a~)-~a-~a" (getf (lispterm:status host) :backend) label suffix))
+        (limit (+ (monotonic) 120)) (selected nil) (stop nil))
     (dotimes (index 6)
       (when (or selected stop (>= (monotonic) limit)) (return))
       (let* ((name (format nil "~a-attempt~2,'0d" subject (1+ index)))

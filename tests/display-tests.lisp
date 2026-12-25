@@ -29,10 +29,10 @@
 (let ((font (load-font nil 16)))
   (dolist (change '((:char #\e) (:width 2) (:fg #xff0000) (:bg #x0000ff)
                     (:bold t) (:inverse t) (:underline t)))
-    (let* ((d (make-display :font font :owner sb-thread:*current-thread*))
-           (original (make-cell :char #\E :fg #xffffff :bg #x123456))
-           (changed (apply #'make-cell
-                           (append change '(:char #\E :fg #xffffff :bg #x123456)))))
+    (let ((d (make-display :font font :owner sb-thread:*current-thread*))
+          (original (make-cell :char #\E :fg #xffffff :bg #x123456))
+          (changed (apply #'make-cell
+                          (append change '(:char #\E :fg #xffffff :bg #x123456)))))
       (resize-display d 16 16)
       (draw-cells d 0 0 (list original))
       (setf (display-damage d) nil)
@@ -76,9 +76,9 @@
             (error () nil)))
   (format t "DISPLAY PIXEL/WIDE/INVERSE/UNDERLINE/OWNER PASS~%"))
 ;; The second half of a wide cell has no pixels of its own to draw or restore.
-(let* ((font (load-font nil 16))
-       (wide (list (make-cell :char #\A :width 2) (make-cell :width 0) (make-cell :char #\B)))
-       (narrow (list (make-cell :char #\x) (make-cell :char #\y) (make-cell :char #\z))))
+(let ((font (load-font nil 16))
+      (wide (list (make-cell :char #\A :width 2) (make-cell :width 0) (make-cell :char #\B)))
+      (narrow (list (make-cell :char #\x) (make-cell :char #\y) (make-cell :char #\z))))
   (flet ((display (&rest frames)
            (let ((d (make-display :font font :owner sb-thread:*current-thread*)))
              (resize-display d 24 16)

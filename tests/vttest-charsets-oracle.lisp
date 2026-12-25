@@ -173,10 +173,10 @@ All 245760 pixels, including alpha admission. No mask, crop or normalization."
         :rgba-geometry :invalid)
   (need (loop for p from 3 below (length actual-rgba) by 4
               always (= 255 (aref actual-rgba p))) :alpha :nonopaque)
-  (let* ((expected (rasterize-snapshot snapshot font :font-sha256 font-sha256
-                                                   :blink-phase blink-phase))
-         (expected-rgb (make-array (* 640 384 3) :element-type '(unsigned-byte 8)))
-         (actual-rgb (make-array (* 640 384 3) :element-type '(unsigned-byte 8))))
+  (let ((expected (rasterize-snapshot snapshot font :font-sha256 font-sha256
+                                                  :blink-phase blink-phase))
+        (expected-rgb (make-array (* 640 384 3) :element-type '(unsigned-byte 8)))
+        (actual-rgb (make-array (* 640 384 3) :element-type '(unsigned-byte 8))))
     (dotimes (p (* 640 384))
       (dotimes (channel 3)
         (setf (aref expected-rgb (+ (* p 3) channel)) (aref expected (+ (* p 4) channel))

@@ -287,12 +287,12 @@
    (lambda (sender receiver)
      (for-cases (500)
        (destructuring-bind (name opcode . types) (pick *new-messages*)
-         (let* ((object (between 2 #xfeffffff)) (seen nil)
-                (values (loop for type in types
-                              collect (ecase type
-                                        (:u (random (expt 2 32)))
-                                        (:i (- (random (expt 2 32)) (expt 2 31)))
-                                        (:s (random-text)) (:fd 1)))))
+         (let ((object (between 2 #xfeffffff)) (seen nil)
+               (values (loop for type in types
+                             collect (ecase type
+                                       (:u (random (expt 2 32)))
+                                       (:i (- (random (expt 2 32)) (expt 2 31)))
+                                       (:s (random-text)) (:fd 1)))))
            (setf (gethash object (wl::wire-handlers receiver))
                  (lambda (id code payload)
                    (let ((offset 0))
@@ -517,9 +517,9 @@
                    :but-no-margin)))))))
 
 (defun drag-state (version)
-  (let* ((state (wl::make-wayland-state :wire (wl::%make-wire)
-                                        :event-sink (lambda (event) (push event *events*))))
-         (device (wl::make-selection-device :selection :clipboard :version version :id 5)))
+  (let ((state (wl::make-wayland-state :wire (wl::%make-wire)
+                                       :event-sink (lambda (event) (push event *events*))))
+        (device (wl::make-selection-device :selection :clipboard :version version :id 5)))
     (setf (wl::wayland-state-clipboard-device state) device)
     (values state device)))
 

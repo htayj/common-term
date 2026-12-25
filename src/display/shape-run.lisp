@@ -132,8 +132,8 @@ bitmap fonts are not shaped."
 (defun cell-drawer (font cell)
   "The font that draws the characters of CELL, whether its dots have still to be struck
 twice and to be slanted, and the characters it shows the cell with when unshaped."
-  (let* ((char (cell-char cell)) (combining (cell-combining cell))
-         (bold (and (cell-bold cell) t)) (italic (and (cell-italic cell) t)))
+  (let ((char (cell-char cell)) (combining (cell-combining cell))
+        (bold (and (cell-bold cell) t)) (italic (and (cell-italic cell) t)))
     (if (and (null combining) (not bold) (not italic) (font-draws-p font char))
         (values font nil nil nil)
         (let ((characters (if combining
@@ -240,8 +240,8 @@ cluster and no downloaded glyph does."
   "The tiles of a group of cells WIDTH dots across: PLACEMENTS lists each glyph with
 where its origin lies from the left of the group and above the baseline, and PIECES
 where each cell begins and how wide it is."
-  (let* ((name (group-name shaping width strike slant placements pieces))
-         (groups (face-shaping-groups shaping)))
+  (let ((name (group-name shaping width strike slant placements pieces))
+        (groups (face-shaping-groups shaping)))
     (or (gethash name groups)
         (let* ((height (font-height drawer)) (ascent (font-ascent drawer))
                (face (freetype-font-face (outline-of drawer)))
@@ -269,11 +269,11 @@ where each cell begins and how wide it is."
   "The GLYPHS of a run of COUNT cells by cluster, in the order they were given: lists of
 the first cell of the cluster, the cell after its last, and its glyphs. UNIT-OF gives
 the cell of each character, and cells are counted in the order the text is read in."
-  (let* ((starts (sort (remove-duplicates
-                        (cons 0 (mapcar (lambda (glyph) (aref unit-of (shaped-glyph-cluster glyph)))
-                                        glyphs)))
-                       #'<))
-         (clusters '()))
+  (let ((starts (sort (remove-duplicates
+                       (cons 0 (mapcar (lambda (glyph) (aref unit-of (shaped-glyph-cluster glyph)))
+                                       glyphs)))
+                      #'<))
+        (clusters '()))
     (dolist (glyph glyphs)
       (let ((start (aref unit-of (shaped-glyph-cluster glyph))))
         (if (and clusters (= start (first (first clusters))))
@@ -374,8 +374,8 @@ last cell to the first. A COMPLEX run is of a script that is always shaped."
 
 (defun shaped-run (units rtl complex)
   "What SHAPE-RUN gives, kept until the font has too many runs."
-  (let* ((runs (face-shaping-runs (unit-shaping (aref units 0))))
-         (key (run-key units rtl complex)))
+  (let ((runs (face-shaping-runs (unit-shaping (aref units 0))))
+        (key (run-key units rtl complex)))
     (multiple-value-bind (groups found-p) (gethash key runs)
       (if found-p
           groups

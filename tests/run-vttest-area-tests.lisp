@@ -57,8 +57,8 @@
                      :blink-toggles g :blink-toggled-at (+ 10 (/ g 2))
                      :blink-previous-at (+ 10 (/ (1- g) 2)) :blink-toggle-frame (* 2 g)))
              (fixture-status (bk n frames)
-               (let* ((cols (if (member n '(3 5)) 132 80))
-                      (receipt (when (>= n 13) (blink-gen n (case n (13 5) (14 4) (15 6))))))
+               (let ((cols (if (member n '(3 5)) 132 80))
+                     (receipt (when (>= n 13) (blink-gen n (case n (13 5) (14 4) (15 6))))))
                  (list :id 1 :child-pid 2 :backend bk :frames frames :bytes-received (+ 100 n)
                        :rows 24 :columns cols :pty-rows 24 :pty-columns cols
                        :blink-phase (and (member n '(14 15)) t) :blink-visible (>= n 13)

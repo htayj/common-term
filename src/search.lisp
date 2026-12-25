@@ -182,8 +182,8 @@ At either end the search goes on from the other. NIL if there are no matches."
 
 (defun reveal-match (view screen match)
   "Scroll unless MATCH is in view and above the prompt."
-  (let* ((rows (lispterm.engine:rows screen)) (first (view-first-line view screen))
-         (start (caar match)) (end (cadr match)))
+  (let ((rows (lispterm.engine:rows screen)) (first (view-first-line view screen))
+        (start (caar match)) (end (cadr match)))
     (unless (and (<= first start) (<= end (max first (+ first rows -2))))
       (scroll-view view screen (+ (- first start) (floor rows 2))))))
 
@@ -356,9 +356,9 @@ not fit is cut off at the start of the pattern, and a narrow window has no statu
 
 (defun draw-search (view screen grid)
   "Mark the matches in GRID, which shows VIEW, and draw the prompt over it."
-  (let* ((search (view-search view)) (first (view-first-line view screen))
-         (reverse-p (and (lispterm.engine:reverse-screen-p screen) t))
-         (rows (array-dimension grid 0)) (columns (array-dimension grid 1)))
+  (let ((search (view-search view)) (first (view-first-line view screen))
+        (reverse-p (and (lispterm.engine:reverse-screen-p screen) t))
+        (rows (array-dimension grid 0)) (columns (array-dimension grid 1)))
     (loop for match across (search-matches search)
           for (start . end) = match
           do (loop for number from (max first (car start)) to (min (car end) (+ first rows -1))

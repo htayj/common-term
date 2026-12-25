@@ -122,9 +122,9 @@
                     (not (getf report :parameter-report2-present)) (not (getf report :parameter-report3-present)))
                (format nil "legacy report measurement reproduced ~a" dir)))
       (check (not (getf (check-directory dir :mode :accept) :pass)) (format nil "legacy acceptance rejected ~a" dir)))
-    (let* ((xkeys (wire (merge-pathnames "keyboard-keypad.input.raw" x)))
-           (wkeys (wire (merge-pathnames "keyboard-keypad.input.raw" keys)))
-           (arrows (wire (merge-pathnames "keyboard-cursor.input.raw" keys))))
+    (let ((xkeys (wire (merge-pathnames "keyboard-keypad.input.raw" x)))
+          (wkeys (wire (merge-pathnames "keyboard-keypad.input.raw" keys)))
+          (arrows (wire (merge-pathnames "keyboard-cursor.input.raw" keys))))
       (check (and (not (search "12" xkeys)) (= 4 (nocc (format nil "12~c" #\Return) wkeys))
                   (= 2 (nocc (esc "OA") arrows)) (not (search (esc "A") arrows)))
              "legacy X11/native keypad and VT52 arrow gaps reproduced"))))
@@ -429,8 +429,8 @@ BOUNDARY splits each event once; SIZE chunks it repeatedly, including size one."
                             (format nil "~a query ~d immediately after final accepted byte passes" label index)))
                    ;; Start before acceptance but complete after it: completion alone
                    ;; is not evidence that the test caused the request.
-                   (let* ((start (copy-list read)) (finish (copy-list read))
-                          (bytes (getf read :bytes)) (p (position driver without :test #'eq)))
+                   (let ((start (copy-list read)) (finish (copy-list read))
+                         (bytes (getf read :bytes)) (p (position driver without :test #'eq)))
                      (setf (getf start :bytes) (subseq bytes 0 1)
                            (getf finish :bytes) (subseq bytes 1))
                      (check (some (lambda (s) (search "before fully accepted source action" s))

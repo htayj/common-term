@@ -7,7 +7,7 @@
 (defun designate-line-size (screen size)
   "Designate the current row, retaining physical cells hidden by double width."
   (unless (screen-left-right-margin-mode screen)
-    (let* ((row (screen-cursor-y screen)) (sizes (screen-line-sizes screen)))
+    (let ((row (screen-cursor-y screen)) (sizes (screen-line-sizes screen)))
       (if size (setf (gethash row sizes) size) (remhash row sizes))
       (clamp-row-cursor screen)
       (setf (screen-pending-wrap screen) nil (screen-dirty-p screen) t))))
@@ -241,8 +241,8 @@
 
    The cap is enforced by trim-scroll-history, which drops the oldest lines."
   (declare (type screen screen))
-  (let* ((top    (screen-scroll-top    screen))
-         (bottom (screen-scroll-bottom screen)))
+  (let ((top    (screen-scroll-top    screen))
+        (bottom (screen-scroll-bottom screen)))
     (when (and (zerop top) (= bottom (1- (screen-height screen)))
                (full-width-margins-p screen)
                (not (screen-text-blocks-near screen))

@@ -146,10 +146,10 @@
 
 (defun %read-block-codes (reader)
   "The literal and distance codes that start a dynamic block."
-  (let* ((literals (+ 257 (%read-bits reader 5)))
-         (distances (+ 1 (%read-bits reader 5)))
-         (listed (+ 4 (%read-bits reader 4)))
-         (lengths (make-array 19 :initial-element 0)))
+  (let ((literals (+ 257 (%read-bits reader 5)))
+        (distances (+ 1 (%read-bits reader 5)))
+        (listed (+ 4 (%read-bits reader 4)))
+        (lengths (make-array 19 :initial-element 0)))
     (loop repeat listed
           for symbol in '(16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15)
           do (setf (aref lengths symbol) (%read-bits reader 3)))

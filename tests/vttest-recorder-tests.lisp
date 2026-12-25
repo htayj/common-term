@@ -259,9 +259,9 @@
 ;; All bug paths must reach their body and return through this same submenu.
 (dolist (spec (remove-if-not (lambda (spec) (= 9 (first (second spec)))) *cases*))
   (destructuring-bind (label path holds) spec
-    (let* ((custom (if (string= label "bug-d") '("Enter 0 to exit") nil))
-           (pauses (loop for n from 1 to holds
-                         collect (format nil "~a Push <RETURN>" (vttest-check:pause-anchor label n)))))
+    (let ((custom (if (string= label "bug-d") '("Enter 0 to exit") nil))
+          (pauses (loop for n from 1 to holds
+                        collect (format nil "~a Push <RETURN>" (vttest-check:pause-anchor label n)))))
       (multiple-value-bind (result inputs captures)
           (scripted-case label path holds
                          (append (list *main-grid* *bug-menu-grid*) custom pauses
@@ -372,41 +372,41 @@ Each served sample's :frames is its read number, identifying the recorded sample
     (with-open-file (out (artifact "captured") :direction :output :if-exists :supersede)
       (declare (ignore out)))
     (when (probe-file (artifact "capture-request")) (delete-file (artifact "capture-request")))
-    (let* ((start (get-internal-real-time))
-           (result
-             (with-functions
-                 (list (cons 'frame-barrier
-                             (lambda (host) (declare (ignore host))
-                               (list :target-output *output-count* :status (copy-tree (first samples)))))
-                       (cons 'grid-text (lambda (host) (declare (ignore host)) "final-wait grid"))
-                       (cons 'lispterm:status
-                             (lambda (&optional host) (declare (ignore host))
-                               (let ((sample (copy-tree (nth (min reads (1- (length samples))) samples))))
-                                 (incf reads)
-                                 (when (and output-change-p (= reads 2)) (incf *output-count*))
-                                 (setf (getf sample :frames) reads)
-                                 (push (list :status reads) log)
-                                 sample)))
-                       (cons 'lispterm:host-errors
-                             (lambda (host) (declare (ignore host))
-                               (let ((errors (and host-error-p (>= reads 2) '(:native))))
-                                 (push (list :host errors) log)
-                                 errors)))
-                       (cons 'record-value
-                             (lambda (name value)
-                               (when (search ".final-status." name) (push (list :record name) log))
-                               (funcall record name value)))
-                       (cons 'vttest-check::geometry-progress-p
-                             (lambda (before after)
-                               (handler-bind ((error (lambda (condition) (setf inner condition))))
-                                 (funcall progress before after))))
-                       (cons 'vttest-check::capture-proof-p
-                             (lambda (status final barrier external png)
-                               (declare (ignore barrier external png))
-                               (setf proof (list status final))
-                               t)))
-               (lambda () (handler-case (capture :fake "final") (error (condition) condition)))))
-           (records (remove :record (reverse log) :key #'car :test-not #'eq)))
+    (let ((start (get-internal-real-time))
+          (result
+            (with-functions
+                (list (cons 'frame-barrier
+                            (lambda (host) (declare (ignore host))
+                              (list :target-output *output-count* :status (copy-tree (first samples)))))
+                      (cons 'grid-text (lambda (host) (declare (ignore host)) "final-wait grid"))
+                      (cons 'lispterm:status
+                            (lambda (&optional host) (declare (ignore host))
+                              (let ((sample (copy-tree (nth (min reads (1- (length samples))) samples))))
+                                (incf reads)
+                                (when (and output-change-p (= reads 2)) (incf *output-count*))
+                                (setf (getf sample :frames) reads)
+                                (push (list :status reads) log)
+                                sample)))
+                      (cons 'lispterm:host-errors
+                            (lambda (host) (declare (ignore host))
+                              (let ((errors (and host-error-p (>= reads 2) '(:native))))
+                                (push (list :host errors) log)
+                                errors)))
+                      (cons 'record-value
+                            (lambda (name value)
+                              (when (search ".final-status." name) (push (list :record name) log))
+                              (funcall record name value)))
+                      (cons 'vttest-check::geometry-progress-p
+                            (lambda (before after)
+                              (handler-bind ((error (lambda (condition) (setf inner condition))))
+                                (funcall progress before after))))
+                      (cons 'vttest-check::capture-proof-p
+                            (lambda (status final barrier external png)
+                              (declare (ignore barrier external png))
+                              (setf proof (list status final))
+                              t)))
+              (lambda () (handler-case (capture :fake "final") (error (condition) condition)))))
+          (records (remove :record (reverse log) :key #'car :test-not #'eq)))
       (list :result result :reads reads :inner inner :proof proof :records (length records)
             :seconds (float (/ (- (get-internal-real-time) start) internal-time-units-per-second))
             :final (when records (vttest-check:read-value (artifact (second (first records)))))

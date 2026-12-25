@@ -14,16 +14,16 @@
 (defun check (value &optional description)
   (incf *checks*) (unless value (error "Check failed: ~a" description)))
 (defun sample (phase frame time &optional (backend :x11))
-  (let* ((token (list :sequence frame :frame frame :session 1 :phase phase :time (- time 1/10)
-                      :pty (list :master-fd 12 :slave "/dev/pts/fake")
-                      :width 640 :height 384 :buffer-scale 1
-                      :output 99 :bytes 99 :window 7 :surface 8 :outputs '(9)))
-         (status (list :id 1 :backend backend :child-pid 21 :rows 24 :columns 80
-                       :pty-rows 24 :pty-columns 80 :engine-geometry-generation 2
-                       :bytes-received 99 :frames frame :blink-phase phase :blink-visible t
-                       :input-pending 0 :process-state :running
-                       :geometry (copy-tree '(:phase :settled :request-id 2 :display-epoch 3 :epoch 2
-                                   :actual-width 640 :actual-height 384 :buffer-scale 1)))))
+  (let ((token (list :sequence frame :frame frame :session 1 :phase phase :time (- time 1/10)
+                     :pty (list :master-fd 12 :slave "/dev/pts/fake")
+                     :width 640 :height 384 :buffer-scale 1
+                     :output 99 :bytes 99 :window 7 :surface 8 :outputs '(9)))
+        (status (list :id 1 :backend backend :child-pid 21 :rows 24 :columns 80
+                      :pty-rows 24 :pty-columns 80 :engine-geometry-generation 2
+                      :bytes-received 99 :frames frame :blink-phase phase :blink-visible t
+                      :input-pending 0 :process-state :running
+                      :geometry (copy-tree '(:phase :settled :request-id 2 :display-epoch 3 :epoch 2
+                                  :actual-width 640 :actual-height 384 :buffer-scale 1)))))
     (list :time time :uptime (+ 100 time) :session 1 :pty (copy-tree (getf token :pty))
           :status status :output 99 :submitted token
           :ack (list :time (- time 1/20) :token (copy-tree token)
@@ -177,8 +177,8 @@
       (dolist (entry saved) (setf (symbol-function (car entry)) (cdr entry))))))
 
 ;; Failed acquisition retains the packet/inventory and stops without a PNG.
-(let* ((*root* (uiop:ensure-directory-pathname (uiop:getenv "LISPTERM_VTTEST_ARTIFACTS")))
-       (*write* #'vttest-check:write-value) (*attempts* nil))
+(let ((*root* (uiop:ensure-directory-pathname (uiop:getenv "LISPTERM_VTTEST_ARTIFACTS")))
+      (*write* #'vttest-check:write-value) (*attempts* nil))
   (with-functions
       ((lispterm:status (lambda (host) (declare (ignore host)) '(:backend :x11)))
        (wait-transition (lambda (host end) (declare (ignore host end))

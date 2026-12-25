@@ -101,8 +101,8 @@ SCALE is the run's selected output scale, integer 1 or 2; the native receipt mus
                              (natural-p (required-value g :frame-generation))
                              (eql (required-value g :commit-generation)
                                   (required-value g :frame-generation))) :wayland-generation))))
-            (let* ((backend (required-value ready :backend))
-                   (g (required-value ready :geometry)))
+            (let ((backend (required-value ready :backend))
+                  (g (required-value ready :geometry)))
               (need (member backend '(:x11 :wayland)) :backend)
               (need (eql (required-value native :version) 3) :custody-version)
               (need (eq (required-value native :backend) backend) :native-backend)
@@ -488,7 +488,7 @@ Native bracket receipts carry LOGICAL dimensions."
 (defun await-exit (pid token output start)
   "Observe the owned recorder under the already started cleanup clock."
   (need (and (integerp start) (<= 0 start (monotonic-ns))) "Invalid cleanup start")
-  (let* ((deadline (+ start 15000000000)) (state nil))
+  (let ((deadline (+ start 15000000000)) (state nil))
     (loop (when (>= (monotonic-ns) deadline) (setf state :timeout) (return))
           (unless (equal token (process-token pid)) (setf state :exited) (return))
           (sleep .02))
@@ -523,12 +523,12 @@ Native bracket receipts carry LOGICAL dimensions."
   record)
 (defun publish-native-failure (root backend pause reason stage)
   "Exclusive origin and atomic link publication; errors remain secondary to native failure."
-  (let* ((record (list :kind :vttest-double-size-native-failure :version 1
-                       :run (namestring (truename root)) :backend backend :pause pause
-                       :reason reason :stage stage :manifest (reference root "MANIFEST.sexp")))
-         (origin (concatenate 'string root "native/native-failure-origin.sexp"))
-         (temporary (concatenate 'string root "native/native-failure.sexp.tmp"))
-         (final (concatenate 'string root "native/native-failure.sexp")))
+  (let ((record (list :kind :vttest-double-size-native-failure :version 1
+                      :run (namestring (truename root)) :backend backend :pause pause
+                      :reason reason :stage stage :manifest (reference root "MANIFEST.sexp")))
+        (origin (concatenate 'string root "native/native-failure-origin.sexp"))
+        (temporary (concatenate 'string root "native/native-failure.sexp.tmp"))
+        (final (concatenate 'string root "native/native-failure.sexp")))
     (validate-native-failure record root backend pause)
     (write-data origin record)
     (setf record (append record (list :origin (reference root "native/native-failure-origin.sexp"))))

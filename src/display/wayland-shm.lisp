@@ -27,8 +27,8 @@ compositor has let go of it."
   ;; Bound hostile compositor configure sizes before multiplication/allocation.
   (unless (and (<= 1 width 16384) (<= 1 height 16384) (<= (* width height) 67108864))
     (wire-error "unsafe shm dimensions" nil))
-  (let* ((wire (wayland-state-wire state)) (size (* width height 4))
-         (fd (%memfd-create "lispterm-wayland" 1)) (pointer nil) (buffer nil))
+  (let ((wire (wayland-state-wire state)) (size (* width height 4))
+        (fd (%memfd-create "lispterm-wayland" 1)) (pointer nil) (buffer nil))
     (when (minusp fd) (wire-error "memfd_create"))
     (unwind-protect
         (progn

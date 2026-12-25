@@ -134,8 +134,8 @@
 
 (defun check-child-pty ()
   (multiple-value-bind (master slave) (openpty)
-    (let* ((path (ptsname master))
-           (script "trap 'echo WINCH=$(stty size)' WINCH; [ -t 0 ] && echo ISATTY; echo CTTY=$(ps -o tty= -p $$); echo SIZE=$(stty size); read line; echo GOT=$line; exit 7"))
+    (let ((path (ptsname master))
+          (script "trap 'echo WINCH=$(stty size)' WINCH; [ -t 0 ] && echo ISATTY; echo CTTY=$(ps -o tty= -p $$); echo SIZE=$(stty size); read line; echo GOT=$line; exit 7"))
       (set-winsize master 24 80)
       (let ((pid (spawn-on-pty path (list "/bin/sh" "-c" script))))
         ;; The parent keeps no slave fd, so EIO on the master signals hangup.

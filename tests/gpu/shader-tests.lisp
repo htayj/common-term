@@ -127,12 +127,12 @@ This independent test interpreter checks the maintained AST, not driver output."
   t)
 
 (defun test-cell-shader-semantics (&optional (cw 5) (ch 6))
-  (let* ((target-height (* 3 ch))
-         (mask (make-array (* cw ch) :initial-element 0))
-         (fg #xe13b79) (bg #x072afb) (left 7) (bottom 11)
-         (vertex (lispterm.gpu:shader-form :vertex))
-         (fragment (lispterm.gpu:shader-form :fragment))
-         (tested 0) (fetches 0))
+  (let ((target-height (* 3 ch))
+        (mask (make-array (* cw ch) :initial-element 0))
+        (fg #xe13b79) (bg #x072afb) (left 7) (bottom 11)
+        (vertex (lispterm.gpu:shader-form :vertex))
+        (fragment (lispterm.gpu:shader-form :fragment))
+        (tested 0) (fetches 0))
     ;; Sparse asymmetric mask exposes vertical-half and horizontal smear mistakes.
     (dolist (index '(0 4 7 11 18 24 26))
       (when (< index (length mask)) (setf (aref mask index) 255)))

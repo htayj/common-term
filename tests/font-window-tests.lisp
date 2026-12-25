@@ -236,7 +236,7 @@ its size decides that of the grid, as on X11."
         (handler-case
             (progn
               (dotimes (step (1+ (random 5 state)))
-                (let* ((up-p (zerop (random 2 state))) (before (geometry)))
+                (let ((up-p (zerop (random 2 state))) (before (geometry)))
                   (press (if up-p "C-=" "C--"))
                   (check-consistent step)
                   (unless (equalp before (geometry))

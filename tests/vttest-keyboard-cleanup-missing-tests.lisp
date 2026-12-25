@@ -40,9 +40,9 @@
           (k::consume-gate-cleanup root backend launch exit)
         (declare (ignore reasons))
         (check (eq status :pass) (list backend variant :linkage-baseline))
-        (let* ((record (cleanup-native-record root backend (copy-tree projection)))
-               (path (c::cat root "recorder/cleanup-receipt.sexp"))
-               (retained (c::cat root "recorder/cleanup-receipt.retained.sexp")))
+        (let ((record (cleanup-native-record root backend (copy-tree projection)))
+              (path (c::cat root "recorder/cleanup-receipt.sexp"))
+              (retained (c::cat root "recorder/cleanup-receipt.retained.sexp")))
           (check-cleanup-summary backend root record :pass nil (list variant :linked))
           (unwind-protect
                (progn
