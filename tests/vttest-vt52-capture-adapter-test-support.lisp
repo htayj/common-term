@@ -3,6 +3,7 @@
 (load (merge-pathnames "vttest-vt52-admission-tests.lisp" *load-truename*))
 (defpackage #:vttest-vt52-capture-adapter-tests
   (:use #:cl)
+  ; mallet:suppress unused-local-nicknames -- the files of this package that load later use it
   (:local-nicknames (#:a #:vttest-vt52-capture-adapter)
     (#:f #:vttest-vt52-admission-tests) (#:h #:vttest-vt52-sha256)
     (#:p #:vttest-vt52-png-adapter))

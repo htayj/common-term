@@ -355,9 +355,11 @@ still have the last word. An error in a file leaves everything as it was."
       ;; The slave remains the controlling terminal until process death. Closing
       ;; its master can SIGHUP this disposable process, so suppress HUP at exit.
       (sb-sys:enable-interrupt sb-unix:sighup :ignore)
+      ; mallet:suppress no-ignore-errors -- each step of the way out is taken whatever the one before did
       (when host
         (ignore-errors (uiop:symbol-call :lispterm.autolith :forget-host host))
         (ignore-errors (close host)))
+      ; mallet:suppress no-ignore-errors -- the diagnostics are closed whatever this does
       (ignore-errors (lispterm.pty:close-pty pty))
       (cl:close diagnostics))))
 

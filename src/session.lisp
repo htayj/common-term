@@ -515,8 +515,10 @@ Call under SESSION-LOCK."
 
 (defun forget-shown-notification (session shown)
   (setf (session-shown-notifications session) (remove shown (session-shown-notifications session)))
+  ; mallet:suppress no-ignore-errors -- a stream already broken needs no closing
   (ignore-errors (cl:close (sb-ext:process-output (shown-notification-process shown))))
   (when (sb-ext:process-alive-p (shown-notification-process shown))
+    ; mallet:suppress no-ignore-errors -- the process may have ended since it was asked
     (ignore-errors (sb-ext:process-kill (shown-notification-process shown) sb-posix:sigterm))
     (push (shown-notification-process shown) (session-processes session)))
   (session-update-live-notifications session))

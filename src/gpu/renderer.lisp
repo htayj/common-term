@@ -553,7 +553,7 @@ records and their sorted positions."
     (renderer-count r :records-encoded (length positions))
     (values packed positions)))
 
-(defun renderer-draw-runs (r positions)
+(defun renderer-draw-runs (positions)
   "Split sorted POSITIONS into (first-record count scissor-rectangle) runs.
 Only a clipped fragment has a rectangle, and a run of its own. Return NIL when
 nothing is clipped: the frame is one unscissored instanced draw."
@@ -580,7 +580,7 @@ nothing is clipped: the frame is one unscissored instanced draw."
           (renderer-pack-staged r) (if (and staged (= (length staged) (length packed)))
                                        (replace staged packed)
                                        (copy-seq packed))
-          (renderer-pack-runs r) (renderer-draw-runs r positions)
+          (renderer-pack-runs r) (renderer-draw-runs positions)
           (renderer-pack-epoch r) (atlas-epoch (renderer-atlas r))
           (renderer-pack-valid r) t)))
 

@@ -115,7 +115,7 @@
 
 ;;; Ligatures are drawn across their cells, and broken up by the cursor.
 (let* ((font (load-font *shape-font* 20)) (plain (load-font *plain-font* 20))
-       (cw (font-width font)) (ch (font-height font)))
+       (cw (font-width font)))
   (assert (= cw (font-width plain)))
   (flet ((frame (font text &rest arguments)
            (apply #'shaping-test-frame font (shaping-test-cells text) arguments)))

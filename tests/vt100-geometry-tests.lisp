@@ -282,7 +282,6 @@ configures; active phases do not."
    (lambda (state old-buffer requests unmaps)
      (declare (ignore unmaps))
      (let* ((d (lispterm.geometry.tests::fake-display 80 2))
-            (wire (wayland-state-wire state))
             (font (lispterm.display:display-font d))
             (width (* 132 (lispterm.display:font-width font)))
             (height (* 2 (lispterm.display:font-height font)))

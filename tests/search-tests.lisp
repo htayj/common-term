@@ -3,10 +3,10 @@
 (defpackage #:lispterm.search.tests
   (:use #:cl) (:export #:run-tests)
   (:import-from #:lispterm.view.tests
-                #:*checks* #:*failures* #:*session* #:*now* #:check #:esc #:lines #:screen #:output
+                #:*checks* #:*failures* #:*session* #:check #:esc #:lines #:screen #:output
                 #:input #:key #:mouse #:drag #:primary #:clipboard #:grid #:row #:highlight
                 #:with-session #:numbered-lines #:typed #:pick #:pick-from #:for-seeds
-                #:some-output #:some-key-event #:line-clusters #:line-end #:paste))
+                #:some-output #:some-key-event #:line-clusters #:line-end))
 (in-package #:lispterm.search.tests)
 
 (defun view () (lispterm::session-view *session*))

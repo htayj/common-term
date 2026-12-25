@@ -4,7 +4,7 @@
 (load (merge-pathnames "vttest-protocol.lisp" *load-truename*))
 (defpackage :vttest-cursor-driver
   (:use :cl)
-  (:import-from :vttest-area :read-data :gate-problem)
+  (:import-from :vttest-area :read-data)
   (:export :validate :run))
 (in-package :vttest-cursor-driver)
 

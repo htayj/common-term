@@ -355,7 +355,7 @@ preedit without the focus or after a commit without one, and a serial that count
                     (11 (wl::reset-text-input state)
                      (when focused (setf commit "" preedit nil shown nil))))
                   (loop for (kind . values) in (taken-events)
-                        for event = (if (eq kind :preedit) (apply #'ltd:make-preedit-event values))
+                        for event = (when (eq kind :preedit) (apply #'ltd:make-preedit-event values))
                         do (ecase kind
                              (:text (push (getf values :text) delivered))
                              (:preedit

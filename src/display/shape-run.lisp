@@ -63,6 +63,7 @@ bitmap fonts are not shaped."
       (let ((outline (outline-of drawer)) (features (font-features main)))
         (setf state
               (or (and outline
+                       ; mallet:suppress no-ignore-errors -- text of a font that cannot be shaped is drawn unshaped
                        (ignore-errors
                         (make-face-shaping
                          (incf *shaping-count*)

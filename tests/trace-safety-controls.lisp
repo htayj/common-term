@@ -46,6 +46,7 @@
 (let ((lispterm.trace:*trace* nil) (evaluated 0))
   (lispterm.trace:trace-event (incf evaluated) :value (incf evaluated))
   (check :disabled-no-evaluation (zerop evaluated)))
+; mallet:suppress unused-local-functions -- it takes the place of the clock the macro calls
 (flet ((lispterm.trace:monotonic-ns () (error "clock evaluated")))
   (let ((lispterm.trace:*trace* nil))
     (check :disabled-no-clock (safely (lispterm.trace:trace-event :unused) t)))
@@ -183,6 +184,7 @@
                                    (lambda ()
                                      (ecase location
                                        (:argument (lispterm.trace:trace-event :paused :value (pause)))
+                                       ; mallet:suppress unused-local-functions -- it takes the place of the clock the macro calls
                                        (:clock (flet ((lispterm.trace:monotonic-ns () (pause)))
                                                  (lispterm.trace:trace-event :paused)))))))
                             (sb-thread:wait-on-semaphore entered))))

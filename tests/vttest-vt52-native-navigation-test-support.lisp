@@ -1,6 +1,8 @@
 (load (merge-pathnames "vttest-vt52-native-navigation.lisp" *load-truename*))
 (defpackage :vttest-vt52-native-navigation-tests
-  (:use :cl) (:local-nicknames (:io :vttest-vt52-native-io))
+  (:use :cl)
+  ; mallet:suppress unused-local-nicknames -- the files of this package that load later use it
+  (:local-nicknames (:io :vttest-vt52-native-io))
   (:export :fixture :publish :run-tests))
 (in-package :vttest-vt52-native-navigation-tests)
 (defparameter *outer* (format nil "Test of terminal response to IDENTIFY command~%Response was <27> / Z -- OK (means VT100 emulating VT52)~%Push <RETURN>"))

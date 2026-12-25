@@ -1,6 +1,6 @@
 (defpackage #:lispterm.test.engine (:use #:cl)
   (:shadowing-import-from #:cl-weave #:describe)
-  (:import-from #:cl-weave #:it #:expect))
+  (:import-from #:cl-weave #:it))
 (in-package #:lispterm.test.engine)
 (describe "lispterm engine adapter"
   (it "exposes dimensions, cursor, and damage"
