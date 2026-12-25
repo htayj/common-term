@@ -100,6 +100,7 @@ case $gate in
  x11-admission) exec tests/x11-admission-gate.sh "$@" ;;
  x11-deccolm) exec tests/x11-deccolm-gate.sh "$@" ;;
  wayland) exec tests/wayland-gate.sh "$@" ;;
+ wayland-refused-size) exec tests/wayland-refused-size-gate.sh "$@" ;;
  wayland-platform) exec scripts/sbcl --script tests/run-wayland-platform-gate.lisp "$@" ;;
  same-heap|active-image) exec tests/autolith-gate.sh "${1:-wayland}" ;;
  recovery)

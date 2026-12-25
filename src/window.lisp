@@ -3,7 +3,7 @@
 
 (defstruct (host (:constructor %make-host))
   id session configuration settings thread display effective-backend
-  geometry-sent-generation
+  geometry-sent-generation geometry-returned
   (lock (sb-thread:make-mutex :name "lispterm host"))
   (control-lock (sb-thread:make-mutex :name "lispterm lifecycle"))
   (state :detached) commands (error-ring nil) (generation 0) (stop-p nil)
@@ -299,9 +299,10 @@ replaced to become translucent. On an error everything stays as it was."
                     (let ((grid (session-x11-grid session)))
                       (when (and render-p (session-screen-size-p session (car grid) (cdr grid)))
                         (render-session session display))))
-                  (when render-p
-                    (ltd:geometry-tick display)
-                    (render-session session display)))
+                  (progn
+                    (when render-p (ltd:geometry-tick display))
+                    (window-geometry-return host display)
+                    (when render-p (render-session session display))))
               (sb-thread:with-mutex ((session-lock session))
                 (setf (session-geometry-status session)
                       (append (ltd:geometry-status display) (ltd:display-metrics display))))))
@@ -640,6 +641,17 @@ to read."
                 (error 'host-error :operation :resize :detail "X11 and PTY winsizes disagree")))
             (setf (session-geometry-paused-p session) nil)))))))
 
+(defun window-geometry-return (host display)
+  "Give the grid and the PTY the size the window shows, once for each request of the
+application that the window refused or did not answer in time."
+  (let ((session (host-session host))
+        (request (and (typep display 'ltd:display) (ltd:display-geometry-request display))))
+    (when (and request (not (eq request (host-geometry-returned host)))
+               (member (ltd:geometry-request-phase request) '(:refused :timed-out))
+               (eql (ltd:geometry-request-id request) (session-geometry-generation session)))
+      (setf (host-geometry-returned host) request)
+      (session-resize session (ltd:display-rows display) (ltd:display-columns display)))))
+
 (defun window-geometry-event (host display event)
   (let ((session (host-session host)))
     (when (session-x11-grid session)
@@ -656,9 +668,10 @@ to read."
          (ltd:cancel-size-request display)
          (session-event (host-session host) event))
         ;; While a transaction is active, dimensions do not prove configure
-        ;; causality, so the engine and PTY keep the requested grid. Terminal
-        ;; phases (:refused, :timed-out) are over: later configures report the
-        ;; actual window and resize the grid, preserving content. The failed
-        ;; request keeps its phase, so its late settlement is still ignored.
+        ;; causality, so the engine and PTY keep the requested grid. A request
+        ;; that ended :refused or :timed-out gave the grid back to the window
+        ;; (WINDOW-GEOMETRY-RETURN), and later configures resize it as any
+        ;; other. The failed request keeps its phase, so its late settlement
+        ;; is still ignored.
         ((ltd:geometry-active-p display) nil)
         (t (session-event (host-session host) event))))

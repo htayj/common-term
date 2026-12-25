@@ -262,10 +262,15 @@ before the scale or the title bar changed, which must not take the grid along."
                    :width (wayland-state-width state) :height (wayland-state-height state)
                    :serial serial :states states :scale (wayland-state-scale state)
                    :interactive-p (not (null (member 3 states))))
-    (when (and (wayland-state-geometry-request state) (intersection states '(1 2 3)))
+    (when (and (wayland-state-geometry-request state) (size-held-p states))
       (let ((display (wayland-state-geometry-display state)))
         (lispterm.display:cancel-size-request display
           (if (member 3 states) :cancelled :refused))))))
+
+(defun size-held-p (states)
+  "Whether the compositor holds the size of a window in STATES: maximized, fullscreen,
+being resized, or tiled on any edge. Such a window does not take a size it is asked for."
+  (intersection states '(1 2 3 5 6 7 8)))
 
 (defun geometry-logical-size (state request)
   "The smallest surface whose framebuffer holds the grid REQUEST asks for."
@@ -276,7 +281,7 @@ before the scale or the title bar changed, which must not take the grid along."
   "Whether the surface has the size REQUEST asks for, and may keep it."
   (multiple-value-bind (width height) (geometry-logical-size state request)
     (and (= width (wayland-state-width state)) (= height (wayland-state-height state))
-         (not (intersection (wayland-state-states state) '(1 2 3))))))
+         (not (size-held-p (wayland-state-states state))))))
 (defun protocol-geometry-hints (state min-w min-h max-w max-h)
   ;; Clear the old pair before installing conflicting dimensions: min <= max
   ;; must hold for every intermediate request, not only the final commit.
@@ -318,7 +323,7 @@ before the scale or the title bar changed, which must not take the grid along."
     (let* ((r (wayland-state-geometry-next state))
            (display (wayland-state-geometry-display state)))
       (setf (wayland-state-geometry-next state) nil)
-      (if (intersection (wayland-state-states state) '(1 2 3))
+      (if (size-held-p (wayland-state-states state))
           (lispterm.display:geometry-result display r
                                            :refused :constrained-toplevel)
           (multiple-value-bind (w h) (geometry-logical-size state r)
