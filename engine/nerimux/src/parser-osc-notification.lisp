@@ -108,7 +108,7 @@
 (defun %show-partial-notification (screen partial)
   (flet ((value (key) (cdr (assoc key (partial-metadata partial)))))
     (let ((actions (lispterm.engine.compat:split-string (or (value #\a) "") :separator #\,))
-          (expire (ignore-errors (parse-integer (or (value #\w) "")))))
+          (expire (handler-case (parse-integer (or (value #\w) "")) (parse-error () nil))))
       (%show-notification
        screen (%octets-text (partial-title partial)) (%octets-text (partial-body partial))
        :id (partial-id partial)
