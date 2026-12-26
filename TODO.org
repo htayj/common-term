@@ -1,0 +1,91 @@
+#+title: common-term: what is still to be done
+
+Open work, the more useful first in each section. Checked against 897b239.
+Limits that follow from a decision are in the last section.
+
+* Decisions
+** TODO Whether columns should switch only with mode 40, as in xterm
+DECCOLM works without the permission xterm asks for (mode 40, resource =c132=), and mode 40
+is unknown to the engine. Three ttest behaviours send =CSI ? 3 h= without it and pass today,
+so ttest would first have to give its subjects the permission. The ttest behaviour
+=decset-40-gates-deccolm-switching= fails until this is done. A window that refuses the
+size gets its grid back since 627d1a7, so little hurts meanwhile.
+** TODO Which of the failing reports about the terminal's level should change
+Six ttest behaviours fail on the engine: what DA1, DA2 and DECID answer, DECSCL 65, the level kept
+after DECSCL, and an 8-bit CSI. VT100, VT320 and VT520 each want another answer; a
+profile per emulated terminal is one way out.
+
+* Tests and gates
+** TODO Make vttest-area-controls run in a fresh checkout
+It opens =.build/evidence/cursor-x11-first-screen-20261106-a/vttest-20251205.tgz=, which only
+an old build directory has. Fetch it by hash or put it among the test tools.
+** TODO Find why native-geometry fails
+It ends with "Native capture proof failed: 008-blink-a", on X11 for certain.
+** TODO Put xclip and xprop among the test tools
+=modern-modes x11= stops without them.
+** TODO Repair the gates packaging, gpu-language, latency-wayland, gpu-delivery and gpu-preservation
+=gpu-language= stops at its list of allowed files, =latency-wayland= ends "incomplete" (more key
+samples than it expects), and the last two want a file =preservation.sexp= that no checkout has.
+** TODO Run or remove the vttest test files no gate runs
+Of 31 such files 21 fail when run alone, for want of arguments, packages or directories.
+=tests/vttest-screen-blink-timing-stubs.lisp= does not load.
+** TODO Watch x11-deccolm and wayland-platform
+Each failed once under a load of 11 and passed on every later run. The first timed out in the
+scenario of a refused size.
+** TODO Drive a pointer on Wayland in a gate
+Ctrl+click on a link and dragging the scrollbar are tested with a real pointer on X11 only.
+
+* Try with the real thing
+** TODO Input with fcitx5 and ibus, on Wayland and X11
+** TODO The title bar on GNOME, and refused sizes on GNOME and KDE
+Only Sway was used. Half-tiled windows there now refuse a page size too.
+** TODO Hyprland with an input popup, and X11 opacity with a compositing manager
+** TODO Notifications on a desktop
+** TODO --autolith with the pinned Autolith
+** TODO One Arabic word, joined and in order, looked at in a window
+** TODO In-band size reports (mode 2048) while a refused size is given back
+
+* Speed
+Printing 64 MiB of ASCII takes 1.4 to 2.3 times what foot takes; every vtebench benchmark is within
+twice alacritty.
+** TODO Full redraw with the GPU renderer
+33 ms at 200x50 against 13 for the CPU renderer. Writing and staging a cell costs 3
+microseconds; a typed entry for whole rows is the next step.
+** TODO Do not wake 200 times a second in an idle window
+The wait ends after 5 ms at most. A longer one needs a wake-up for commands of other threads
+and a look at every timer the turn serves.
+** TODO Show a scroll by moving what is already drawn
+** TODO Read colours in colon form without the general parser
+** TODO Search as one types: 65 ms for 10,000 full lines, 0.3 s for 40,000
+
+* Missing in the terminal
+** TODO Pictures
+- JPEG and GIF in OSC 1337, and its transfer in parts
+- kitty: animation, Unicode placeholders, relative placements, shared memory
+- more than one picture in a cell; pictures torn when a region scrolls across their edge
+** TODO Fonts
+- COLR version 1 and SVG emoji, which some distributions ship
+- lines as thick as the font is large
+- real bold and italic faces for fallback fonts
+- a limit on the time =fc-match= may take, since it holds up the window
+** TODO Sized text (OSC 66)
+- emoji in colour, shaping, and a cursor that covers the whole block
+- wrapping lines with tall blocks again when the width changes
+** TODO Reports
+- the window state (=CSI 11 t=) and window titles, which ttest finds unsupported in the engine
+- the size of the whole window (=CSI 14 ; 2 t=)
+- the underline colour in XTREPORTSGR
+** TODO Input methods
+- XIM trigger keys; showing a pending dead key or Compose sequence
+** TODO Notifications (OSC 99): icons, buttons, sounds, focus on click
+** TODO Right-to-left text
+- mirrored box drawing (mode 2500); the bar cursor on the right edge; a double click with Control
+** TODO Title bar: maximise, minimise, double click and window menu
+** TODO Drops on X11 that come in pieces (INCR)
+** TODO Tell the user when a program for a link cannot be started
+
+* As decided
+- A resizing X11 window moves by whole cells unless =:resize-increments= is off.
+- The engine reads parameters above 65535 as 65535, as xterm does.
+- Splits and tabs are left to a multiplexer.
+- The cache of cells for text outside ASCII grows to about 8 MB a window and does not shrink.
