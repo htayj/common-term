@@ -19,8 +19,10 @@ profile per emulated terminal is one way out.
 ** TODO Make vttest-area-controls run in a fresh checkout
 It opens =.build/evidence/cursor-x11-first-screen-20261106-a/vttest-20251205.tgz=, which only
 an old build directory has. Fetch it by hash or put it among the test tools.
-** TODO Find why native-geometry fails
-It ends with "Native capture proof failed: 008-blink-a", on X11 for certain.
+** TODO Make native-geometry steady on Wayland
+It passed 5 of 5 runs on X11 and 2 of 5 on Wayland. The others end with "Native capture
+proof failed" at 007-after-user-resize or 008-blink-a: the window draws again while its
+picture is taken. Taking the picture again, a few times at most, should do.
 ** TODO Put xclip and xprop among the test tools
 =modern-modes x11= stops without them.
 ** TODO Repair the gates packaging, gpu-language, latency-wayland, gpu-delivery and gpu-preservation

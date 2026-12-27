@@ -724,6 +724,46 @@ printf 'PASS shutdown root0/7 and wait propagation, strict startup/identity/live
     grep -q ':role "server" :pid 424242 :reason :initial-token-unreadable)' "$art/cleanup-receipt.sexp"
     printf 'PASS same PID/start repeated tracking and one saved wait; reused PID preserves original identity/role/wait, blocks ownership and wait transfer, cleanup unknown; every seen-PID adoption failure retained\n' > "$ctl/identity-controls.log"
   )
+  # Production EXIT cleanup in every mode waits each exited direct child once and
+  # logs its actual status; a saved wait is reused and 127 fails cleanup.
+  cleanup_fixture_run() {
+    local wait_mode=$1
+    code=0
+    (
+      runtime='' mode=record backend=x11
+      fixture_latest_pointer() { :; }; fixture_provenance() { :; }
+      if [[ $wait_mode == real ]]; then
+        wait() { printf '%s\n' "$*" >> "$art/waits"; builtin wait "$@"; }
+      else
+        wait() { printf '%s\n' "$*" >> "$art/waits"; return 127; }
+      fi
+      if [[ -n $artifact_root ]]; then
+        bash -c 'while [[ ! -f $1 ]]; do sleep .01; done; exit 7' bash "$art/release" & client=$!
+        remember_role client "$client" direct; touch "$art/release"; fixture_wait_client || true
+        child=$client
+      else
+        sleep 60 & server=$!; remember_role server "$server" direct; child=$server
+      fi
+      printf '%s %s\n' "$child" "${owned[$child]}" > "$art/child-id"
+      trap cleanup EXIT; exit 0
+    ) > "$art/cleanup.stdout" 2> "$art/cleanup.stderr" || code=$?
+    read -r child_pid child_start < "$art/child-id"
+    [[ $(< "$art/harness.exit") == "$code" && $(< "$art/waits") == "$child_pid" && $(grep -c '^WAIT ' "$art/cleanup.log") == 1 ]]
+  }
+  new_control ordinary-reap
+  artifact_root='' cleanup_fixture_run real
+  [[ $code == 0 ]]
+  grep -Fxq "WAIT role=server pid=$child_pid start=$child_start status=143 result=waited" "$art/cleanup.log"
+  new_control adapter-cached-wait
+  artifact_root=$art cleanup_fixture_run real
+  [[ $code == 0 ]]
+  grep -Fxq "WAIT role=client pid=$child_pid start=$child_start status=7 result=waited" "$art/cleanup.log"
+  grep -q ':wait-status 7)' "$art/cleanup-receipt.sexp"
+  new_control unknown-reap
+  artifact_root='' cleanup_fixture_run fake127
+  [[ $code == 1 ]]
+  grep -Fxq "WAIT role=server pid=$child_pid start=$child_start status=127 result=unknown" "$art/cleanup.log"
+  printf 'PASS ordinary-mode server wait143 logged, adapter cached client7 waited once, wait127 unknown fails cleanup\n' > "$ctl/reap-controls.log"
   printf 'PASS missing bindings/request, digest mismatch, normalized path, actual early X11 EXIT cleanup nonzero, first client7/holder143 retained, absent unrecorded wait, wait127 rejected, explicit adoption failure\n' > "$ctl/blocking-controls.log"
   trap - EXIT
   # Read each receipt as data and compare its structure, not its formatting.
