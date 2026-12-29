@@ -148,8 +148,13 @@ and whether the picture lies below the text."
 
 (defun cell-foreground (cell &optional screen)
   "Resolve the foreground for SCREEN, or use stock indexed colors and NIL for default."
-  (resolve-color (nerimux/terminal:cell-fg cell) screen
-                 (when screen (nerimux/terminal/types:screen-osc-default-fg screen))))
+  (let ((color (nerimux/terminal:cell-fg cell)))
+    (resolve-color (if (and screen (<= 0 color 7) (cell-bold-p cell)
+                            (nerimux/terminal/profile:profile-bold-is-bright (profile screen)))
+                       (+ color 8)
+                       color)
+                   screen
+                   (when screen (nerimux/terminal/types:screen-osc-default-fg screen)))))
 
 (defun cell-background (cell &optional screen)
   "Resolve the background for SCREEN, or use stock indexed colors and NIL for default."

@@ -86,6 +86,7 @@
    #:profile-sixel-maximum-size
    #:profile-inline-images
    #:profile-text-sizing
+   #:profile-bold-is-bright
    #:profile-erase-display-saves-screen
    #:profile-scrollback-keys
    #:profile-scroll-on-key
@@ -357,6 +358,9 @@
   (text-sizing :boolean t
    "Whether the kitty text sizing protocol (OSC 66) is honoured.  When it is not,
     its text is consumed without being written.")
+  (bold-is-bright :boolean t
+   "Whether bold text in one of the first eight colours is shown in the bright one of
+    the same name, as well as bold (xterm boldColors).")
   (erase-display-saves-screen :boolean nil
    "Whether ED 2 adds the screen it erases to the scrollback (xterm cdXtraScroll).")
   (scrollback-keys :boolean t
@@ -537,25 +541,29 @@
   "DEC VT100" :terminal-id 100 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt102
   "DEC VT102" :terminal-id 102 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt220
   "DEC VT220" :terminal-id 220 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt320
   "DEC VT320" :terminal-id 320 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt420
   "DEC VT420" :terminal-id 420 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -563,7 +571,8 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt520
   "DEC VT520" :terminal-id 520 :advertise-color nil :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -571,7 +580,8 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 (define-terminal-profile :vt525
   "DEC VT525, the colour VT520" :terminal-id 525 :decscusr-default-report 1
   :guarded-areas nil :selective-erase-rendition :keep :checksum-request :dec
@@ -579,7 +589,8 @@
   :british-set-needs-national-mode t :national-mode-resets-charsets t
   :norwegian-danish-set :vt320
   :legacy-text-chords :xterm :kitty-graphics nil
-  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil)
+  :sixel-graphics nil :inline-images nil :text-sizing nil :reflow-on-resize nil :bidi nil
+  :bold-is-bright nil)
 
 (defvar *level-gates* (make-hash-table :test 'eq)
   "Sequence keyword to (LEVEL . DOCUMENTATION).")

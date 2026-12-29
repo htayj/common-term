@@ -26,6 +26,32 @@
         (assert (lispterm.engine:cell-underline-p cell))))
     (assert (= #xffffff (lispterm.engine:palette-color 231)))
     (assert (= #x080808 (lispterm.engine:palette-color 232))))
+  (it "shows bold text in the first eight colours bright, unless the profile says not to"
+    (dolist (profile '(:default :xterm :vt525))
+      (let ((screen (lispterm.engine:make-screen :profile profile))
+            (bright (if (eq profile :vt525) 0 8)))
+        (flet ((color (index) (nerimux/terminal/types:screen-palette-color screen index))
+               (foreground (sgr)
+                 (lispterm.engine:feed screen (babel:string-to-octets
+                                               (format nil "~C[H~C[0;~AmX" #\Esc #\Esc sgr)))
+                 (lispterm.engine:cell-foreground (lispterm.engine:cell-at screen 0 0) screen)))
+          (dotimes (index 256)
+            (let ((bold (if (< index 8) (+ index bright) index)))
+              (assert (= (color index) (foreground (format nil "38;5;~D" index))))
+              (assert (= (color bold) (foreground (format nil "1;38;5;~D" index))))))
+          (assert (= (color (+ 1 bright)) (foreground "31;1")))
+          (assert (= (color 1) (foreground "1;31;22")))
+          (assert (= (color 9) (foreground "1;91")))
+          (assert (= #xaa0000 (foreground "1;38;2;170;0;0")))
+          (assert (= (lispterm.engine:default-foreground screen) (foreground "1")))
+          (foreground "1;31;41")
+          (assert (= (color 1) (lispterm.engine:cell-background
+                                (lispterm.engine:cell-at screen 0 0) screen)))
+          (assert (lispterm.engine:cell-bold-p (lispterm.engine:cell-at screen 0 0)))
+          (lispterm.engine:change-profile
+           screen (lispterm.engine:make-profile profile :bold-is-bright (zerop bright)))
+          (assert (= (color (if (zerop bright) 9 1))
+                     (lispterm.engine:cell-foreground (lispterm.engine:cell-at screen 0 0) screen)))))))
   (it "uses the CGA palette for regular, bright and indexed SGR colors"
     (loop for expected across #(#x000000 #xaa0000 #x00aa00 #xaa5500
                                 #x0000aa #xaa00aa #x00aaaa #xaaaaaa

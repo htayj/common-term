@@ -347,6 +347,11 @@ those invert the text. The built-in themes are =default=, =solarized-dark=,
 them all. The sequences that reset colours (OSC 104, 110, 111 and 112) return to the
 configured ones.
 
+Bold text in one of the first eight colours is shown in its bright one, as in xterm,
+and bold as well. Set =bold-is-bright= to =nil= in =:settings=, or
+=--set bold-is-bright=false=, to keep the colour as it is; the =vt= profiles do so.
+Bold text in the default foreground or any other colour keeps that colour.
+
 =(common-term:configure :scrollbar t)= shows a thin scrollbar over the right edge of
 the last column while there is a scrollback. It takes no room from the text, so
 programs see the same window size. Drag it with the left button, or press beside it

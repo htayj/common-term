@@ -178,7 +178,7 @@
                (check :neutral-grid (typep (aref grid 0 0) 'ltd:cell))
                (check :bold (ltd:cell-bold (aref grid 0 0)))
                (check :underline (ltd:cell-underline (aref grid 0 0)))
-               (check :foreground (= #xaa0000 (ltd:cell-fg (aref grid 0 0))))
+               (check :bold-is-bright (= #xff5555 (ltd:cell-fg (aref grid 0 0))))
                (check :background (= #x0000aa (ltd:cell-bg (aref grid 0 0))))
                (check :wide-leading (= 2 (ltd:cell-width (aref grid 0 1))))
                (check :wide-continuation (= 0 (ltd:cell-width (aref grid 0 2))))))
